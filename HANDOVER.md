@@ -38,11 +38,11 @@ tags: [devcraft, cockpit, egui, craft-biz-ui, skins, mcp-app, adn, qol, backdrop
 
 ## Last concrete action
 
-2026-11-28: S1 setup store landed on `main` (`devcraft_setup_get/set`, `setup.rs`, `docs/SPEC_ONBOARDING_KANBAN.md`). Verified: fmt/clippy clean, core 45 + mcp 2 + app 6 pass, live CLI get/set incl. real `gh api user` validation. No version bump, no release.
+2026-11-28: S2 onboarding wizard + Setup settings card landed on `main` (`onboard.rs`, Setup card in LLM & Settings). Wizard shows on first run (no setup.json): repos root (Detect/Validate), gh account (gh-login fill + auth validation), feature checkboxes + timetables, Finish saves via devcraft_setup_set. Welcome screen suppressed while onboarding. Verified: fmt/clippy clean, core 45 + mcp 2 + app 9 pass (3 new wizard state tests).
 
 ## Next step
 
-S2 onboarding wizard + Setup settings card (per SPEC), then S3 kanban upgrade.
+S3 kanban upgrade (lanes, richer cards, WIP limits, batch ops), then S4 live GitHub.
 
 ## Deliberately not done
 

@@ -1316,7 +1316,9 @@ impl Cockpit {
     fn setup_set(&mut self, args: &Value) -> Result<Value, String> {
         let (mut setup, _) = setup::load(&self.root);
         if let Some(gh) = args.get("gh_account").and_then(Value::as_str) {
-            setup.gh_account = setup::validate_gh(gh)?;
+            if !gh.trim().is_empty() {
+                setup.gh_account = setup::validate_gh(gh)?;
+            }
         }
         let scans = [
             ("scan_git", "git"),

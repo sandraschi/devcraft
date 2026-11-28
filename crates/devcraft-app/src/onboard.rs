@@ -1,0 +1,356 @@
+//! First-run onboarding wizard: repos root, gh account, functionality.
+//!
+//! Shown when `{workspace}/.devcraft/setup.json` does not exist yet. Step 1
+//! confirms the workspace root, step 2 validates the GitHub handle against
+//! `gh auth`, step 3 ticks scan flags and timetables. Finish saves through
+//! the same `devcraft_setup_set` tool the CLI and MCP use. Skipping only
+//! dismisses the wizard for this session; it returns next launch until the
+//! setup file exists.
+
+use devcraft_core::{cockpit::Cockpit, setup};
+use serde_json::{json, Value};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnboardStep {
+    Root,
+    Gh,
+    Features,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnboardAction {
+    None,
+    Finished,
+    Skipped,
+}
+
+/// Editable copy of the setup answers, shared by the wizard and the Setup
+/// settings card.
+#[derive(Debug, Clone)]
+pub struct SetupDraft {
+    pub gh_account: String,
+    pub gh_ok: bool,
+    pub scans: setup::ScanFlags,
+    pub sched_digest_mins: String,
+    pub sched_html_mins: String,
+    pub staleness_hours: String,
+    pub note: String,
+}
+
+impl SetupDraft {
+    pub fn from_setup(setup: &setup::Setup) -> Self {
+        Self {
+            gh_account: setup.gh_account.clone(),
+            gh_ok: !setup.gh_account.is_empty(),
+            scans: setup.scans.clone(),
+            sched_digest_mins: setup.sched_digest_mins.to_string(),
+            sched_html_mins: setup.sched_html_mins.to_string(),
+            staleness_hours: setup.staleness_hours.to_string(),
+            note: String::new(),
+        }
+    }
+
+    pub fn numbers_ok(&self) -> bool {
+        self.sched_digest_mins
+            .trim()
+            .parse::<u64>()
+            .and_then(|_| self.sched_html_mins.trim().parse::<u64>())
+            .and_then(|_| self.staleness_hours.trim().parse::<u64>())
+            .is_ok()
+    }
+
+    pub fn to_args(&self) -> Value {
+        let num = |s: &str| s.trim().parse::<u64>().unwrap_or(0);
+        json!({
+            "gh_account": self.gh_account.trim(),
+            "scan_git": self.scans.git,
+            "scan_digest": self.scans.digest,
+            "scan_docker": self.scans.docker,
+            "scan_upstream": self.scans.upstream,
+            "scan_ports": self.scans.ports,
+            "scan_telemetry": self.scans.telemetry,
+            "scan_adn": self.scans.adn,
+            "sched_digest_mins": num(&self.sched_digest_mins),
+            "sched_html_mins": num(&self.sched_html_mins),
+            "staleness_hours": num(&self.staleness_hours),
+        })
+    }
+}
+
+pub struct OnboardState {
+    pub active: bool,
+    pub step: OnboardStep,
+    pub root_input: String,
+    pub root_ok: bool,
+    pub root_note: String,
+    pub draft: SetupDraft,
+}
+
+impl OnboardState {
+    pub fn should_show(root: &std::path::Path) -> bool {
+        !setup::load(root).1
+    }
+
+    pub fn new(root: &std::path::Path, detected_root: &str) -> Self {
+        let (setup, _) = setup::load(root);
+        Self {
+            active: Self::should_show(root),
+            step: OnboardStep::Root,
+            root_input: detected_root.to_string(),
+            root_ok: false,
+            root_note: String::new(),
+            draft: SetupDraft::from_setup(&setup),
+        }
+    }
+
+    pub fn back(&mut self) {
+        self.step = match self.step {
+            OnboardStep::Root => OnboardStep::Root,
+            OnboardStep::Gh => OnboardStep::Root,
+            OnboardStep::Features => OnboardStep::Gh,
+        };
+    }
+
+    /// Advance; true when the step changed. Each step only advances when its
+    /// answer validates, so the wizard can never save a broken setup.
+    pub fn try_next(&mut self) -> bool {
+        match self.step {
+            OnboardStep::Root if self.root_ok => {
+                self.step = OnboardStep::Gh;
+                true
+            }
+            OnboardStep::Gh if self.draft.gh_ok => {
+                self.step = OnboardStep::Features;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub fn draw(&mut self, ctx: &egui::Context, pit: &mut Cockpit) -> OnboardAction {
+        let mut action = OnboardAction::None;
+        let screen = ctx.content_rect();
+        egui::Area::new(egui::Id::unique("devcraft_onboard_backdrop"))
+            .order(egui::Order::Middle)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                let (rect, _) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
+                ui.painter()
+                    .rect_filled(rect, 0.0, egui::Color32::from_black_alpha(175));
+            });
+        egui::Window::new("First-time setup")
+            .title_bar(false)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .fixed_size(egui::Vec2::new(680.0, 480.0))
+            .show(ctx, |ui| {
+                ui.vertical(|ui| {
+                    let title = match self.step {
+                        OnboardStep::Root => "1 of 3 - Where are the repos?",
+                        OnboardStep::Gh => "2 of 3 - What is the GitHub account?",
+                        OnboardStep::Features => "3 of 3 - What should DevCraft run?",
+                    };
+                    ui.label(egui::RichText::new(title).size(20.0).strong());
+                    ui.add_space(8.0);
+                    match self.step {
+                        OnboardStep::Root => {
+                            let current = devcraft_core::clean_display_path(&pit.root);
+                            self.draw_root(ui, &current);
+                        }
+                        OnboardStep::Gh => self.draw_gh(ui),
+                        OnboardStep::Features => {
+                            if Self::draw_features(ui, pit, &mut self.draft) {
+                                action = OnboardAction::Finished;
+                            }
+                        }
+                    }
+                    ui.add_space(10.0);
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        if self.step != OnboardStep::Root && ui.button("< Back").clicked() {
+                            self.back();
+                        }
+                        if self.step != OnboardStep::Features
+                            && ui.button("Next >").clicked()
+                            && self.try_next()
+                        {
+                            // stepped
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button("Skip for now").clicked() {
+                                action = OnboardAction::Skipped;
+                            }
+                        });
+                    });
+                });
+            });
+        action
+    }
+
+    fn draw_root(&mut self, ui: &mut egui::Ui, current_root: &str) {
+        ui.label("The fleet workspace: the folder holding mcp-central-docs and the checkouts.");
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.text_edit_singleline(&mut self.root_input);
+            if ui.button("Detect").clicked() {
+                self.root_input =
+                    devcraft_core::clean_display_path(&devcraft_core::resolve_workspace_root());
+                self.root_ok = false;
+                self.root_note.clear();
+            }
+            if ui.button("Validate").clicked() {
+                match setup::validate_root(&self.root_input) {
+                    Ok(path) => {
+                        self.root_ok = true;
+                        let here = devcraft_core::clean_display_path(&path);
+                        self.root_note = if here == current_root {
+                            "Root looks good.".into()
+                        } else {
+                            "Valid, but this setup saves here. Restart with DEVCRAFT_ROOT set to use that one.".into()
+                        };
+                    }
+                    Err(e) => {
+                        self.root_ok = false;
+                        self.root_note = e;
+                    }
+                }
+            }
+        });
+        if !self.root_note.is_empty() {
+            ui.label(self.root_note.clone());
+        }
+    }
+
+    fn draw_gh(&mut self, ui: &mut egui::Ui) {
+        ui.label("Used for live GitHub data and validated against gh auth.");
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.text_edit_singleline(&mut self.draft.gh_account);
+            if ui.button("Use my gh login").clicked() {
+                match setup::current_gh_user() {
+                    Ok(login) => {
+                        self.draft.gh_account = login;
+                        self.draft.gh_ok = true;
+                        self.draft.note = "Took the gh login.".into();
+                    }
+                    Err(e) => {
+                        self.draft.gh_ok = false;
+                        self.draft.note = e;
+                    }
+                }
+            }
+            if ui.button("Validate").clicked() {
+                match setup::validate_gh(&self.draft.gh_account) {
+                    Ok(login) => {
+                        self.draft.gh_account = login;
+                        self.draft.gh_ok = true;
+                        self.draft.note = "Handle matches gh auth.".into();
+                    }
+                    Err(e) => {
+                        self.draft.gh_ok = false;
+                        self.draft.note = e;
+                    }
+                }
+            }
+        });
+        if !self.draft.note.is_empty() {
+            ui.label(self.draft.note.clone());
+        }
+    }
+
+    /// Shared features editor used by the wizard and the Setup settings card.
+    /// Returns true when the caller should save (wizard Finish button).
+    pub fn draw_features(ui: &mut egui::Ui, pit: &mut Cockpit, draft: &mut SetupDraft) -> bool {
+        let mut save = false;
+        ui.label("Scans and probes. Unchecked items stay off everywhere.");
+        for (label, flag) in [
+            ("Git status scan", &mut draft.scans.git),
+            ("Digest watch", &mut draft.scans.digest),
+            ("Docker probe", &mut draft.scans.docker),
+            ("Upstream scan", &mut draft.scans.upstream),
+            ("Port audit", &mut draft.scans.ports),
+            ("Telemetry stack", &mut draft.scans.telemetry),
+            ("Memory daemon probe", &mut draft.scans.adn),
+        ] {
+            ui.checkbox(flag, label);
+        }
+        ui.add_space(6.0);
+        ui.label("Timetables in minutes (0 = off). Written as real scheduled tasks.");
+        ui.horizontal(|ui| {
+            ui.label("Digest refresh");
+            ui.text_edit_singleline(&mut draft.sched_digest_mins);
+            ui.label("HTML reports");
+            ui.text_edit_singleline(&mut draft.sched_html_mins);
+            ui.label("Stale after (h)");
+            ui.text_edit_singleline(&mut draft.staleness_hours);
+        });
+        if !draft.numbers_ok() {
+            ui.label("Timetables and stale hours must be whole numbers.");
+        }
+        ui.add_space(4.0);
+        if ui.button("Save as scheduled setup").clicked() && draft.numbers_ok() {
+            match pit.call("devcraft_setup_set", &draft.to_args()) {
+                Ok(_) => save = true,
+                Err(e) => draft.note = e,
+            }
+        }
+        if !draft.note.is_empty() {
+            ui.label(draft.note.clone());
+        }
+        save
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    fn temp_root(name: &str) -> std::path::PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("devcraft-onboard-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn wizard_shows_until_setup_exists() {
+        let root = temp_root("show");
+        assert!(OnboardState::should_show(&root));
+        let setup = setup::Setup::default();
+        setup::save(&root, &setup).unwrap();
+        assert!(!OnboardState::should_show(&root));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn steps_advance_only_when_valid() {
+        let root = temp_root("steps");
+        let mut state = OnboardState::new(&root, "D:\\Dev\\repos");
+        assert!(!state.try_next());
+        state.root_ok = true;
+        assert!(state.try_next());
+        assert_eq!(state.step, OnboardStep::Gh);
+        assert!(!state.try_next());
+        state.draft.gh_ok = true;
+        assert!(state.try_next());
+        assert_eq!(state.step, OnboardStep::Features);
+        state.back();
+        assert_eq!(state.step, OnboardStep::Gh);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn draft_numbers_gate_the_save() {
+        let root = temp_root("draft");
+        let mut state = OnboardState::new(&root, "D:\\Dev\\repos");
+        assert!(state.draft.numbers_ok());
+        state.draft.sched_digest_mins = "soon".into();
+        assert!(!state.draft.numbers_ok());
+        let args = state.draft.to_args();
+        assert_eq!(args["scan_git"], Value::Bool(true));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

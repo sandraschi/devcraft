@@ -116,6 +116,23 @@ pub fn match_gh_login(output: &str, account: &str) -> bool {
     !want.is_empty() && got == want
 }
 
+/// Who `gh auth` says we are, without comparing to anything.
+pub fn current_gh_user() -> Result<String, String> {
+    let out = std::process::Command::new("gh")
+        .args(["api", "user", "--jq", ".login"])
+        .output()
+        .map_err(|e| format!("gh did not run: {e}"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        return Err(format!("gh refused: {}", err.trim()));
+    }
+    let login = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if login.is_empty() {
+        return Err("gh returned an empty login".into());
+    }
+    Ok(login)
+}
+
 /// Run `gh api user --jq .login` and compare to the typed handle.
 pub fn validate_gh(account: &str) -> Result<String, String> {
     let want = account.trim();
@@ -128,15 +145,7 @@ pub fn validate_gh(account: &str) -> Result<String, String> {
     {
         return Err("a GitHub handle is letters, digits and dashes".into());
     }
-    let out = std::process::Command::new("gh")
-        .args(["api", "user", "--jq", ".login"])
-        .output()
-        .map_err(|e| format!("gh did not run: {e}"))?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("gh refused: {}", err.trim()));
-    }
-    let got = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    let got = current_gh_user()?;
     if match_gh_login(&got, want) {
         Ok(got)
     } else {

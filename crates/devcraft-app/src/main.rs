@@ -4,6 +4,7 @@
 
 mod chat_dock;
 mod graphs_ui;
+mod onboard;
 mod skins;
 mod welcome;
 
@@ -105,12 +106,18 @@ struct DevApp {
     proc_note: String,
     adn_query: String,
     adn_out: String,
+    onboard: onboard::OnboardState,
+    setup_draft: onboard::SetupDraft,
 }
 
 impl DevApp {
     fn open() -> Result<DevApp, String> {
         let pit = Cockpit::from_env()?;
         let bus = Bus::new(pit.root.join(".devcraft"));
+        let root_display = devcraft_core::clean_display_path(&pit.root);
+        let onboard = onboard::OnboardState::new(&pit.root, &root_display);
+        let (setup, _) = devcraft_core::setup::load(&pit.root);
+        let setup_draft = onboard::SetupDraft::from_setup(&setup);
         Ok(DevApp {
             pit,
             bus,
@@ -152,6 +159,8 @@ impl DevApp {
             proc_note: String::new(),
             adn_query: String::new(),
             adn_out: String::new(),
+            onboard,
+            setup_draft,
         })
     }
 
@@ -1972,6 +1981,35 @@ impl DevApp {
         );
         skins::skin_settings_card(ui, &mut self.skin);
         ui.add_space(10.0);
+        widgets::section(ui, "Setup & onboarding", None);
+        ui.label(
+            "Workspace root, GitHub account, and which scans run. Same answers as first-run setup.",
+        );
+        ui.horizontal(|ui| {
+            ui.label("GitHub account");
+            ui.text_edit_singleline(&mut self.setup_draft.gh_account);
+            if ui.button("Validate").clicked() {
+                match self.pit.call(
+                    "devcraft_setup_set",
+                    &json!({"gh_account": self.setup_draft.gh_account.trim()}),
+                ) {
+                    Ok(_) => {
+                        self.setup_draft.gh_ok = true;
+                        self.setup_draft.note = "Handle matches gh auth.".into();
+                    }
+                    Err(e) => {
+                        self.setup_draft.gh_ok = false;
+                        self.setup_draft.note = e;
+                    }
+                }
+            }
+            if ui.button("Reload").clicked() {
+                let (setup, _) = devcraft_core::setup::load(&self.pit.root);
+                self.setup_draft = onboard::SetupDraft::from_setup(&setup);
+            }
+        });
+        onboard::OnboardState::draw_features(ui, &mut self.pit, &mut self.setup_draft);
+        ui.add_space(10.0);
         if self.chat.discover_rx.is_none() && self.chat.discovered.is_empty() {
             self.chat.kick_discover();
         }
@@ -2966,18 +3004,27 @@ impl SuiteApp for DevApp {
             });
         }
         let skills_count = devcraft_core::skills::skills().len();
-        match self.welcome.draw(ui.ctx(), skills_count) {
-            welcome::WelcomeAction::RefreshDigest => {
-                f.goto(V_TODAY);
-                f.run("Refreshing fleet digest", "devcraft_refresh", json!({}));
+        if self.onboard.active {
+            match self.onboard.draw(ui.ctx(), &mut self.pit) {
+                onboard::OnboardAction::Finished | onboard::OnboardAction::Skipped => {
+                    self.onboard.active = false;
+                }
+                onboard::OnboardAction::None => {}
             }
-            welcome::WelcomeAction::OpenBoard => {
-                f.goto(V_BOARD);
+        } else {
+            match self.welcome.draw(ui.ctx(), skills_count) {
+                welcome::WelcomeAction::RefreshDigest => {
+                    f.goto(V_TODAY);
+                    f.run("Refreshing fleet digest", "devcraft_refresh", json!({}));
+                }
+                welcome::WelcomeAction::OpenBoard => {
+                    f.goto(V_BOARD);
+                }
+                welcome::WelcomeAction::OpenHelpCenter => {
+                    f.open_help(HelpTab::GetStarted);
+                }
+                welcome::WelcomeAction::EnterWorkspace | welcome::WelcomeAction::None => {}
             }
-            welcome::WelcomeAction::OpenHelpCenter => {
-                f.open_help(HelpTab::GetStarted);
-            }
-            welcome::WelcomeAction::EnterWorkspace | welcome::WelcomeAction::None => {}
         }
     }
     fn detail(&mut self, ui: &mut egui::Ui, view: usize, f: &mut Frame) -> bool {
