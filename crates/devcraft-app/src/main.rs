@@ -18,7 +18,7 @@ use craft_biz_ui::table::{Cell, Col, Table, TableEvent};
 use craft_biz_ui::theme::Tone;
 use craft_biz_ui::widgets::{self, Kpi};
 use devcraft_core::board::{self, Facts};
-use devcraft_core::cockpit::{tool_specs, CardView, Cockpit, DockerReport, ScanJob};
+use devcraft_core::cockpit::{tool_specs, CardView, Cockpit, DockerReport, ReportRow, ScanJob};
 use devcraft_core::digest::{DirtyLine, DriftLine, GhLine};
 use eframe::egui::{self, RichText, ScrollArea};
 use serde_json::{json, Value};
@@ -1055,32 +1055,42 @@ impl DevApp {
             "The daily page, the digest, and the session log.",
             f,
         );
-        let ages: Vec<(String, f32, Tone)> = self
-            .pit
-            .reports()
+        let palette = self.skin.palette();
+        let reports = self.pit.reports();
+        let (fresh, stale, missing, oldest) = report_summary(reports);
+        let oldest_title = reports
             .iter()
-            .map(|r| {
-                let hours = r.age_hours.unwrap_or(0) as f32;
-                let tone = if !r.present {
-                    Tone::Danger
-                } else if r.stale {
-                    Tone::Warn
-                } else {
-                    Tone::Ok
-                };
-                (r.title.clone(), hours, tone)
-            })
-            .collect();
-        widgets::section(ui, "Age in hours", Some(ages.len()));
-        let age_refs: Vec<(&str, f32, Tone)> = ages
-            .iter()
-            .map(|(name, hours, tone)| (name.as_str(), *hours, *tone))
-            .collect();
-        widgets::card(ui, |ui| bars(ui, &age_refs));
+            .filter(|r| r.present && r.age_hours.is_some())
+            .max_by_key(|r| r.age_hours.unwrap_or(0))
+            .map(|r| r.title.clone());
+        widgets::section(ui, "Overview", Some(reports.len()));
+        skins::skin_card(ui, &palette, |ui| {
+            report_strip(ui, reports, &palette);
+        });
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                egui::RichText::new(format!("{} reports", self.pit.reports().len()))
+                    .size(14.0)
+                    .strong()
+                    .color(palette.text_primary),
+            );
+            ui.separator();
+            ui.label(egui::RichText::new(format!("{fresh} fresh")).color(palette.accent_ok));
+            ui.label(egui::RichText::new(format!("{stale} stale")).color(palette.accent_warn));
+            ui.label(egui::RichText::new(format!("{missing} missing")).color(palette.accent_b));
+            if let Some(h) = oldest {
+                ui.separator();
+                let what = oldest_title
+                    .as_deref()
+                    .map(|t| format!("oldest {t} ({h}h)"))
+                    .unwrap_or_else(|| format!("oldest {h}h"));
+                ui.label(egui::RichText::new(what).color(palette.text_secondary));
+            }
+        });
         ui.add_space(8.0);
         widgets::section(ui, "Open a report", Some(self.pit.reports().len()));
         ui.label("Click a card to open it.");
-        let palette = self.skin.palette();
         ui.horizontal_wrapped(|ui| {
             for r in self.pit.reports().iter() {
                 let state = if !r.present {
@@ -1095,40 +1105,44 @@ impl DevApp {
                     None => "unknown age".to_string(),
                 };
                 let resp = skins::skin_card(ui, &palette, |ui| {
-                    ui.set_min_width(250.0);
-                    ui.set_max_width(300.0);
-                    let state_color = match state.1 {
-                        Tone::Danger => palette.accent_b,
-                        Tone::Warn => palette.accent_warn,
-                        Tone::Ok => palette.accent_ok,
-                        _ => palette.text_secondary,
-                    };
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            egui::RichText::new(r.title.clone())
-                                .size(15.0)
-                                .strong()
-                                .color(palette.text_primary),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(264.0);
+                        let state_color = match state.1 {
+                            Tone::Danger => palette.accent_b,
+                            Tone::Warn => palette.accent_warn,
+                            Tone::Ok => palette.accent_ok,
+                            _ => palette.text_secondary,
+                        };
+                        ui.horizontal(|ui| {
                             ui.label(
-                                egui::RichText::new(state.0)
-                                    .size(11.5)
+                                egui::RichText::new(r.title.clone())
+                                    .size(15.0)
                                     .strong()
-                                    .color(state_color),
+                                    .color(palette.text_primary),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.label(
+                                        egui::RichText::new(state.0)
+                                            .size(11.5)
+                                            .strong()
+                                            .color(state_color),
+                                    );
+                                },
                             );
                         });
+                        ui.label(
+                            egui::RichText::new(age)
+                                .size(12.0)
+                                .color(palette.text_secondary),
+                        );
+                        ui.label(
+                            egui::RichText::new(short_path(&r.path))
+                                .size(11.5)
+                                .color(palette.text_secondary),
+                        );
                     });
-                    ui.label(
-                        egui::RichText::new(age)
-                            .size(12.0)
-                            .color(palette.text_secondary),
-                    );
-                    ui.label(
-                        egui::RichText::new(short_path(&r.path))
-                            .size(11.5)
-                            .color(palette.text_secondary),
-                    );
                 });
                 let id = egui::Id::unique(("report-card", r.id.clone()));
                 let click = ui.interact(resp.response.rect, id, egui::Sense::click());
@@ -2951,6 +2965,89 @@ fn age_label(hours: Option<u64>) -> Option<String> {
     })
 }
 
+/// Fresh / stale / missing counts plus the oldest present age, for the
+/// compact Reports summary line.
+fn report_summary(reports: &[ReportRow]) -> (usize, usize, usize, Option<u64>) {
+    let mut fresh = 0;
+    let mut stale = 0;
+    let mut missing = 0;
+    let mut oldest: Option<u64> = None;
+    for r in reports {
+        if !r.present {
+            missing += 1;
+            continue;
+        }
+        if r.stale {
+            stale += 1;
+        } else {
+            fresh += 1;
+        }
+        if let Some(h) = r.age_hours {
+            oldest = Some(oldest.map_or(h, |o| o.max(h)));
+        }
+    }
+    (fresh, stale, missing, oldest)
+}
+
+/// Packed mini-column overview for Reports: one fixed-width bar per report,
+/// log-scaled so one ancient file cannot flatten the rest into empty trails.
+fn report_strip(ui: &mut egui::Ui, reports: &[ReportRow], palette: &skins::SkinPalette) {
+    let max_age = reports
+        .iter()
+        .filter_map(|r| if r.present { r.age_hours } else { None })
+        .max()
+        .unwrap_or(0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 12.0;
+        for r in reports {
+            let color = if !r.present {
+                palette.text_secondary
+            } else if r.stale {
+                palette.accent_warn
+            } else {
+                palette.accent_ok
+            };
+            let frac = match r.age_hours {
+                Some(h) if max_age > 0 => {
+                    ((1.0 + h as f32).ln() / (1.0 + max_age as f32).ln()).clamp(0.0, 1.0)
+                }
+                Some(_) => 1.0,
+                None => 0.0,
+            };
+            let height = 6.0 + 50.0 * frac;
+            let age_text = match r.age_hours {
+                Some(h) if h < 48 => format!("{h}h"),
+                Some(h) => format!("{}d", h / 24),
+                None => "-".to_string(),
+            };
+            ui.vertical_centered(|ui| {
+                ui.set_width(40.0);
+                ui.label(
+                    egui::RichText::new(age_text)
+                        .size(11.0)
+                        .color(palette.text_secondary),
+                );
+                let (rect, resp) =
+                    ui.allocate_exact_size(egui::vec2(30.0, 58.0), egui::Sense::hover());
+                let bar = egui::Rect::from_min_max(
+                    egui::pos2(rect.min.x, rect.max.y - height),
+                    egui::pos2(rect.max.x, rect.max.y),
+                );
+                ui.painter()
+                    .rect_filled(bar, egui::CornerRadius::same(3), color);
+                let state = if !r.present {
+                    "missing"
+                } else if r.stale {
+                    "stale"
+                } else {
+                    "fresh"
+                };
+                resp.on_hover_text(format!("{}\n{state}, {}", r.title, r.path));
+            });
+        }
+    });
+}
+
 /// Last two path segments for compact cards: `…/operations/fleet-status.md`.
 fn short_path(path: &str) -> String {
     let parts: Vec<&str> = path.split(['\\', '/']).filter(|s| !s.is_empty()).collect();
@@ -3653,6 +3750,26 @@ mod tests {
         );
         assert_eq!(short_path("a/b"), "a/b");
         assert_eq!(short_path("fleet-status.md"), "fleet-status.md");
+    }
+
+    #[test]
+    fn report_summary_counts_and_oldest() {
+        let row = |present: bool, stale: bool, age: Option<u64>| ReportRow {
+            id: "x".into(),
+            title: "X".into(),
+            path: "x".into(),
+            present,
+            age_hours: age,
+            stale,
+        };
+        let rows = vec![
+            row(true, false, Some(2)),
+            row(true, true, Some(30)),
+            row(false, false, None),
+            row(true, false, None),
+        ];
+        assert_eq!(report_summary(&rows), (2, 1, 1, Some(30)));
+        assert_eq!(report_summary(&[]), (0, 0, 0, None));
     }
 
     fn today_app() -> DevApp {
