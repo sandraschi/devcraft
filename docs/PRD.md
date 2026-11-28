@@ -1,6 +1,6 @@
 # DevCraft PRD
 
-Status: 27 November 2026. Version 0.3.1.
+Status: 28 November 2026. Code past v0.3.1 (setup store, onboarding wizard, kanban lanes, compact Reports, Checkouts rename; unreleased).
 Repo: `D:\Dev\repos\devcraft`
 
 ## Problem
@@ -40,14 +40,17 @@ A local cockpit, the same shape as HelmCraft. The window is for the person. The 
 - Adds a read-only `advanced-memory-mcp` connector (`adn.rs`, 20th page Memory): `devcraft_adn_status` (`sc.exe` service state + `GET 127.0.0.1:10732/health` + workspace file probe, never the DB) and `devcraft_adn_search` (streamable-HTTP handshake, `adn_search op={operation:query,text,page_size}`).
 - Inspects running DevCraft processes (`devcraft_processes`) and terminates duplicate or stale (>=12h) `devcraft-mcp` workers while protecting the current PID (`devcraft_kill_stale_processes`, also on the Services page).
 - Ships a DJCraft-inspired skin engine (`skins.rs`): 9 curated studio palettes (Battle Console, Cockpit Dark, Club Midnight, Carbon Deck, Shocking Pink Club, Synthwave Outrun, Star Trek LCARS, Baroque Velvet & Gold, and high-contrast Daylight Studio), 5 card frame styles (Bold Drop Shadow, Neon Outer Glow, LCARS Starfleet Bracket, Baroque Double Frame, Clean Flat), 6 animated background backdrops (Sparkle Club, Starfield Warp, Baroque Damask, Carbon Weave, Brushed Metal, Solid) with per-skin pairing and intensity control, luminous KPI deck with vector status LEDs, toolbar skin cycler + Sun/Moon toggle, and Settings picker persisted to `%LOCALAPPDATA%\devcraft\skin.json`. The Tailnet companion mirrors the desktop skin via CSS variables with a `?skin=` override.
+- Asks three questions on first run (onboarding wizard): confirm the repos root, validate the GitHub handle against `gh auth`, tick scan flags and timetables. Answers live in `{workspace}/.devcraft/setup.json` (`devcraft_setup_get/set`); the Setup card on settings re-edits them. Missing file means not onboarded; every reader falls back to compiled defaults.
+- Splits Checkouts into holder swimlanes (Unclaimed + cursor, opencode, agy, claude): a lane drop claims or releases the repo, a column drag moves it with WIP caps (Inbox 20, Active 3, Review 10). Cards carry age and dirty counts; a Release-all-claims button clears the board.
+- Shows Reports as compact cards (click to reveal) under a packed log-scaled overview strip instead of full-width tables.
 
 ## What it does not do
 
 - Listen on a port by default (only the opt-in `devcraft-mcp serve` Tailnet companion binds port 11259). CraftDeck still installs apps. TaskCraft still tracks issues. A card key is a label. It does not create or edit an issue.
 - Fetch, merge, commit, or push anything under `_upstream`.
-- Call `gh`. GitHub rows are the digest file.
+- Call `gh` for GitHub rows (those stay digest-file). Setup validation is the only `gh` call (`gh api user`).
 - Treat a green smoke JSON as proof the window looks right. Someone still has to open it.
 
 ## Done when
 
-`cargo run -p devcraft-app -- --smoke` prints version 0.3.1, `transport: stdio`, a present digest, `root: "D:\\Dev\\repos"`, and menu parity for File, Edit, View, Fleet, Window, Help. `cargo test -p devcraft-core -p devcraft-app -p devcraft-mcp` passes (40 core tests + 6 app tests + 2 mcp tests, skipping GPU `today_golden` on headless hosts). `cargo clippy --workspace --all-targets -- -D warnings` is clean. Today shows the hero console strip, luminous KPI deck, and digest tables on open, before the git scan finishes.
+`cargo run -p devcraft-app -- --smoke` prints version 0.3.1, `transport: stdio`, a present digest, `root: "D:\\Dev\\repos"`, and menu parity for File, Edit, View, Fleet, Window, Help. `cargo test -p devcraft-core -p devcraft-app -p devcraft-mcp` passes (45 core tests + 14 app tests + 2 mcp tests, skipping GPU `today_golden` on headless hosts). `cargo clippy --workspace --all-targets -- -D warnings` is clean. Today shows the hero console strip, luminous KPI deck, and digest tables on open, before the git scan finishes.

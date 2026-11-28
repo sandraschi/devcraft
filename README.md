@@ -54,7 +54,9 @@ DevCraft includes a DJCraft-inspired skin engine (`crates/devcraft-app/src/skins
 | Area | Status | Notes |
 |---|---|---|
 | Morning digest, Today console, luminous KPIs & charts | Implemented | Reads `fleet-status.md` immediately; flags digests >26h |
-| Live checkouts kanban (drag, filter, worktrees, snooze) | Implemented | Background git scan; claims/pins/snoozes in `.devcraft/` |
+| Live checkouts kanban (lanes, WIP, batch release, rich cards) | Implemented | Holder swimlanes; Inbox 20 / Active 3 / Review 10; lane drag claims/releases; age + dirty on cards |
+| First-run onboarding + Setup card | Implemented | Repos question, gh validation, scan flags, timetables in `{workspace}/.devcraft/setup.json` |
+| Compact Reports (overview strip + click-to-open cards) | Implemented | Log-scaled mini-strip; click a card to reveal the file |
 | DJCraft-inspired Skin Engine (9 palettes, 5 frames, 6 backdrops) | Implemented | Persisted in `%LOCALAPPDATA%\devcraft\skin.json`; Daylight >= 7:1 |
 | Stale Claim Hygiene & Process Watchdog | Implemented | `devcraft_release_stale_claims`, `devcraft_processes`, `devcraft_kill_stale_processes` |
 | Personal Todos & Opt-in Tailnet iPad Companion | Implemented | `.devcraft/todos.json`; `devcraft-mcp serve` on Tailnet port `11259` |
@@ -85,6 +87,8 @@ cargo run -p devcraft-mcp -- tool devcraft_find --query craft
 cargo run -p devcraft-mcp -- tool devcraft_recent --hours 24
 cargo run -p devcraft-mcp -- tool devcraft_adn_status
 cargo run -p devcraft-mcp -- tool devcraft_adn_search --query fleet --limit 2
+cargo run -p devcraft-mcp -- tool devcraft_setup_get
+cargo run -p devcraft-mcp -- tool devcraft_setup_set --gh-account sandraschi --scan-telemetry false
 cargo run -p devcraft-mcp -- serve
 ```
 
@@ -94,9 +98,9 @@ cargo run -p devcraft-mcp -- serve
 
 ```text
 devcraft/
-  crates/devcraft-core/   board, digest, claims, processes, todos, ports, docker, adn
+  crates/devcraft-core/   board, digest, claims, setup, processes, todos, ports, docker, adn
   crates/devcraft-mcp/    CLI, MCP 2026-07-28 over stdio, and Tailnet serve companion
-  crates/devcraft-app/    egui window on craft-biz-ui + DJCraft skin engine
+  crates/devcraft-app/    egui window on craft-biz-ui + DJCraft skin engine + onboarding wizard
   docs/                   PRD and tier plan
 ```
 

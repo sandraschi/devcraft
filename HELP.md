@@ -8,13 +8,14 @@ DevCraft (`v0.3.1`) is the local fleet cockpit for one developer and four IDEs: 
 
 DevCraft reads your fleet workspace (`d:\Dev\repos` or `DEVCRAFT_ROOT`) directly from disk and local tools. The desktop window (`devcraft-app`) calls `devcraft-core` in-process, while `devcraft-mcp` exposes the same cockpit tools over CLI and MCP 2026-07-28 `stdio`. Nothing listens on a TCP port unless you start the opt-in Tailnet companion (`devcraft-mcp serve`, port `11259`, token-gated).
 
-### 5-Step First-Run Tour
+### 6-Step First-Run Tour
 
-1. **Launch & Inspect Today**: Start `devcraft` (`cargo run -p devcraft-app` or the installed binary). The **Today** page immediately parses `mcp-central-docs/operations/fleet-status.md` into charts and tables. Any digest older than 26 hours is flagged stale.
-2. **Scan Sibling Checkouts**: Click **Refresh** in the top bar (or run `File > Refresh fleet` / `devcraft_refresh`) to scan all sibling repositories on a background thread. Git branch, dirty/untracked counts, ahead/behind, `.git/index.lock`, worktrees, and `HANDOVER.md` next steps populate **Checkouts**, **Git**, and **Graphs**.
-3. **Triage the fleet checkouts**: Open **Checkouts** to see every checkout grouped into `Inbox`, `Ready`, `Active`, `Review`, `Blocked`, `Done`, and `Quiet`. Click any card to open the detail drawer, attach a TaskCraft key (e.g., `BC-12`), pin, snooze, or claim it for an IDE.
-4. **Open in Your IDE & Checkpoint**: In the detail drawer, click **Open** (Cursor, OpenCode, Antigravity, or Claude) to claim the checkout in `.devcraft/claims.json` and launch the editor. Before risky edits, use **Time machine** (`devcraft_checkpoint`) to snapshot modified files.
-5. **Ask the Fleet Copilot (`Ctrl+J`)**: Press `Ctrl+J` (or **Window > Chat**) to open the right-hand Ollama chat dock. It is pre-loaded with DevCraft's bundled skills (`devcraft-workflow`, `devcraft-sops`) and live fleet status, and asks for confirmation before running any mutating tool.
+1. **Answer first-run setup**: On a fresh workspace the setup wizard opens first: confirm where the repos are, validate the GitHub handle against `gh auth`, and tick which scans run plus the refresh/report timetables. Answers land in `{workspace}/.devcraft/setup.json`; the Setup card on **LLM & Settings** re-edits them any time.
+2. **Launch & Inspect Today**: Start `devcraft` (`cargo run -p devcraft-app` or the installed binary). The **Today** page immediately parses `mcp-central-docs/operations/fleet-status.md` into charts and tables. Any digest older than the configured stale threshold is flagged stale.
+3. **Scan Sibling Checkouts**: Click **Refresh** in the top bar (or run `File > Refresh fleet` / `devcraft_refresh`) to scan all sibling repositories on a background thread. Git branch, dirty/untracked counts, ahead/behind, `.git/index.lock`, worktrees, and `HANDOVER.md` next steps populate **Checkouts**, **Git**, and **Graphs**.
+4. **Triage the fleet checkouts**: Open **Checkouts** to see every checkout grouped into `Inbox`, `Ready`, `Active`, `Review`, `Blocked`, `Done`, and `Quiet`, split into holder swimlanes. Drag a card across lanes to claim or release it for that holder; drag across columns to move it (computed columns refuse). Click any card to open the detail drawer, attach a TaskCraft key (e.g., `BC-12`), pin, snooze, or claim it for an IDE.
+5. **Open in Your IDE & Checkpoint**: In the detail drawer, click **Open** (Cursor, OpenCode, Antigravity, or Claude) to claim the checkout in `.devcraft/claims.json` and launch the editor. Before risky edits, use **Time machine** (`devcraft_checkpoint`) to snapshot modified files.
+6. **Ask the Fleet Copilot (`Ctrl+J`)**: Press `Ctrl+J` (or **Window > Chat**) to open the right-hand Ollama chat dock. It is pre-loaded with DevCraft's bundled skills (`devcraft-workflow`, `devcraft-sops`) and live fleet status, and asks for confirmation before running any mutating tool.
 
 ---
 
@@ -23,10 +24,10 @@ DevCraft reads your fleet workspace (`d:\Dev\repos` or `DEVCRAFT_ROOT`) directly
 DevCraft is organized into three crates:
 
 - **`devcraft-core`**: Pure-Rust domain engine (`#![forbid(unsafe_code)]`):
-  - **`cockpit`**: Unified state and tool dispatcher (`devcraft_status`, `devcraft_refresh`, `devcraft_board`, `devcraft_git`, `devcraft_digest`, `devcraft_reports`, `devcraft_crafts`, `devcraft_upstream`, `devcraft_brief`, `devcraft_claim`, `devcraft_release`, `devcraft_release_all`, `devcraft_release_stale_claims`, `devcraft_processes`, `devcraft_kill_stale_processes`, `devcraft_task`, `devcraft_todo_add`, `devcraft_todo_list`, `devcraft_todo_done`, `devcraft_todo_clear`, `devcraft_snapshots`, `devcraft_checkpoint`, `devcraft_checkpoint_repo`, `devcraft_sandbox`, `devcraft_sandbox_run`, `devcraft_tasks`, `devcraft_logs`, `devcraft_telemetry`, `devcraft_analyze`, `devcraft_lock`, `devcraft_skill_read`, `devcraft_freshness`, `devcraft_graphs`, `devcraft_workflow`, `devcraft_craft_build`, `devcraft_craft_smoke`, `devcraft_service`, `devcraft_restart`, `devcraft_pin`, `devcraft_move`, `devcraft_docker`, `devcraft_ports`, `devcraft_open`, `devcraft_reveal`, `devcraft_focus`, `devcraft_find`, `devcraft_recent`, `devcraft_reveal_repo`, `devcraft_doctor`, `devcraft_adn_status`, `devcraft_adn_search`).
+  - **`cockpit`**: Unified state and tool dispatcher (`devcraft_status`, `devcraft_refresh`, `devcraft_board`, `devcraft_git`, `devcraft_digest`, `devcraft_reports`, `devcraft_crafts`, `devcraft_upstream`, `devcraft_brief`, `devcraft_claim`, `devcraft_release`, `devcraft_release_all`, `devcraft_release_stale_claims`, `devcraft_processes`, `devcraft_kill_stale_processes`, `devcraft_task`, `devcraft_todo_add`, `devcraft_todo_list`, `devcraft_todo_done`, `devcraft_todo_clear`, `devcraft_snapshots`, `devcraft_checkpoint`, `devcraft_checkpoint_repo`, `devcraft_sandbox`, `devcraft_sandbox_run`, `devcraft_tasks`, `devcraft_logs`, `devcraft_telemetry`, `devcraft_analyze`, `devcraft_lock`, `devcraft_skill_read`, `devcraft_freshness`, `devcraft_graphs`, `devcraft_workflow`, `devcraft_craft_build`, `devcraft_craft_smoke`, `devcraft_service`, `devcraft_restart`, `devcraft_pin`, `devcraft_move`, `devcraft_docker`, `devcraft_ports`, `devcraft_open`, `devcraft_reveal`, `devcraft_focus`, `devcraft_find`, `devcraft_recent`, `devcraft_reveal_repo`, `devcraft_doctor`, `devcraft_adn_status`, `devcraft_adn_search`, `devcraft_setup_get`, `devcraft_setup_set`).
   - **`processes`**: Detects running DevCraft processes and terminates duplicate or >=12h stale `devcraft-mcp` workers while protecting the current PID.
   - **`todos`**: Personal todo storage in `.devcraft/todos.json` with due-date sorting and prefix completion.
-  - **`board`**: Computes Kanban columns (`inbox`, `ready`, `active`, `review`, `blocked`, `done`, `quiet`) from working-tree facts and enforces drag/move rules.
+  - **`board`**: Computes Kanban columns (`inbox`, `ready`, `active`, `review`, `blocked`, `done`, `quiet`) from working-tree facts and enforces drag/move rules. Lanes split claimed checkouts by holder (`cursor`, `opencode`, `agy`, `claude`) plus `unclaimed`; column WIP caps are Inbox 20, Active 3, Review 10.
   - **`fleet` & `graphs`**: Scans workspace checkouts, counts 26-week commit activity, source lines, languages, tags, authors, and weekday distributions.
   - **`ports`**: Reconciles `mcp-central-docs/operations/WEBAPP_PORTS.md` and `fleet-start.config.ps1` files against live TCP listeners (`127.0.0.1`).
   - **`services`**: Queries Windows services via `sc.exe` and performs safe NSSM restarts (`sc.exe stop` -> `sc.exe start` -> verify port listener).
@@ -34,7 +35,8 @@ DevCraft is organized into three crates:
   - **`sandbox`**: Executes commands inside Docker containers or isolated local subprocesses with explicit confirmation.
   - **`freshness` & `workflows`**: Audits `*craft` apps for release/debug binaries, `CHANGELOG.md`, `HELP.md`/docs, and menu bar compliance, and queues SOP requests under `.devcraft/workflows/`.
   - **`skills`**: Embeds `skills/devcraft-workflow/SKILL.md` and `skills/devcraft-sops/SKILL.md` for both MCP `resources/read` and the `Ctrl+J` chat preprompt.
-- **`devcraft-mcp`**: Universal CLI (`status`, `audit`, `snapshot`, `ports`, `discover`, `skills`, `tool`, `serve`) and MCP 2026-07-28 `stdio` JSON-RPC server (`--mcp`). `tool` accepts `--repo/--holder/--ide/--query/--hours/--limit` depending on the tool.
+  - **`setup`**: First-run onboarding answers in `{workspace}/.devcraft/setup.json`: gh account, seven scan flags, digest/HTML timetables, stale threshold. Missing file means not onboarded yet and every reader falls back to compiled defaults.
+- **`devcraft-mcp`**: Universal CLI (`status`, `audit`, `snapshot`, `ports`, `discover`, `skills`, `tool`, `serve`) and MCP 2026-07-28 `stdio` JSON-RPC server (`--mcp`). `tool` accepts `--repo/--holder/--ide/--query/--hours/--limit/--gh-account/--scan-*/--sched-*/--staleness-hours` depending on the tool (dashes, not underscores).
 - **`devcraft-app`**: 20-view `egui` desktop workstation built on `craft-biz-ui` (`Today`, `Graphs`, `Checkouts`, `Git`, `GitHub`, `Docker`, `Reports`, `Craft apps`, `Upstream`, `Claims`, `Ports`, `Time machine`, `Sandbox`, `Services`, `Tasks`, `Logs`, `Telemetry`, `Workflows`, `Memory`, `LLM & Settings`).
 - **`adn`** (`devcraft-core/src/adn.rs`): Read-only `advanced-memory-mcp` connector. `GET /health` on `127.0.0.1:10732`, streamable-HTTP handshake + `adn_search`, `sc.exe` service probe, workspace file probe. Never opens the SQLite/LanceDB files.
 
@@ -82,6 +84,10 @@ cargo run -p devcraft-mcp -- tool devcraft_doctor
 cargo run -p devcraft-mcp -- tool devcraft_adn_status
 cargo run -p devcraft-mcp -- tool devcraft_adn_search --query fleet --limit 2
 
+# Onboarding answers (same file the setup wizard writes)
+cargo run -p devcraft-mcp -- tool devcraft_setup_get
+cargo run -p devcraft-mcp -- tool devcraft_setup_set --gh-account sandraschi --scan-telemetry false --sched-digest-mins 120
+
 # Bundled skills
 cargo run -p devcraft-mcp -- skills list
 cargo run -p devcraft-mcp -- skills show devcraft-workflow
@@ -120,6 +126,9 @@ Configure your IDE (`Cursor`, `Antigravity`, `Claude`, `OpenCode`) to launch `de
 
 ## 4. Tips & Tricks
 
+- **First run answers three questions**: where the repos are, which gh account, and which scans run on what timetable. Skipping the wizard just asks again next launch; the Setup card on LLM & Settings edits the same file any time.
+- **Drag across lanes to claim**: dropping a card into a holder lane claims it there; dragging back to Unclaimed releases it. Column rules still apply on top.
+- **Reports open on click**: the Reports page is compact cards now; one click reveals the file, no separate Open button. The log-scaled strip on top flattens no one: one ancient file cannot hide the rest.
 - **One-call focus**: `devcraft_focus` claims + pins + opens a repo for your holder/IDE. Use it from the Memory page (Focus selected) instead of three separate clicks.
 - **Find before you scroll**: `devcraft_find` matches scanned checkouts by substring; `devcraft_recent --hours 24` lists what actually moved. Both are read-only and instant.
 - **Memory first, DB never**: the Memory page probes `advanced-memory-mcp-daemon` (`RUNNING`?), `GET /health`, and `memory.json` size. Search runs `adn_search(operation=query)` over streamable HTTP — DevCraft never opens the vault DB, so it cannot corrupt the index.
