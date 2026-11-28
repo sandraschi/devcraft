@@ -1077,51 +1077,78 @@ impl DevApp {
             .map(|(name, hours, tone)| (name.as_str(), *hours, *tone))
             .collect();
         widgets::card(ui, |ui| bars(ui, &age_refs));
-        let cols = [
-            Col::new("Report", 1.2),
-            Col::new("Age (h)", 0.5),
-            Col::new("State", 0.6),
-            Col::new("Path", 2.0),
-        ];
-        let rows: Vec<(String, Vec<Cell>)> = self
-            .pit
-            .reports()
-            .iter()
-            .map(|r| {
-                let age = r
-                    .age_hours
-                    .map(|h| h.to_string())
-                    .unwrap_or_else(|| "-".into());
+        ui.add_space(8.0);
+        widgets::section(ui, "Open a report", Some(self.pit.reports().len()));
+        ui.label("Click a card to open it.");
+        let palette = self.skin.palette();
+        ui.horizontal_wrapped(|ui| {
+            for r in self.pit.reports().iter() {
                 let state = if !r.present {
-                    Cell::Pill("missing".into(), Tone::Danger)
+                    ("missing", Tone::Danger)
                 } else if r.stale {
-                    Cell::Pill("stale".into(), Tone::Warn)
+                    ("stale", Tone::Warn)
                 } else {
-                    Cell::Pill("fresh".into(), Tone::Ok)
+                    ("fresh", Tone::Ok)
                 };
-                (
-                    r.id.clone(),
-                    vec![
-                        Cell::Strong(r.title.clone()),
-                        Cell::Text(age),
-                        state,
-                        Cell::Weak(r.path.clone()),
-                    ],
-                )
-            })
-            .collect();
-        self.show_table(ui, "reports", &cols, &rows);
-        if let Some(id) = self.selected.clone() {
-            if let Some(row) = self.pit.reports().iter().find(|r| r.id == id) {
-                if ui.button("Open report").clicked() {
-                    f.run(
-                        "Report opened",
-                        "devcraft_reveal",
-                        json!({ "path": row.path }),
+                let age = match r.age_hours {
+                    Some(h) => format!("{h}h old"),
+                    None => "unknown age".to_string(),
+                };
+                let resp = skins::skin_card(ui, &palette, |ui| {
+                    ui.set_min_width(250.0);
+                    ui.set_max_width(300.0);
+                    let state_color = match state.1 {
+                        Tone::Danger => palette.accent_b,
+                        Tone::Warn => palette.accent_warn,
+                        Tone::Ok => palette.accent_ok,
+                        _ => palette.text_secondary,
+                    };
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            egui::RichText::new(r.title.clone())
+                                .size(15.0)
+                                .strong()
+                                .color(palette.text_primary),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(
+                                egui::RichText::new(state.0)
+                                    .size(11.5)
+                                    .strong()
+                                    .color(state_color),
+                            );
+                        });
+                    });
+                    ui.label(
+                        egui::RichText::new(age)
+                            .size(12.0)
+                            .color(palette.text_secondary),
                     );
+                    ui.label(
+                        egui::RichText::new(short_path(&r.path))
+                            .size(11.5)
+                            .color(palette.text_secondary),
+                    );
+                });
+                let id = egui::Id::unique(("report-card", r.id.clone()));
+                let click = ui.interact(resp.response.rect, id, egui::Sense::click());
+                if click.hovered() && r.present {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                if click.clicked() {
+                    self.selected = Some(r.id.clone());
+                    if r.present {
+                        f.run(
+                            "Report opened",
+                            "devcraft_reveal",
+                            json!({ "path": r.path }),
+                        );
+                    } else {
+                        f.toast("Report file is missing", Tone::Warn);
+                    }
                 }
             }
-        }
+        });
     }
 
     fn view_crafts(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
@@ -2924,6 +2951,16 @@ fn age_label(hours: Option<u64>) -> Option<String> {
     })
 }
 
+/// Last two path segments for compact cards: `…/operations/fleet-status.md`.
+fn short_path(path: &str) -> String {
+    let parts: Vec<&str> = path.split(['\\', '/']).filter(|s| !s.is_empty()).collect();
+    if parts.len() <= 2 {
+        path.to_string()
+    } else {
+        format!("…/{}/{}", parts[parts.len() - 2], parts[parts.len() - 1])
+    }
+}
+
 /// A lane drop maps to a claim or a release. Worktree children and digest
 /// lines have no holder, so their lane drops are ignored.
 #[derive(Debug, PartialEq, Eq)]
@@ -3606,6 +3643,16 @@ mod tests {
         assert_eq!(age_label(Some(0)).as_deref(), Some("just now"));
         assert_eq!(age_label(Some(3)).as_deref(), Some("3h ago"));
         assert_eq!(age_label(Some(72)).as_deref(), Some("3d ago"));
+    }
+
+    #[test]
+    fn report_paths_stay_compact() {
+        assert_eq!(
+            short_path("D:\\Dev\\repos\\mcp-central-docs\\operations\\fleet-status.md"),
+            "…/operations/fleet-status.md"
+        );
+        assert_eq!(short_path("a/b"), "a/b");
+        assert_eq!(short_path("fleet-status.md"), "fleet-status.md");
     }
 
     fn today_app() -> DevApp {
