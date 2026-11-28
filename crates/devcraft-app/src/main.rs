@@ -2862,6 +2862,8 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_todo_list", "Today You section"),
     ("devcraft_todo_done", "Today You section"),
     ("devcraft_todo_clear", "Today You section"),
+    ("devcraft_setup_get", "Onboarding wizard and Setup card"),
+    ("devcraft_setup_set", "Onboarding wizard and Setup card"),
     ("devcraft_focus", "Memory page and detail drawer"),
     ("devcraft_find", "Memory page and command palette"),
     ("devcraft_recent", "Memory page"),

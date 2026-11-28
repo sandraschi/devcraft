@@ -16,6 +16,7 @@ pub mod ports;
 pub mod processes;
 pub mod sandbox;
 pub mod services;
+pub mod setup;
 pub mod skills;
 pub mod todos;
 pub mod workflows;

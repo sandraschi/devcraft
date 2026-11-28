@@ -38,11 +38,11 @@ tags: [devcraft, cockpit, egui, craft-biz-ui, skins, mcp-app, adn, qol, backdrop
 
 ## Last concrete action
 
-2026-11-27: backdrop fix committed on `main`, released as v0.3.1 (tag pushed, GitHub release with rebuilt `dist/` artifacts).
+2026-11-28: S1 setup store landed on `main` (`devcraft_setup_get/set`, `setup.rs`, `docs/SPEC_ONBOARDING_KANBAN.md`). Verified: fmt/clippy clean, core 45 + mcp 2 + app 6 pass, live CLI get/set incl. real `gh api user` validation. No version bump, no release.
 
 ## Next step
 
-Open the installed v0.3.1 window and confirm the menu bar and nav rail stay put on Sparkle Club and Starfield Warp, frozen and animated.
+S2 onboarding wizard + Setup settings card (per SPEC), then S3 kanban upgrade.
 
 ## Deliberately not done
 

@@ -12,6 +12,7 @@ use crate::ports::{LockFinding, PortAuditReport, PortSentinel};
 use crate::processes;
 use crate::sandbox::ContainerSandbox;
 use crate::services::ServiceSentinel;
+use crate::setup;
 use crate::skills;
 use crate::todos::{self, Todo};
 use crate::workflows;
@@ -623,6 +624,14 @@ impl Cockpit {
                 let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(8) as usize;
                 Ok(adn::search(query, limit))
             }
+            "devcraft_setup_get" => {
+                let (setup, present) = setup::load(&self.root);
+                let mut value = serde_json::to_value(&setup).map_err(|e| e.to_string())?;
+                value["present"] = json!(present);
+                value["path"] = json!(clean_display_path(&setup::path(&self.root)));
+                Ok(value)
+            }
+            "devcraft_setup_set" => self.setup_set(args),
             other => Err(format!("unknown tool: {other}")),
         }
     }
@@ -1304,6 +1313,53 @@ impl Cockpit {
         })
     }
 
+    fn setup_set(&mut self, args: &Value) -> Result<Value, String> {
+        let (mut setup, _) = setup::load(&self.root);
+        if let Some(gh) = args.get("gh_account").and_then(Value::as_str) {
+            setup.gh_account = setup::validate_gh(gh)?;
+        }
+        let scans = [
+            ("scan_git", "git"),
+            ("scan_digest", "digest"),
+            ("scan_docker", "docker"),
+            ("scan_upstream", "upstream"),
+            ("scan_ports", "ports"),
+            ("scan_telemetry", "telemetry"),
+            ("scan_adn", "adn"),
+        ];
+        for (arg, field) in scans {
+            if let Some(flag) = args.get(arg).and_then(setup::parse_flag) {
+                match field {
+                    "git" => setup.scans.git = flag,
+                    "digest" => setup.scans.digest = flag,
+                    "docker" => setup.scans.docker = flag,
+                    "upstream" => setup.scans.upstream = flag,
+                    "ports" => setup.scans.ports = flag,
+                    "telemetry" => setup.scans.telemetry = flag,
+                    _ => setup.scans.adn = flag,
+                }
+            } else if args.get(arg).is_some() {
+                return Err(format!("{arg} wants true or false"));
+            }
+        }
+        if let Some(mins) = args.get("sched_digest_mins").and_then(Value::as_u64) {
+            setup.sched_digest_mins = mins.min(u32::MAX as u64) as u32;
+        }
+        if let Some(mins) = args.get("sched_html_mins").and_then(Value::as_u64) {
+            setup.sched_html_mins = mins.min(u32::MAX as u64) as u32;
+        }
+        if let Some(hours) = args.get("staleness_hours").and_then(Value::as_u64) {
+            if hours == 0 {
+                return Err("staleness_hours must be at least 1".into());
+            }
+            setup.staleness_hours = hours;
+        }
+        setup::save(&self.root, &setup)?;
+        let mut value = serde_json::to_value(&setup).map_err(|e| e.to_string())?;
+        value["saved"] = json!(true);
+        Ok(value)
+    }
+
     fn facts_for(&self, name: &str, path: &Path, now: SystemTime) -> Facts {
         let mut facts = Cockpit::inspect(
             &ScanJob {
@@ -1405,6 +1461,7 @@ pub fn tool_read_only(name: &str) -> bool {
             | "devcraft_doctor"
             | "devcraft_adn_status"
             | "devcraft_adn_search"
+            | "devcraft_setup_get"
     )
 }
 
@@ -1678,6 +1735,28 @@ pub fn tool_specs() -> Vec<Value> {
             "devcraft_adn_search",
             "Search advanced-memory notes via the daemon (read-only, needs daemon up)",
             &[("query", "Search text"), ("limit", "Max hits (default 8)")],
+        ),
+        spec(
+            "devcraft_setup_get",
+            "Onboarding answers: gh account, scan flags, timetables (defaults when never onboarded)",
+            &[],
+        ),
+        spec(
+            "devcraft_setup_set",
+            "Save onboarding answers. Validates the gh account via gh.",
+            &[
+                ("gh_account", "GitHub handle, checked against gh auth"),
+                ("scan_git", "true/false: git status scan"),
+                ("scan_digest", "true/false: digest watch"),
+                ("scan_docker", "true/false: Docker probe"),
+                ("scan_upstream", "true/false: upstream scan"),
+                ("scan_ports", "true/false: port audit"),
+                ("scan_telemetry", "true/false: telemetry stack"),
+                ("scan_adn", "true/false: memory daemon probe"),
+                ("sched_digest_mins", "Minutes between digest refresh tasks (0 = off)"),
+                ("sched_html_mins", "Minutes between HTML report tasks (0 = off)"),
+                ("staleness_hours", "Digest stale threshold in hours"),
+            ],
         ),
     ]
 }

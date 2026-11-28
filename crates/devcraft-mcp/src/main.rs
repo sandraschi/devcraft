@@ -116,6 +116,28 @@ enum Commands {
         hours: Option<String>,
         #[arg(long)]
         limit: Option<String>,
+        #[arg(long)]
+        gh_account: Option<String>,
+        #[arg(long)]
+        staleness_hours: Option<String>,
+        #[arg(long)]
+        sched_digest_mins: Option<String>,
+        #[arg(long)]
+        sched_html_mins: Option<String>,
+        #[arg(long)]
+        scan_git: Option<String>,
+        #[arg(long)]
+        scan_digest: Option<String>,
+        #[arg(long)]
+        scan_docker: Option<String>,
+        #[arg(long)]
+        scan_upstream: Option<String>,
+        #[arg(long)]
+        scan_ports: Option<String>,
+        #[arg(long)]
+        scan_telemetry: Option<String>,
+        #[arg(long)]
+        scan_adn: Option<String>,
     },
 }
 
@@ -209,10 +231,43 @@ fn main() {
             query,
             hours,
             limit,
+            gh_account,
+            staleness_hours,
+            sched_digest_mins,
+            sched_html_mins,
+            scan_git,
+            scan_digest,
+            scan_docker,
+            scan_upstream,
+            scan_ports,
+            scan_telemetry,
+            scan_adn,
         }) => match run_cockpit(
             &name,
             &cockpit_args(
-                repo, holder, card, to, ide, path, title, due, id, query, hours, limit,
+                repo,
+                holder,
+                card,
+                to,
+                ide,
+                path,
+                title,
+                due,
+                id,
+                query,
+                hours,
+                limit,
+                gh_account,
+                staleness_hours,
+                sched_digest_mins,
+                sched_html_mins,
+                scan_git,
+                scan_digest,
+                scan_docker,
+                scan_upstream,
+                scan_ports,
+                scan_telemetry,
+                scan_adn,
             ),
         ) {
             Ok(v) => println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default()),
@@ -529,6 +584,17 @@ fn cockpit_args(
     query: Option<String>,
     hours: Option<String>,
     limit: Option<String>,
+    gh_account: Option<String>,
+    staleness_hours: Option<String>,
+    sched_digest_mins: Option<String>,
+    sched_html_mins: Option<String>,
+    scan_git: Option<String>,
+    scan_digest: Option<String>,
+    scan_docker: Option<String>,
+    scan_upstream: Option<String>,
+    scan_ports: Option<String>,
+    scan_telemetry: Option<String>,
+    scan_adn: Option<String>,
 ) -> Value {
     let mut args = serde_json::Map::new();
     if let Some(v) = repo {
@@ -569,6 +635,42 @@ fn cockpit_args(
     if let Some(v) = limit {
         if let Ok(n) = v.parse::<u64>() {
             args.insert("limit".into(), json!(n));
+        }
+    }
+    if let Some(v) = gh_account {
+        args.insert("gh_account".into(), json!(v));
+    }
+    for key in [
+        "scan_git",
+        "scan_digest",
+        "scan_docker",
+        "scan_upstream",
+        "scan_ports",
+        "scan_telemetry",
+        "scan_adn",
+    ] {
+        let value = match key {
+            "scan_git" => &scan_git,
+            "scan_digest" => &scan_digest,
+            "scan_docker" => &scan_docker,
+            "scan_upstream" => &scan_upstream,
+            "scan_ports" => &scan_ports,
+            "scan_telemetry" => &scan_telemetry,
+            _ => &scan_adn,
+        };
+        if let Some(v) = value {
+            args.insert(key.into(), json!(v));
+        }
+    }
+    for (key, value) in [
+        ("staleness_hours", &staleness_hours),
+        ("sched_digest_mins", &sched_digest_mins),
+        ("sched_html_mins", &sched_html_mins),
+    ] {
+        if let Some(v) = value {
+            if let Ok(n) = v.parse::<u64>() {
+                args.insert(key.into(), json!(n));
+            }
         }
     }
     Value::Object(args)
