@@ -777,17 +777,44 @@ impl DevApp {
                     next_holder = choice.map(str::to_string);
                 }
             }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button("Release all claims").clicked() {
+                    f.run("Claims released", "devcraft_release_all", json!({}));
+                }
+            });
         });
         self.holder_filter = next_holder;
         let search = f.search.clone();
         let mut columns = vec![
-            Column::new(board::INBOX, "Inbox", Tone::Danger),
+            Column::new(board::INBOX, "Inbox", Tone::Danger).wip(20),
             Column::new(board::READY, "Ready", Tone::Info),
             Column::new(board::ACTIVE, "Active", Tone::Accent).wip(3),
-            Column::new(board::REVIEW, "Review", Tone::Warn),
+            Column::new(board::REVIEW, "Review", Tone::Warn).wip(10),
             Column::new(board::BLOCKED, "Blocked", Tone::Danger),
             Column::new(board::DONE, "Done today", Tone::Ok),
             Column::new(board::QUIET, "Quiet", Tone::Neutral),
+        ];
+        let lanes = vec![
+            kanban::Lane {
+                id: board::UNCLAIMED.to_string(),
+                title: "Unclaimed".to_string(),
+            },
+            kanban::Lane {
+                id: "cursor".to_string(),
+                title: "Cursor".to_string(),
+            },
+            kanban::Lane {
+                id: "opencode".to_string(),
+                title: "OpenCode".to_string(),
+            },
+            kanban::Lane {
+                id: "agy".to_string(),
+                title: "Antigravity".to_string(),
+            },
+            kanban::Lane {
+                id: "claude".to_string(),
+                title: "Claude".to_string(),
+            },
         ];
         if let Some(id) = &self.column_filter {
             columns.retain(|column| column.id == *id);
@@ -815,6 +842,7 @@ impl DevApp {
         let wide = (ui.available_width() - 24.0).clamp(280.0, 720.0);
         let mut board = kanban::Board::new("fleet", &columns, &cards)
             .add_buttons(false)
+            .lanes(&lanes)
             .rule(&rule)
             .selected(self.selected.as_deref());
         if self.column_filter.is_some() {
@@ -823,12 +851,43 @@ impl DevApp {
         let events = board.show(ui);
         for event in events {
             match event {
-                kanban::Event::Moved { card, to, .. } => {
-                    f.run(
-                        "Card moved",
-                        "devcraft_move",
-                        json!({ "card": card, "to": to, "holder": "cursor" }),
-                    );
+                kanban::Event::Moved {
+                    card,
+                    from,
+                    to,
+                    from_lane,
+                    to_lane,
+                    ..
+                } => {
+                    match lane_op(&from_lane, &to_lane, &card) {
+                        Some(LaneOp::Claim(holder)) => {
+                            f.run(
+                                "Claimed",
+                                "devcraft_claim",
+                                json!({ "repo": card.clone(), "holder": holder }),
+                            );
+                        }
+                        Some(LaneOp::Release) => {
+                            f.run(
+                                "Claim released",
+                                "devcraft_release",
+                                json!({ "repo": card.clone() }),
+                            );
+                        }
+                        None => {}
+                    }
+                    if from != to {
+                        let holder = if board::holder_ok(&to_lane) {
+                            to_lane
+                        } else {
+                            "cursor".to_string()
+                        };
+                        f.run(
+                            "Card moved",
+                            "devcraft_move",
+                            json!({ "card": card, "to": to, "holder": holder }),
+                        );
+                    }
                 }
                 kanban::Event::Refused { reason, .. } => f.toast(reason, Tone::Warn),
                 kanban::Event::Select(id) | kanban::Event::Open(id) => self.selected = Some(id),
@@ -2728,6 +2787,8 @@ fn cards_for_column(repos: &[Facts], column: &str) -> Vec<CardView> {
             craft: facts.craft,
             blocked: board::block_reason(facts),
             github: false,
+            age_hours: facts.last_commit_age_hours,
+            changes: facts.changes(),
         });
         for tree in &facts.worktrees {
             cards.push(CardView {
@@ -2741,6 +2802,8 @@ fn cards_for_column(repos: &[Facts], column: &str) -> Vec<CardView> {
                 craft: false,
                 blocked: None,
                 github: false,
+                age_hours: None,
+                changes: 0,
             });
         }
     }
@@ -2810,23 +2873,75 @@ fn to_card(view: &CardView) -> kanban::Card {
     } else {
         Tone::Neutral
     };
+    let mut tags = Vec::new();
+    if view.child {
+        tags.push(("worktree".into(), Tone::Info));
+    }
+    if view.craft && !view.child {
+        tags.push(("craft".into(), Tone::Accent));
+    }
+    if view.github {
+        tags.push(("gh".into(), Tone::Warn));
+    }
+    let mut meta = vec![view.detail.clone()];
+    let mut facts = Vec::new();
+    if let Some(age) = age_label(view.age_hours) {
+        facts.push(age);
+    }
+    if view.changes > 0 {
+        facts.push(format!("{} changes", view.changes));
+    }
+    if !facts.is_empty() {
+        meta.push(facts.join(" · "));
+    }
     kanban::Card {
         id: view.id.clone(),
         column: view.column.clone(),
-        lane: String::new(),
+        lane: view
+            .holder
+            .clone()
+            .unwrap_or_else(|| board::UNCLAIMED.to_string()),
         key: view.key.clone(),
         title: view.title.clone(),
-        tags: if view.child {
-            vec![("worktree".into(), Tone::Info)]
-        } else {
-            Vec::new()
-        },
+        tags,
         accent,
         badge: view.holder.as_ref().map(|h| (h.clone(), Tone::Info)),
         assignee: view.holder.clone(),
-        meta: vec![view.detail.clone()],
+        meta,
         blocked: view.blocked.clone(),
         done: view.column == board::DONE,
+    }
+}
+
+fn age_label(hours: Option<u64>) -> Option<String> {
+    let h = hours?;
+    Some(if h < 1 {
+        "just now".into()
+    } else if h < 48 {
+        format!("{h}h ago")
+    } else {
+        format!("{}d ago", h / 24)
+    })
+}
+
+/// A lane drop maps to a claim or a release. Worktree children and digest
+/// lines have no holder, so their lane drops are ignored.
+#[derive(Debug, PartialEq, Eq)]
+enum LaneOp {
+    Claim(String),
+    Release,
+}
+
+fn lane_op(from_lane: &str, to_lane: &str, card: &str) -> Option<LaneOp> {
+    if from_lane == to_lane || card.contains('#') || card.starts_with("gh:") {
+        return None;
+    }
+    if to_lane == board::UNCLAIMED {
+        Some(LaneOp::Release)
+    } else if board::holder_ok(to_lane) {
+        Some(LaneOp::Claim(to_lane.to_string()))
+    } else {
+        None
     }
 }
 
@@ -3430,6 +3545,67 @@ mod tests {
         assert_eq!(V_WORKFLOWS, 17);
         assert_eq!(V_LLM, 18);
         assert_eq!(V_MEMORY, 19);
+    }
+
+    fn card_view() -> CardView {
+        CardView {
+            id: "devcraft".into(),
+            column: board::ACTIVE.into(),
+            title: "devcraft".into(),
+            key: "BC-12".into(),
+            detail: "ship the wizard".into(),
+            child: false,
+            holder: Some("agy".into()),
+            craft: true,
+            blocked: None,
+            github: false,
+            age_hours: Some(3),
+            changes: 4,
+        }
+    }
+
+    #[test]
+    fn cards_carry_holder_lanes_and_rich_meta() {
+        let card = to_card(&card_view());
+        assert_eq!(card.lane, "agy");
+        assert_eq!(card.assignee.as_deref(), Some("agy"));
+        assert!(card.tags.iter().any(|(t, _)| t == "craft"));
+        assert!(card.meta.iter().any(|m| m.contains("3h ago")));
+        assert!(card.meta.iter().any(|m| m.contains("4 changes")));
+
+        let mut bare = card_view();
+        bare.holder = None;
+        bare.age_hours = None;
+        bare.changes = 0;
+        bare.github = true;
+        let plain = to_card(&bare);
+        assert_eq!(plain.lane, board::UNCLAIMED);
+        assert_eq!(plain.meta, vec!["ship the wizard".to_string()]);
+        assert!(plain.tags.iter().any(|(t, _)| t == "gh"));
+    }
+
+    #[test]
+    fn lane_drops_map_to_claim_or_release() {
+        assert_eq!(
+            lane_op("unclaimed", "agy", "devcraft"),
+            Some(LaneOp::Claim("agy".into()))
+        );
+        assert_eq!(
+            lane_op("cursor", "unclaimed", "devcraft"),
+            Some(LaneOp::Release)
+        );
+        assert_eq!(lane_op("agy", "agy", "devcraft"), None);
+        assert_eq!(lane_op("unclaimed", "cursor", "devcraft#wt"), None);
+        assert_eq!(lane_op("unclaimed", "cursor", "gh:3"), None);
+        assert_eq!(lane_op("unclaimed", "nobody", "devcraft"), None);
+    }
+
+    #[test]
+    fn age_labels_stay_short() {
+        assert_eq!(age_label(None), None);
+        assert_eq!(age_label(Some(0)).as_deref(), Some("just now"));
+        assert_eq!(age_label(Some(3)).as_deref(), Some("3h ago"));
+        assert_eq!(age_label(Some(72)).as_deref(), Some("3d ago"));
     }
 
     fn today_app() -> DevApp {

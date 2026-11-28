@@ -115,6 +115,8 @@ pub struct CardView {
     pub craft: bool,
     pub blocked: Option<String>,
     pub github: bool,
+    pub age_hours: Option<u64>,
+    pub changes: usize,
 }
 
 pub struct Cockpit {
@@ -259,6 +261,8 @@ impl Cockpit {
                 craft: facts.craft,
                 blocked: board::block_reason(facts),
                 github: false,
+                age_hours: facts.last_commit_age_hours,
+                changes: facts.changes(),
             });
             for tree in &facts.worktrees {
                 cards.push(CardView {
@@ -272,6 +276,8 @@ impl Cockpit {
                     craft: false,
                     blocked: None,
                     github: false,
+                    age_hours: None,
+                    changes: 0,
                 });
             }
         }
@@ -299,6 +305,8 @@ impl Cockpit {
                 craft: false,
                 blocked: None,
                 github: true,
+                age_hours: None,
+                changes: 0,
             });
         }
         cards

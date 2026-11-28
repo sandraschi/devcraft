@@ -12,6 +12,9 @@ pub const BLOCKED: &str = "blocked";
 pub const DONE: &str = "done";
 pub const QUIET: &str = "quiet";
 
+/// Swimlane id for cards with no holder.
+pub const UNCLAIMED: &str = "unclaimed";
+
 pub const COLUMNS: [&str; 7] = [INBOX, READY, ACTIVE, REVIEW, BLOCKED, DONE, QUIET];
 
 const DAY: u64 = 24;
