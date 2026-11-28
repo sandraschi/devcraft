@@ -439,7 +439,7 @@ impl DevApp {
         vec![
             NavEntry::new("\u{25C6}", "Today").group("Fleet"),
             NavEntry::new("\u{25C8}", "Graphs"),
-            NavEntry::new("\u{25A6}", "Board").badge(shown, Tone::Accent),
+            NavEntry::new("\u{25A6}", "Checkouts").badge(shown, Tone::Accent),
             NavEntry::new("\u{25CF}", "Git"),
             NavEntry::new("\u{25B2}", "GitHub")
                 .badge(self.pit.digest().needs_reply.len(), Tone::Warn),
@@ -473,7 +473,7 @@ impl DevApp {
         self.header(
             ui,
             "Today",
-            "The morning digest, the live board, and the reports already on disk.",
+            "The morning digest, the live checkouts, and the reports already on disk.",
             f,
         );
         self.progress(ui);
@@ -617,12 +617,12 @@ impl DevApp {
                 hint: "Open Craft apps",
             },
             skins::HeroKpi {
-                label: "ON BOARD",
+                label: "CHECKOUTS",
                 value: self.pit.cards().len().to_string(),
                 sub: format!("{} quiet", self.pit.quiet_count()),
                 accent: palette.accent_a,
                 target_view: Some(V_BOARD),
-                hint: "Open live Kanban board",
+                hint: "Open live checkouts",
             },
         ];
         if let Some(view) = skins::luminous_kpi_grid(ui, &palette, &kpis) {
@@ -649,7 +649,7 @@ impl DevApp {
                 });
             });
             cols[1].vertical(|ui| {
-                widgets::section(ui, "Board columns", Some(self.pit.repos().len()));
+                widgets::section(ui, "Checkout columns", Some(self.pit.repos().len()));
                 skins::skin_card(ui, &palette, |ui| {
                     if self.pit.repos().is_empty() {
                         ui.label(
@@ -745,8 +745,8 @@ impl DevApp {
     fn view_board(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
         self.header(
             ui,
-            "Board",
-            "Click a bar to open that column. Click it again for every column. Drag is a command.",
+            "Checkouts",
+            "Every checkout and worktree, placed by git state. Digest replies ride along in Inbox. Drag is a command.",
             f,
         );
         self.progress(ui);
@@ -2897,7 +2897,7 @@ Logs lists fleet, NSSM, and IDE MCP logs. The drawer shows the tail and the fail
 Telemetry probes Grafana and the rest of the monitoring stack on 12000-12008.
 Upstream reads the Storytold clones under _upstream: commits and the diff from the last 24 hours, the newest tag, and the top of CHANGELOG.md. It does not fetch.
 Refresh in the top bar reads every sibling checkout. The morning digest tables are already filled.
-Drag a board card only where the column allows it. Blocked, Review, and Quiet are computed.
+Drag a checkout card only where the column allows it. Blocked, Review, and Quiet are computed.
 Open in the detail drawer starts Cursor, OpenCode, Antigravity, or Claude and claims the checkout.
 Claims, pins, snoozes, and TaskCraft keys are stored in .devcraft at the workspace root.
 A card key is a TaskCraft key such as BC-12. It does not create an issue.
@@ -3101,7 +3101,7 @@ fn tools_json() -> Vec<Value> {
 const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_status", "Today page and smoke"),
     ("devcraft_refresh", "Page header and Fleet menu"),
-    ("devcraft_board", "Board page"),
+    ("devcraft_board", "Checkouts page"),
     ("devcraft_git", "Git page"),
     ("devcraft_digest", "GitHub page and Today"),
     ("devcraft_reports", "Reports page"),
@@ -3127,7 +3127,7 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_service", "Services page"),
     ("devcraft_restart", "Services page"),
     ("devcraft_pin", "Detail drawer"),
-    ("devcraft_move", "Board drag and snooze"),
+    ("devcraft_move", "Checkouts drag and snooze"),
     ("devcraft_docker", "Docker page and Fleet menu"),
     ("devcraft_ports", "Ports page and Fleet menu"),
     ("devcraft_open", "Detail drawer"),
@@ -3327,13 +3327,17 @@ impl SuiteApp for DevApp {
     fn menus(&self, _f: &Frame) -> AppMenus {
         AppMenus {
             file_new: vec![Item::run("Refresh fleet", "devcraft_refresh", json!({}))],
-            export: vec![Item::run("Show board JSON", "devcraft_board", json!({}))],
+            export: vec![Item::run(
+                "Show checkouts JSON",
+                "devcraft_board",
+                json!({}),
+            )],
             middle: vec![Menu::new(
                 "Fleet",
                 vec![
                     Item::view("Today", V_TODAY),
                     Item::view("Graphs", V_GRAPHS),
-                    Item::view("Board", V_BOARD),
+                    Item::view("Checkouts", V_BOARD),
                     Item::view("Git", V_GIT),
                     Item::view("GitHub", V_GITHUB),
                     Item::view("Docker", V_DOCKER),

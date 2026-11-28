@@ -1,6 +1,6 @@
 # DevCraft Help & Operations Guide
 
-DevCraft (`v0.3.1`) is the local fleet cockpit for one developer and four IDEs: **Cursor**, **OpenCode**, **Antigravity**, and **Claude**. It unifies repository health, a live Kanban board, git and GitHub digests, `_upstream` Storytold tracking, port and Windows NSSM service sentinels, time-machine snapshots, Docker sandboxes, craft-app freshness checks, and an embedded Ollama chat dock (`Ctrl+J`) into one pure-Rust desktop workstation (`#![forbid(unsafe_code)]`), CLI, and MCP `stdio` server.
+DevCraft (`v0.3.1`) is the local fleet cockpit for one developer and four IDEs: **Cursor**, **OpenCode**, **Antigravity**, and **Claude**. It unifies repository health, a live Kanban of checkouts, git and GitHub digests, `_upstream` Storytold tracking, port and Windows NSSM service sentinels, time-machine snapshots, Docker sandboxes, craft-app freshness checks, and an embedded Ollama chat dock (`Ctrl+J`) into one pure-Rust desktop workstation (`#![forbid(unsafe_code)]`), CLI, and MCP `stdio` server.
 
 ---
 
@@ -11,8 +11,8 @@ DevCraft reads your fleet workspace (`d:\Dev\repos` or `DEVCRAFT_ROOT`) directly
 ### 5-Step First-Run Tour
 
 1. **Launch & Inspect Today**: Start `devcraft` (`cargo run -p devcraft-app` or the installed binary). The **Today** page immediately parses `mcp-central-docs/operations/fleet-status.md` into charts and tables. Any digest older than 26 hours is flagged stale.
-2. **Scan Sibling Checkouts**: Click **Refresh** in the top bar (or run `File > Refresh fleet` / `devcraft_refresh`) to scan all sibling repositories on a background thread. Git branch, dirty/untracked counts, ahead/behind, `.git/index.lock`, worktrees, and `HANDOVER.md` next steps populate **Board**, **Git**, and **Graphs**.
-3. **Triage on the Fleet Board**: Open **Board** to see checkouts grouped into `Inbox`, `Ready`, `Active`, `Review`, `Blocked`, `Done`, and `Quiet`. Click any card to open the detail drawer, attach a TaskCraft key (e.g., `BC-12`), pin, snooze, or claim it for an IDE.
+2. **Scan Sibling Checkouts**: Click **Refresh** in the top bar (or run `File > Refresh fleet` / `devcraft_refresh`) to scan all sibling repositories on a background thread. Git branch, dirty/untracked counts, ahead/behind, `.git/index.lock`, worktrees, and `HANDOVER.md` next steps populate **Checkouts**, **Git**, and **Graphs**.
+3. **Triage the fleet checkouts**: Open **Checkouts** to see every checkout grouped into `Inbox`, `Ready`, `Active`, `Review`, `Blocked`, `Done`, and `Quiet`. Click any card to open the detail drawer, attach a TaskCraft key (e.g., `BC-12`), pin, snooze, or claim it for an IDE.
 4. **Open in Your IDE & Checkpoint**: In the detail drawer, click **Open** (Cursor, OpenCode, Antigravity, or Claude) to claim the checkout in `.devcraft/claims.json` and launch the editor. Before risky edits, use **Time machine** (`devcraft_checkpoint`) to snapshot modified files.
 5. **Ask the Fleet Copilot (`Ctrl+J`)**: Press `Ctrl+J` (or **Window > Chat**) to open the right-hand Ollama chat dock. It is pre-loaded with DevCraft's bundled skills (`devcraft-workflow`, `devcraft-sops`) and live fleet status, and asks for confirmation before running any mutating tool.
 
@@ -35,7 +35,7 @@ DevCraft is organized into three crates:
   - **`freshness` & `workflows`**: Audits `*craft` apps for release/debug binaries, `CHANGELOG.md`, `HELP.md`/docs, and menu bar compliance, and queues SOP requests under `.devcraft/workflows/`.
   - **`skills`**: Embeds `skills/devcraft-workflow/SKILL.md` and `skills/devcraft-sops/SKILL.md` for both MCP `resources/read` and the `Ctrl+J` chat preprompt.
 - **`devcraft-mcp`**: Universal CLI (`status`, `audit`, `snapshot`, `ports`, `discover`, `skills`, `tool`, `serve`) and MCP 2026-07-28 `stdio` JSON-RPC server (`--mcp`). `tool` accepts `--repo/--holder/--ide/--query/--hours/--limit` depending on the tool.
-- **`devcraft-app`**: 20-view `egui` desktop workstation built on `craft-biz-ui` (`Today`, `Graphs`, `Board`, `Git`, `GitHub`, `Docker`, `Reports`, `Craft apps`, `Upstream`, `Claims`, `Ports`, `Time machine`, `Sandbox`, `Services`, `Tasks`, `Logs`, `Telemetry`, `Workflows`, `Memory`, `LLM & Settings`).
+- **`devcraft-app`**: 20-view `egui` desktop workstation built on `craft-biz-ui` (`Today`, `Graphs`, `Checkouts`, `Git`, `GitHub`, `Docker`, `Reports`, `Craft apps`, `Upstream`, `Claims`, `Ports`, `Time machine`, `Sandbox`, `Services`, `Tasks`, `Logs`, `Telemetry`, `Workflows`, `Memory`, `LLM & Settings`).
 - **`adn`** (`devcraft-core/src/adn.rs`): Read-only `advanced-memory-mcp` connector. `GET /health` on `127.0.0.1:10732`, streamable-HTTP handshake + `adn_search`, `sc.exe` service probe, workspace file probe. Never opens the SQLite/LanceDB files.
 
 ---
@@ -121,7 +121,7 @@ Configure your IDE (`Cursor`, `Antigravity`, `Claude`, `OpenCode`) to launch `de
 ## 4. Tips & Tricks
 
 - **One-call focus**: `devcraft_focus` claims + pins + opens a repo for your holder/IDE. Use it from the Memory page (Focus selected) instead of three separate clicks.
-- **Find before you scroll**: `devcraft_find` matches the scanned board by substring; `devcraft_recent --hours 24` lists what actually moved. Both are read-only and instant.
+- **Find before you scroll**: `devcraft_find` matches scanned checkouts by substring; `devcraft_recent --hours 24` lists what actually moved. Both are read-only and instant.
 - **Memory first, DB never**: the Memory page probes `advanced-memory-mcp-daemon` (`RUNNING`?), `GET /health`, and `memory.json` size. Search runs `adn_search(operation=query)` over streamable HTTP — DevCraft never opens the vault DB, so it cannot corrupt the index.
 
 - **Fast Read-Only Status**: Call `devcraft_status` before `devcraft_refresh` when you only need cached counts, claims, stale alerts, and digest age - `devcraft_status` does not walk all sibling git directories.
@@ -167,7 +167,7 @@ Configure your IDE (`Cursor`, `Antigravity`, `Claude`, `OpenCode`) to launch `de
 | Craft / Component | Role in Ecosystem | How DevCraft Interacts |
 | :--- | :--- | :--- |
 | **`CraftDeck`** (`craft-deck`) | Installs and updates Craft desktop apps and MCP bundles | Lists installed apps; DevCraft monitors their freshness |
-| **`TaskCraft`** (`taskcraft`) | Issue & task tracker across the fleet | DevCraft attaches TaskCraft keys (e.g. `BC-12`) to board cards without creating duplicate issues |
+| **`TaskCraft`** (`taskcraft`) | Issue & task tracker across the fleet | DevCraft attaches TaskCraft keys (e.g. `BC-12`) to checkout cards without creating duplicate issues |
 | **`craft-biz` / `craft-biz-ui`** | Shared `egui` shell, menu bar bookends, command palette, Help Center | `devcraft-app` runs on `craft-biz-ui`'s `Shell` and `SuiteApp` trait |
 | **`craft-sandbox-vbox`** | Isolated VM/sandbox execution environment | Complementary to DevCraft's Docker/subprocess **Sandbox** view |
 | **`_upstream/*`** | Read-only Storytold reference clones (`celcraft`, `cadcraft`, etc.) | Tracked on **Upstream** (`devcraft_upstream`); never modified directly |

@@ -19,15 +19,15 @@ Installs the Windows app and the CLI (Start Menu shortcut, CLI on the user PATH)
 
 ![Today](docs/screenshots/today.png)
 
-Today is the morning digest. The board and the reports are already on disk.
+Today is the morning digest. The checkouts and the reports are already on disk.
 
 ![Graphs](docs/screenshots/graphs.png)
 
 Graphs is the night sky of the fleet. A circle is a checkout. Size is commits over 26 weeks.
 
-![Board](docs/screenshots/board.png)
+![Checkouts](docs/screenshots/board.png)
 
-The board is the live kanban. Click a bar to open that column.
+Checkouts is every checkout and worktree placed by git state. Click a bar to open that column.
 
 Local fleet cockpit for one person and four IDEs: Cursor, OpenCode, Antigravity, and Claude.
 
@@ -37,7 +37,7 @@ CraftDeck installs apps. This checkout is the view of the fleet. TaskCraft keeps
 
 ## Pages
 
-Today, Graphs, Board, Git, GitHub, Docker, Reports, Craft apps, Upstream, Claims, Ports, Time machine, Sandbox, Services, Tasks, Logs, Telemetry, Workflows, Memory, LLM & Settings.
+Today, Graphs, Checkouts, Git, GitHub, Docker, Reports, Craft apps, Upstream, Claims, Ports, Time machine, Sandbox, Services, Tasks, Logs, Telemetry, Workflows, Memory, LLM & Settings.
 
 Window > Chat opens the right-hand dock. The prompt is the bundled skills. Graphs measures commits, source lines, languages, and tags. Workflows checks craft-app freshness and queues SOP requests. Memory probes the advanced-memory daemon (read-only, port 10732) and hosts the dev-focus tools: focus, find, recent, reveal, doctor.
 
@@ -54,7 +54,7 @@ DevCraft includes a DJCraft-inspired skin engine (`crates/devcraft-app/src/skins
 | Area | Status | Notes |
 |---|---|---|
 | Morning digest, Today console, luminous KPIs & charts | Implemented | Reads `fleet-status.md` immediately; flags digests >26h |
-| Live Fleet Kanban Board (drag, filter, worktrees, snooze) | Implemented | Background git scan; claims/pins/snoozes in `.devcraft/` |
+| Live checkouts kanban (drag, filter, worktrees, snooze) | Implemented | Background git scan; claims/pins/snoozes in `.devcraft/` |
 | DJCraft-inspired Skin Engine (9 palettes, 5 frames, 6 backdrops) | Implemented | Persisted in `%LOCALAPPDATA%\devcraft\skin.json`; Daylight >= 7:1 |
 | Stale Claim Hygiene & Process Watchdog | Implemented | `devcraft_release_stale_claims`, `devcraft_processes`, `devcraft_kill_stale_processes` |
 | Personal Todos & Opt-in Tailnet iPad Companion | Implemented | `.devcraft/todos.json`; `devcraft-mcp serve` on Tailnet port `11259` |

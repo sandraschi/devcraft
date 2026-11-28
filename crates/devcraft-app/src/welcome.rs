@@ -83,7 +83,7 @@ impl WelcomeState {
                         );
                         ui.label(
                             egui::RichText::new(
-                                "Fleet orchestration, port & worktree board, and Time Machine checkpoint studio.",
+                                "Fleet orchestration, port and checkouts board, and Time Machine checkpoint studio.",
                             )
                             .size(14.5)
                             .color(Color32::from_rgb(176, 198, 224)),
@@ -109,9 +109,9 @@ impl WelcomeState {
 
                     action = starter_card(
                         &mut cols[1],
-                        "2. Open Fleet Board & Worktrees",
-                        "Inspects repository lanes, active agent claims, dirty worktrees, and live port bindings across the fleet.",
-                        "Open Fleet Board",
+                        "2. Open Fleet Checkouts",
+                        "Shows every checkout placed by git state, active agent claims, dirty worktrees, and live port bindings across the fleet.",
+                        "Open Checkouts",
                         Color32::from_rgb(255, 205, 105),
                         WelcomeAction::OpenBoard,
                     )
