@@ -48,7 +48,7 @@ A local cockpit, the same shape as HelmCraft. The window is for the person. The 
 
 - Listen on a port by default (only the opt-in `devcraft-mcp serve` Tailnet companion binds port 11259). CraftDeck still installs apps. TaskCraft still tracks issues. A card key is a label. It does not create or edit an issue.
 - Fetch, merge, commit, or push anything under `_upstream`.
-- Call `gh` for GitHub rows (those stay digest-file). Setup validation is the only `gh` call (`gh api user`).
+- `gh` is read-only and narrow: setup validation (`gh api user`) plus the GitHub activity section (`gh api graphql` snapshots, cached in `.devcraft`). Digest rows stay file-based; nothing writes to GitHub.
 - Treat a green smoke JSON as proof the window looks right. Someone still has to open it.
 
 ## Done when
