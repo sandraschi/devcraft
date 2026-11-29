@@ -1,6 +1,7 @@
 //! The cockpit: one state object for the window, the CLI, and MCP.
 //! Git, GitHub, and Docker are read from the machine. Missing sources stay empty.
 
+use crate::activity::{self, Activity};
 use crate::adn;
 use crate::backup::BackupEngine;
 use crate::board::{self, Facts, Move};
@@ -137,6 +138,7 @@ pub struct Cockpit {
     scanned: bool,
     lock: Vec<LockFinding>,
     ops: OpsSnap,
+    activity: Option<Activity>,
 }
 
 impl Cockpit {
@@ -161,9 +163,11 @@ impl Cockpit {
             scanned: false,
             lock: Vec::new(),
             ops: OpsSnap::pending(),
+            activity: None,
         };
         pit.reload_light()?;
         pit.ensure_registry();
+        pit.activity = activity::load_cached(&pit.root);
         Ok(pit)
     }
 
@@ -640,12 +644,29 @@ impl Cockpit {
                 Ok(value)
             }
             "devcraft_setup_set" => self.setup_set(args),
+            "devcraft_github_activity" => {
+                let refresh = args
+                    .get("refresh")
+                    .and_then(setup::parse_flag)
+                    .unwrap_or(false);
+                if refresh || self.activity.is_none() {
+                    let login = github_login(&self.root)?;
+                    self.activity = Some(activity::collect(&self.root, &login)?);
+                }
+                serde_json::to_value(&self.activity).map_err(|e| e.to_string())
+            }
             other => Err(format!("unknown tool: {other}")),
         }
     }
 
     pub fn digest(&self) -> &Digest {
         &self.digest
+    }
+    pub fn activity(&self) -> Option<&Activity> {
+        self.activity.as_ref()
+    }
+    pub fn store_activity(&mut self, activity: Activity) {
+        self.activity = Some(activity);
     }
     pub fn todos(&self) -> &[Todo] {
         &self.todos
@@ -1472,6 +1493,7 @@ pub fn tool_read_only(name: &str) -> bool {
             | "devcraft_adn_status"
             | "devcraft_adn_search"
             | "devcraft_setup_get"
+            | "devcraft_github_activity"
     )
 }
 
@@ -1745,6 +1767,11 @@ pub fn tool_specs() -> Vec<Value> {
             "devcraft_adn_search",
             "Search advanced-memory notes via the daemon (read-only, needs daemon up)",
             &[("query", "Search text"), ("limit", "Max hits (default 8)")],
+        ),
+        spec(
+            "devcraft_github_activity",
+            "GitHub activity, last 7 days against the 7 before, read with gh (cached snapshot unless refresh)",
+            &[("refresh", "true reads GitHub now (about half a minute); otherwise the cached snapshot")],
         ),
         spec(
             "devcraft_setup_get",
@@ -2549,4 +2576,14 @@ mod tests {
         assert!(snap["files"].as_u64().unwrap() >= 1);
         let _ = fs::remove_dir_all(&root);
     }
+}
+
+/// The GitHub account for activity: the setup answer, else whoever `gh auth` is.
+pub fn github_login(root: &Path) -> Result<String, String> {
+    let (cfg, _) = setup::load(root);
+    let typed = cfg.gh_account.trim().to_string();
+    if !typed.is_empty() {
+        return Ok(typed);
+    }
+    setup::current_gh_user()
 }

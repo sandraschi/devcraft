@@ -17,6 +17,7 @@ use craft_biz_ui::shell::{self, UiSettings};
 use craft_biz_ui::table::{Cell, Col, Table, TableEvent};
 use craft_biz_ui::theme::Tone;
 use craft_biz_ui::widgets::{self, Kpi};
+use devcraft_core::activity::Activity;
 use devcraft_core::board::{self, Facts};
 use devcraft_core::cockpit::{tool_specs, CardView, Cockpit, DockerReport, ReportRow, ScanJob};
 use devcraft_core::digest::{DirtyLine, DriftLine, GhLine};
@@ -108,6 +109,9 @@ struct DevApp {
     adn_out: String,
     onboard: onboard::OnboardState,
     setup_draft: onboard::SetupDraft,
+    activity_rx: Option<Receiver<Result<Activity, String>>>,
+    activity_note: String,
+    activity_auto: bool,
 }
 
 impl DevApp {
@@ -161,6 +165,9 @@ impl DevApp {
             adn_out: String::new(),
             onboard,
             setup_draft,
+            activity_rx: None,
+            activity_note: String::new(),
+            activity_auto: false,
         })
     }
 
@@ -305,6 +312,22 @@ impl DevApp {
         Ok(json!({ "started": total }))
     }
 
+    fn kick_activity(&mut self) -> Result<Value, String> {
+        if self.activity_rx.is_some() {
+            return Ok(json!({ "started": "already running" }));
+        }
+        let root = self.pit.root.clone();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let res = devcraft_core::cockpit::github_login(&root)
+                .and_then(|login| devcraft_core::activity::collect(&root, &login));
+            let _ = tx.send(res);
+        });
+        self.activity_rx = Some(rx);
+        self.activity_note.clear();
+        Ok(json!({ "started": "github activity" }))
+    }
+
     fn kick_docker(&mut self) -> Result<Value, String> {
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
@@ -346,6 +369,26 @@ impl DevApp {
             if let Ok(report) = rx.try_recv() {
                 self.pit.store_docker(report);
                 self.docker_rx = None;
+            }
+        }
+        if let Some(rx) = &self.activity_rx {
+            match rx.try_recv() {
+                Ok(Ok(found)) => {
+                    self.pit.store_activity(found);
+                    self.activity_note.clear();
+                    self.activity_rx = None;
+                }
+                Ok(Err(e)) => {
+                    self.activity_note = e;
+                    self.activity_rx = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(Duration::from_millis(400))
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.activity_note = "the GitHub read stopped without an answer".into();
+                    self.activity_rx = None;
+                }
             }
         }
         if let Some(rx) = &self.ops_rx {
@@ -958,9 +1001,10 @@ impl DevApp {
         self.header(
             ui,
             "GitHub",
-            "Read from operations/fleet-status.md. This page does not call gh.",
+            "Activity is read with gh (Refresh, or once a day). The queues below come from operations/fleet-status.md.",
             f,
         );
+        self.github_activity(ui, f);
         let d = self.pit.digest().clone();
         if !d.present {
             widgets::empty_state(ui, "No morning digest", &d.note);
@@ -1000,6 +1044,190 @@ impl DevApp {
                     ui.label(line);
                 }
             });
+        }
+    }
+
+    fn github_activity(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
+        if !self.activity_auto && self.activity_rx.is_none() {
+            self.activity_auto = true;
+            let now = chrono::Utc::now();
+            let stale = self
+                .pit
+                .activity()
+                .and_then(|a| a.age_hours(now))
+                .is_none_or(|h| h >= 20);
+            if stale {
+                let _ = self.kick_activity();
+            }
+        }
+        widgets::section(ui, "This week vs last week", None);
+        let busy = self.activity_rx.is_some();
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(!busy, egui::Button::new("Refresh from GitHub"))
+                .clicked()
+            {
+                f.run(
+                    "GitHub activity",
+                    "devcraft_github_activity",
+                    json!({ "refresh": true }),
+                );
+            }
+            if busy {
+                ui.spinner();
+                ui.label("Reading GitHub through gh, about half a minute");
+            } else if !self.activity_note.is_empty() {
+                ui.label(RichText::new(&self.activity_note).color(ui.visuals().warn_fg_color));
+            }
+        });
+        let Some(a) = self.pit.activity().cloned() else {
+            widgets::empty_state(
+                ui,
+                "No activity snapshot yet",
+                "Refresh reads two rolling 7-day windows from GitHub with gh.",
+            );
+            return;
+        };
+        ui.label(
+            RichText::new(format!(
+                "{}: the 7 days from {} against the 7 before. Taken {}.",
+                a.login,
+                short_dt(&a.this_from),
+                short_dt(&a.generated)
+            ))
+            .size(13.5),
+        );
+        let kpi = |p: &devcraft_core::activity::Pair| {
+            let c = p.change();
+            let tone = if p.key == "issues_opened" || c == 0 {
+                Tone::Neutral
+            } else if c > 0 {
+                Tone::Ok
+            } else {
+                Tone::Danger
+            };
+            Kpi::new(p.label.clone(), p.this_week.to_string())
+                .note(format!("{} vs {} last week", signed(c), p.last_week), tone)
+        };
+        let mut top: Vec<Kpi> = a
+            .kpis
+            .iter()
+            .filter(|p| p.group != "Issues & PRs")
+            .map(kpi)
+            .collect();
+        let (fnote, ftone) = match a.follower_change() {
+            Some((c, at)) => (
+                format!("{} since {}", signed(c), short_day(&at)),
+                if c > 0 {
+                    Tone::Ok
+                } else if c < 0 {
+                    Tone::Danger
+                } else {
+                    Tone::Neutral
+                },
+            ),
+            None => (
+                "history starts with this snapshot".to_string(),
+                Tone::Neutral,
+            ),
+        };
+        top.push(Kpi::new("Followers".to_string(), a.followers.to_string()).note(fnote, ftone));
+        widgets::kpi_row(ui, &top);
+        let issues: Vec<Kpi> = a
+            .kpis
+            .iter()
+            .filter(|p| p.group == "Issues & PRs")
+            .map(kpi)
+            .collect();
+        widgets::kpi_row(ui, &issues);
+        widgets::card(ui, |ui| {
+            ui.label(RichText::new("Contributions per day").strong());
+            ui.label(RichText::new("Accent bars are this week.").size(12.0));
+            let labels: Vec<(String, f32, Tone)> = a
+                .daily
+                .iter()
+                .map(|d| {
+                    (
+                        weekday_label(&d.day),
+                        d.count as f32,
+                        if d.this_week {
+                            Tone::Accent
+                        } else {
+                            Tone::Neutral
+                        },
+                    )
+                })
+                .collect();
+            let rows: Vec<(&str, f32, Tone)> = labels
+                .iter()
+                .map(|(l, v, t)| (l.as_str(), *v, *t))
+                .collect();
+            bars(ui, &rows);
+        });
+        widgets::card(ui, |ui| {
+            ui.label(RichText::new("Commits by repo, this week / last week").strong());
+            let max = a
+                .repos
+                .iter()
+                .take(12)
+                .fold(1.0_f32, |hi, r| hi.max(r.this_week.max(r.last_week) as f32));
+            for r in a.repos.iter().take(12) {
+                ui.horizontal(|ui| {
+                    ui.set_min_width(168.0);
+                    ui.label(&r.repo);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(format!("{} / {}", r.this_week, r.last_week));
+                    });
+                });
+                widgets::meter(
+                    ui,
+                    r.this_week as f32 / max,
+                    ui.available_width(),
+                    Tone::Accent,
+                );
+                widgets::meter(
+                    ui,
+                    r.last_week as f32 / max,
+                    ui.available_width(),
+                    Tone::Neutral,
+                );
+                ui.add_space(4.0);
+            }
+        });
+        widgets::card(ui, |ui| {
+            ui.label(
+                RichText::new(format!("Releases in both weeks ({})", a.releases.len())).strong(),
+            );
+            if a.releases.is_empty() {
+                ui.label("None.");
+            }
+            egui::Grid::new("gh-activity-releases")
+                .striped(true)
+                .num_columns(4)
+                .show(ui, |ui| {
+                    for rel in &a.releases {
+                        ui.label(&rel.repo);
+                        ui.label(&rel.tag);
+                        ui.label(short_day(&rel.published));
+                        ui.label(if rel.this_week {
+                            "this week"
+                        } else {
+                            "last week"
+                        });
+                        ui.end_row();
+                    }
+                });
+        });
+        widgets::card(ui, |ui| {
+            ui.label(RichText::new("Followers at each snapshot").strong());
+            ui.label(
+                RichText::new("GitHub keeps no follow dates, so each refresh adds one point.")
+                    .size(12.0),
+            );
+            follower_line(ui, &a.followers_history);
+        });
+        for note in &a.notes {
+            ui.label(RichText::new(note).size(12.0));
         }
     }
 
@@ -3104,6 +3332,7 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_board", "Checkouts page"),
     ("devcraft_git", "Git page"),
     ("devcraft_digest", "GitHub page and Today"),
+    ("devcraft_github_activity", "GitHub page"),
     ("devcraft_reports", "Reports page"),
     ("devcraft_crafts", "Craft apps page"),
     ("devcraft_upstream", "Upstream page"),
@@ -3180,6 +3409,14 @@ impl SuiteApp for DevApp {
         match tool {
             "devcraft_refresh" => self.kick_scan(),
             "devcraft_docker" => self.kick_docker(),
+            "devcraft_github_activity"
+                if args
+                    .get("refresh")
+                    .and_then(devcraft_core::setup::parse_flag)
+                    .unwrap_or(false) =>
+            {
+                self.kick_activity()
+            }
             "devcraft_tasks" | "devcraft_logs" | "devcraft_telemetry" => self.kick_ops(),
             "devcraft_craft_smoke" => self.kick_smoke(args),
             "devcraft_sandbox_run" => self.kick_sandbox(args),
@@ -3836,5 +4073,98 @@ Repos scanned: 2
         let mut dark = snap_today(true, "today-dark");
         let mut results = light.take_snapshot_results();
         results.extend_harness(&mut dark);
+    }
+}
+
+fn signed(n: i64) -> String {
+    if n > 0 {
+        format!("+{n}")
+    } else {
+        n.to_string()
+    }
+}
+
+fn short_day(ts: &str) -> String {
+    chrono::NaiveDate::parse_from_str(ts.get(..10).unwrap_or(ts), "%Y-%m-%d")
+        .map(|d| d.format("%-d %b").to_string())
+        .unwrap_or_else(|_| ts.to_string())
+}
+
+fn short_dt(ts: &str) -> String {
+    chrono::DateTime::parse_from_rfc3339(ts)
+        .map(|t| {
+            t.with_timezone(&chrono::Utc)
+                .format("%-d %b %H:%M UTC")
+                .to_string()
+        })
+        .unwrap_or_else(|_| ts.to_string())
+}
+
+fn weekday_label(day: &str) -> String {
+    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d")
+        .map(|d| d.format("%a %-d").to_string())
+        .unwrap_or_else(|_| day.to_string())
+}
+
+/// Follower count at each snapshot, evenly spaced, first and last labelled.
+fn follower_line(ui: &mut egui::Ui, pts: &[devcraft_core::activity::FollowerPoint]) {
+    let width = ui.available_width().max(120.0);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 80.0), egui::Sense::hover());
+    if pts.is_empty() {
+        return;
+    }
+    let painter = ui.painter_at(rect);
+    let lo = pts.iter().map(|p| p.followers).min().unwrap_or(0) as f32;
+    let hi = pts.iter().map(|p| p.followers).max().unwrap_or(0) as f32;
+    let span = (hi - lo).max(1.0);
+    let (left, right) = (rect.left() + 30.0, rect.right() - 30.0);
+    let (top, bottom) = (rect.top() + 18.0, rect.bottom() - 20.0);
+    let n = pts.len();
+    let xy: Vec<egui::Pos2> = pts
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let x = if n == 1 {
+                (left + right) / 2.0
+            } else {
+                left + (right - left) * i as f32 / (n - 1) as f32
+            };
+            let y = bottom - (bottom - top) * (p.followers as f32 - lo) / span;
+            egui::pos2(x, y)
+        })
+        .collect();
+    let color = ui.visuals().selection.bg_fill;
+    let ink = ui.visuals().text_color();
+    if xy.len() > 1 {
+        painter.add(egui::Shape::line(xy.clone(), egui::Stroke::new(2.0, color)));
+    }
+    for p in &xy {
+        painter.circle_filled(*p, 3.5, color);
+    }
+    let font = egui::FontId::proportional(11.0);
+    let ends: Vec<usize> = if n == 1 { vec![0] } else { vec![0, n - 1] };
+    for i in ends {
+        let (above, below) = if n == 1 {
+            (egui::Align2::CENTER_BOTTOM, egui::Align2::CENTER_TOP)
+        } else if i == 0 {
+            (egui::Align2::LEFT_BOTTOM, egui::Align2::LEFT_TOP)
+        } else {
+            (egui::Align2::RIGHT_BOTTOM, egui::Align2::RIGHT_TOP)
+        };
+        let at = xy[i];
+        painter.text(
+            egui::pos2(at.x, at.y - 5.0),
+            above,
+            pts[i].followers.to_string(),
+            font.clone(),
+            ink,
+        );
+        painter.text(
+            egui::pos2(at.x, bottom + 6.0),
+            below,
+            short_day(&pts[i].at),
+            font.clone(),
+            ink,
+        );
     }
 }

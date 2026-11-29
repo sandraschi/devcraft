@@ -12,6 +12,7 @@ Read `HANDOVER.md` before starting, then `docs/PRD.md` and `docs/TIERED_PLAN.md`
   - `cockpit`: one state object for the window, the CLI, and MCP. Claims, pins, and snoozes live in `{workspace}/.devcraft`.
   - `board`: column rules. Review, Blocked, and Quiet refuse a drag.
   - `digest`: parse `operations/fleet-status.md`. This crate does not call `gh`.
+  - `activity`: GitHub activity, last 7 days against the 7 before, read with `gh api graphql` (read only). Snapshot cached in `{workspace}/.devcraft/github_activity.json`; follower counts have no dates on GitHub, so each read adds a point to `{workspace}/.devcraft/followers_history.json`.
   - `handover`: the next step under a heading that starts with "next".
   - `ports`: the registry table, an audit that binds each registered port, and the last lock findings.
   - `ops`: scheduled fleet tasks, fleet and IDE MCP logs, and the monitoring stack on ports 12000-12008.
