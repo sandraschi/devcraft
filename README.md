@@ -37,7 +37,7 @@ CraftDeck installs apps. This checkout is the view of the fleet. TaskCraft keeps
 
 ## Pages
 
-Today, Graphs, Checkouts, Git, GitHub, Docker, Reports, Craft apps, Upstream, Claims, Ports, Time machine, Sandbox, Services, Tasks, Logs, Telemetry, Workflows, Memory, LLM & Settings.
+Today, Week, Graphs, Checkouts, Git, GitHub, Docker, Reports, Craft apps, Upstream, Claims, Ports, Time machine, Sandbox, Services, Tasks, Logs, Telemetry, Workflows, Memory, LLM & Settings.
 
 Window > Chat opens the right-hand dock. The prompt is the bundled skills. Graphs measures commits, source lines, languages, and tags. Workflows checks craft-app freshness and queues SOP requests. Memory probes the advanced-memory daemon (read-only, port 10732) and hosts the dev-focus tools: focus, find, recent, reveal, doctor.
 
@@ -61,6 +61,7 @@ DevCraft includes a DJCraft-inspired skin engine (`crates/devcraft-app/src/skins
 | DJCraft-inspired Skin Engine (9 palettes, 5 frames, 6 backdrops) | Implemented | Persisted in `%LOCALAPPDATA%\devcraft\skin.json`; Daylight >= 7:1 |
 | Stale Claim Hygiene & Process Watchdog | Implemented | `devcraft_release_stale_claims`, `devcraft_processes`, `devcraft_kill_stale_processes` |
 | Personal Todos & Opt-in Tailnet iPad Companion | Implemented | `.devcraft/todos.json`; `devcraft-mcp serve` on Tailnet port `11259` |
+| Week: 7-day Gantt over dated todos | Implemented | Drag a diamond to reschedule, double-click to tick off, backlog dating per selected row |
 | Upstream Storytold Tracker, Graphs, Ports, Services, Sandbox | Implemented | Read-only `_upstream` scan; `sc.exe` service control; confirmed sandbox |
 | Dev-focus QoL tools (focus, find, recent, reveal, doctor) | Implemented | One-call claim+pin+open; fuzzy find; recent commits; Explorer reveal; env check |
 | Memory page + read-only ADN connector | Implemented | Daemon health on `127.0.0.1:10732`, `adn_search` via streamable HTTP; never opens the DB |

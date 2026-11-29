@@ -20,6 +20,7 @@ pub mod services;
 pub mod setup;
 pub mod skills;
 pub mod todos;
+pub mod week;
 pub mod workflows;
 
 pub const APP_VERSION: &str = "0.2.1";

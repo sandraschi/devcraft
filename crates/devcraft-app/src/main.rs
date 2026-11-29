@@ -10,6 +10,7 @@ mod welcome;
 
 use craft_biz::bus::Bus;
 use craft_biz_ui::app::{self, AppMenus, Frame, NavEntry, SuiteApp};
+use craft_biz_ui::gantt::egui_gantt::{Gantt, GanttEvent, GanttModel, GanttState, Row as GanttRow};
 use craft_biz_ui::help::{AppInfo, Doc, HelpTab};
 use craft_biz_ui::kanban::{self, Column};
 use craft_biz_ui::menu::{Item, Menu};
@@ -48,7 +49,8 @@ const V_TELEMETRY: usize = 16;
 const V_WORKFLOWS: usize = 17;
 const V_LLM: usize = 18;
 const V_MEMORY: usize = 19;
-const VIEWS: usize = 20;
+const V_WEEK: usize = 20;
+const VIEWS: usize = 21;
 
 fn settings_db() -> PathBuf {
     let base = std::env::var("LOCALAPPDATA")
@@ -111,6 +113,9 @@ struct DevApp {
     setup_draft: onboard::SetupDraft,
     auto_mins: u64,
     last_auto: Option<std::time::Instant>,
+    gantt_state: GanttState,
+    week_input: String,
+    week_pick: Option<String>,
     activity_rx: Option<Receiver<Result<Activity, String>>>,
     activity_note: String,
     activity_auto: bool,
@@ -170,6 +175,9 @@ impl DevApp {
             setup_draft,
             auto_mins,
             last_auto: Some(std::time::Instant::now()),
+            gantt_state: GanttState::default(),
+            week_input: String::new(),
+            week_pick: None,
             activity_rx: None,
             activity_note: String::new(),
             activity_auto: false,
@@ -501,6 +509,7 @@ impl DevApp {
             .count();
         vec![
             NavEntry::new("\u{25C6}", "Today").group("Fleet"),
+            NavEntry::new("\u{25CB}", "Week"),
             NavEntry::new("\u{25C8}", "Graphs"),
             NavEntry::new("\u{25A6}", "Checkouts").badge(shown, Tone::Accent),
             NavEntry::new("\u{25CF}", "Git"),
@@ -2320,6 +2329,105 @@ impl DevApp {
         );
     }
 
+    fn view_week(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
+        self.header(
+            ui,
+            "Week",
+            "The next 7 days from your todos. Drag a diamond to reschedule, double-click to tick off.",
+            f,
+        );
+        let palette = self.skin.palette();
+        ui.horizontal(|ui| {
+            ui.label("New:");
+            ui.text_edit_singleline(&mut self.week_input);
+            for days in 0..7u64 {
+                let label = if days == 0 {
+                    "Today".to_string()
+                } else {
+                    devcraft_core::todos::date_for_offset(days)[5..].to_string()
+                };
+                if ui.small_button(label).clicked() && !self.week_input.trim().is_empty() {
+                    let due = devcraft_core::todos::date_for_offset(days);
+                    f.run(
+                        "Todo added",
+                        "devcraft_todo_add",
+                        json!({ "title": self.week_input.trim(), "due": due, "source": "desktop" }),
+                    );
+                    self.week_input.clear();
+                }
+            }
+        });
+        ui.add_space(4.0);
+        let today = chrono::Local::now().date_naive();
+        let (items, backlog) =
+            devcraft_core::week::week_items(&devcraft_core::todos::sorted(self.pit.todos()), today);
+        let mut row_todo: std::collections::HashMap<u64, String> = std::collections::HashMap::new();
+        for item in &items {
+            row_todo.insert(item.row_id, item.id.clone());
+        }
+        let model = week_model(&items, today);
+        let style = gantt_style(&palette);
+        let out = Gantt::new(&model)
+            .style(&style)
+            .id_salt("devcraft-week")
+            .show(ui, &mut self.gantt_state);
+        for event in out.events {
+            match event {
+                GanttEvent::Opened(id) => {
+                    if let Some(todo_id) = row_todo.get(&id) {
+                        f.run("Todo done", "devcraft_todo_done", json!({ "id": todo_id }));
+                    }
+                }
+                GanttEvent::Moved { id, start, .. } => {
+                    if let Some(todo_id) = row_todo.get(&id) {
+                        let due = start.format("%Y-%m-%d").to_string();
+                        f.run(
+                            "Todo moved",
+                            "devcraft_todo_set_due",
+                            json!({ "id": todo_id, "due": due }),
+                        );
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !backlog.is_empty() {
+            ui.add_space(8.0);
+            widgets::section(ui, "Backlog (no date this week)", Some(backlog.len()));
+            for todo in &backlog {
+                let selected = self.week_pick.as_deref() == Some(todo.id.as_str());
+                let label = if todo.due.is_empty() {
+                    todo.title.clone()
+                } else {
+                    format!("{} ({})", todo.title, todo.due)
+                };
+                if ui.selectable_label(selected, label).clicked() {
+                    self.week_pick = Some(todo.id.clone());
+                }
+            }
+            if self.week_pick.is_some() {
+                ui.horizontal(|ui| {
+                    ui.label("Put selected on:");
+                    for days in 0..7u64 {
+                        let label = if days == 0 {
+                            "Today".to_string()
+                        } else {
+                            devcraft_core::todos::date_for_offset(days)[5..].to_string()
+                        };
+                        if ui.small_button(label).clicked() {
+                            let due = devcraft_core::todos::date_for_offset(days);
+                            f.run(
+                                "Todo moved",
+                                "devcraft_todo_set_due",
+                                json!({ "id": self.week_pick.clone(), "due": due }),
+                            );
+                        }
+                    }
+                });
+            }
+        }
+    }
+
     fn view_llm(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
         self.header(
             ui,
@@ -3138,7 +3246,7 @@ const GUIDE: &str = "\
 DevCraft is the fleet cockpit.
 
 The menu bar is File, Edit, View, Fleet, Window, Help.
-View and Fleet both open the twenty pages. Help holds the command palette, shortcuts, these docs, licenses, and About.
+View and Fleet both open the twenty-one pages. Help holds the command palette, shortcuts, these docs, licenses, and About.
 Graphs draws commit weather, the code tide, languages, the heaviest checkouts, and a release spine. Measure reads git. It does not edit a checkout.
 Window > Chat (Ctrl+J) opens the right-hand chat. Its prompt is the bundled skills plus the live status.
 Workflows scans craft-app freshness and queues SOP requests. Memory probes the advanced-memory daemon (read-only) and hosts the dev-focus tools. LLM & Settings picks an Ollama model.
@@ -3153,6 +3261,58 @@ Claims, pins, snoozes, and TaskCraft keys are stored in .devcraft at the workspa
 A card key is a TaskCraft key such as BC-12. It does not create an issue.
 A git worktree is a child card. It stays with its checkout, and a drag on it is refused.
 ";
+
+/// One milestone per open todo in the 7-day window. Overdue todos sit on
+/// today, marked critical with the lateness in the tooltip.
+fn week_model(items: &[devcraft_core::week::WeekItem], today: chrono::NaiveDate) -> GanttModel {
+    let rows = items
+        .iter()
+        .map(|item| {
+            let mut detail = format!("due {}", item.date.format("%a %Y-%m-%d"));
+            if item.overdue_days > 0 {
+                detail = format!("{detail}, {}d late", item.overdue_days);
+            }
+            if !item.repo.is_empty() {
+                detail = format!("{} [{}]", detail, item.repo);
+            }
+            GanttRow::milestone(item.row_id, "", item.title.clone(), item.date)
+                .critical(item.overdue_days > 0)
+                .detail(detail)
+        })
+        .collect();
+    GanttModel {
+        rows,
+        today: Some(today),
+        ..GanttModel::default()
+    }
+}
+
+/// DevCraft palette dressed onto the shared Gantt widget. Kept local (rather
+/// than the kit theme) so the chart matches the active cockpit skin.
+fn gantt_style(palette: &skins::SkinPalette) -> craft_biz_ui::gantt::egui_gantt::GanttStyle {
+    use craft_biz_ui::gantt::egui_gantt::GanttStyle;
+    let mut style = if palette.is_light {
+        GanttStyle::light()
+    } else {
+        GanttStyle::dark()
+    };
+    style.background = palette.canvas;
+    style.row_alt = palette.card_fill;
+    style.header_background = palette.canvas;
+    style.grid = palette.card_border;
+    style.text = palette.text_primary;
+    style.text_weak = palette.text_secondary;
+    style.bar = palette.accent_a;
+    style.bar_progress = palette.accent_a;
+    style.bar_border = palette.text_primary;
+    style.critical = palette.accent_b;
+    style.milestone = palette.accent_warn;
+    style.summary = palette.text_primary;
+    style.selection = palette.card_fill;
+    style.selection_stroke = palette.accent_a;
+    style.link = palette.text_secondary;
+    style
+}
 
 fn to_card(view: &CardView) -> kanban::Card {
     let accent = if view.blocked.is_some() {
@@ -3422,6 +3582,7 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_todo_list", "Today You section"),
     ("devcraft_todo_done", "Today You section"),
     ("devcraft_todo_clear", "Today You section"),
+    ("devcraft_todo_set_due", "Week page drag + backlog dating"),
     ("devcraft_setup_get", "Onboarding wizard and Setup card"),
     ("devcraft_setup_set", "Onboarding wizard and Setup card"),
     ("devcraft_focus", "Memory page and detail drawer"),
@@ -3529,6 +3690,7 @@ impl SuiteApp for DevApp {
                 V_TELEMETRY => self.view_telemetry(ui, f),
                 V_WORKFLOWS => self.view_workflows(ui, f),
                 V_MEMORY => self.view_memory(ui, f),
+                V_WEEK => self.view_week(ui, f),
                 V_LLM => self.view_llm(ui, f),
                 _ => self.view_today(ui, f),
             });
@@ -3627,6 +3789,7 @@ impl SuiteApp for DevApp {
                 "Fleet",
                 vec![
                     Item::view("Today", V_TODAY),
+                    Item::view("Week", V_WEEK),
                     Item::view("Graphs", V_GRAPHS),
                     Item::view("Checkouts", V_BOARD),
                     Item::view("Git", V_GIT),
@@ -4053,7 +4216,7 @@ mod tests {
 
     #[test]
     fn nineteen_pages() {
-        assert_eq!(VIEWS, 20);
+        assert_eq!(VIEWS, 21);
         assert_eq!(V_TODAY, 0);
         assert_eq!(V_GRAPHS, 1);
         assert_eq!(V_UPSTREAM, 8);
@@ -4067,6 +4230,7 @@ mod tests {
         assert_eq!(V_WORKFLOWS, 17);
         assert_eq!(V_LLM, 18);
         assert_eq!(V_MEMORY, 19);
+        assert_eq!(V_WEEK, 20);
     }
 
     fn card_view() -> CardView {
@@ -4171,6 +4335,44 @@ mod tests {
         ];
         assert_eq!(report_summary(&rows), (2, 1, 1, Some(30)));
         assert_eq!(report_summary(&[]), (0, 0, 0, None));
+    }
+
+    #[test]
+    fn week_model_is_milestones_and_valid() {
+        use devcraft_core::week::{row_id, WeekItem};
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 11, 29).unwrap();
+        let items = vec![
+            WeekItem {
+                id: "t1".into(),
+                title: "Ship it".into(),
+                repo: "devcraft".into(),
+                date: today,
+                overdue_days: 0,
+                row_id: row_id("t1"),
+            },
+            WeekItem {
+                id: "t2".into(),
+                title: "Late thing".into(),
+                repo: String::new(),
+                date: today,
+                overdue_days: 2,
+                row_id: row_id("t2"),
+            },
+        ];
+        let model = week_model(&items, today);
+        assert!(model.validate().is_empty());
+        assert_eq!(model.rows.len(), 2);
+        assert!(model
+            .rows
+            .iter()
+            .all(|r| r.kind == craft_biz_ui::gantt::egui_gantt::RowKind::Milestone));
+        assert!(model.rows[1].critical);
+        assert!(!model.rows[0].critical);
+        let style = gantt_style(&skins::SkinState::default().palette());
+        assert_eq!(
+            style.background,
+            skins::SkinState::default().palette().canvas
+        );
     }
 
     fn today_app() -> DevApp {

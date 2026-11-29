@@ -468,6 +468,11 @@ impl Cockpit {
                 let id = required_str(args, "id")?;
                 self.todo_done(id)
             }
+            "devcraft_todo_set_due" => {
+                let id = required_str(args, "id")?;
+                let due = args.get("due").and_then(Value::as_str).unwrap_or("");
+                self.todo_set_due(id, due)
+            }
             "devcraft_todo_clear" => self.todo_clear(),
             "devcraft_snapshots" => serde_json::to_value(BackupEngine::list_snapshots(&self.root))
                 .map_err(|e| e.to_string()),
@@ -1130,6 +1135,12 @@ impl Cockpit {
         Ok(json!({ "cleared": cleared }))
     }
 
+    fn todo_set_due(&mut self, id: &str, due: &str) -> Result<Value, String> {
+        let todo = todos::set_due(&mut self.todos, id, due)?;
+        self.write_state()?;
+        serde_json::to_value(&todo).map_err(|e| e.to_string())
+    }
+
     fn set_task(&mut self, repo: &str, key: &str) -> Result<Value, String> {
         if !valid_repo_name(repo) || !self.root.join(repo).is_dir() {
             return Err("set a key on a repository that exists".into());
@@ -1595,6 +1606,11 @@ pub fn tool_specs() -> Vec<Value> {
             &[("id", "Todo id")],
         ),
         spec("devcraft_todo_clear", "Drop finished personal todos", &[]),
+        spec(
+            "devcraft_todo_set_due",
+            "Move a personal todo to another day (drag a Gantt diamond)",
+            &[("id", "Todo id"), ("due", "today, tomorrow, or YYYY-MM-DD")],
+        ),
         spec(
             "devcraft_task",
             "Put a TaskCraft key on a card, or clear it. This does not create an issue.",

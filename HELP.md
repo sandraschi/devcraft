@@ -37,7 +37,7 @@ DevCraft is organized into three crates:
   - **`skills`**: Embeds `skills/devcraft-workflow/SKILL.md` and `skills/devcraft-sops/SKILL.md` for both MCP `resources/read` and the `Ctrl+J` chat preprompt.
   - **`setup`**: First-run onboarding answers in `{workspace}/.devcraft/setup.json`: gh account, seven scan flags, digest/HTML timetables, stale threshold. Missing file means not onboarded yet and every reader falls back to compiled defaults.
 - **`devcraft-mcp`**: Universal CLI (`status`, `audit`, `snapshot`, `ports`, `discover`, `skills`, `tool`, `serve`) and MCP 2026-07-28 `stdio` JSON-RPC server (`--mcp`). `tool` accepts `--repo/--holder/--ide/--query/--hours/--limit/--gh-account/--scan-*/--sched-*/--staleness-hours` depending on the tool (dashes, not underscores).
-- **`devcraft-app`**: 20-view `egui` desktop workstation built on `craft-biz-ui` (`Today`, `Graphs`, `Checkouts`, `Git`, `GitHub`, `Docker`, `Reports`, `Craft apps`, `Upstream`, `Claims`, `Ports`, `Time machine`, `Sandbox`, `Services`, `Tasks`, `Logs`, `Telemetry`, `Workflows`, `Memory`, `LLM & Settings`).
+- **`devcraft-app`**: 21-view `egui` desktop workstation built on `craft-biz-ui` (`Today`, `Week`, `Graphs`, `Checkouts`, `Git`, `GitHub`, `Docker`, `Reports`, `Craft apps`, `Upstream`, `Claims`, `Ports`, `Time machine`, `Sandbox`, `Services`, `Tasks`, `Logs`, `Telemetry`, `Workflows`, `Memory`, `LLM & Settings`).
 - **`adn`** (`devcraft-core/src/adn.rs`): Read-only `advanced-memory-mcp` connector. `GET /health` on `127.0.0.1:10732`, streamable-HTTP handshake + `adn_search`, `sc.exe` service probe, workspace file probe. Never opens the SQLite/LanceDB files.
 
 ---
@@ -130,6 +130,7 @@ Configure your IDE (`Cursor`, `Antigravity`, `Claude`, `OpenCode`) to launch `de
 - **Hilltop mode**: leave the window on the second screen all day. It re-scans on the digest timetable from Setup (status bar shows `auto 120m`; `0` means manual refresh only). Freeze animated backdrops for a still, cheap window.
 - **Drag across lanes to claim**: dropping a card into a holder lane claims it there; dragging back to Unclaimed releases it. Column rules still apply on top.
 - **Reports open on click**: the Reports page is compact cards now; one click reveals the file, no separate Open button. The log-scaled strip on top flattens no one: one ancient file cannot hide the rest.
+- **Week is the plan, not the archive**: the Gantt shows open todos due in the next 7 days; drag a diamond to another day to reschedule, double-click to tick off. Dateless todos wait in Backlog below; select one and pick a day.
 - **One-call focus**: `devcraft_focus` claims + pins + opens a repo for your holder/IDE. Use it from the Memory page (Focus selected) instead of three separate clicks.
 - **Find before you scroll**: `devcraft_find` matches scanned checkouts by substring; `devcraft_recent --hours 24` lists what actually moved. Both are read-only and instant.
 - **Memory first, DB never**: the Memory page probes `advanced-memory-mcp-daemon` (`RUNNING`?), `GET /health`, and `memory.json` size. Search runs `adn_search(operation=query)` over streamable HTTP — DevCraft never opens the vault DB, so it cannot corrupt the index.

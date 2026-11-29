@@ -63,6 +63,32 @@ pub fn normalize_due(raw: &str) -> Result<String, String> {
     Err("due is today, tomorrow, YYYY-MM-DD, or empty".into())
 }
 
+/// `YYYY-MM-DD` for today plus `days`. Used to date quick-added todos.
+pub fn date_for_offset(days: u64) -> String {
+    let today = chrono::Local::now().date_naive();
+    (today + chrono::Duration::days(days as i64))
+        .format("%Y-%m-%d")
+        .to_string()
+}
+
+/// Change a todo's due date. Matches a full id or a unique id prefix.
+pub fn set_due(todos: &mut [Todo], id: &str, due: &str) -> Result<Todo, String> {
+    let due = normalize_due(due)?;
+    let id = id.trim();
+    if id.is_empty() {
+        return Err("id is required".into());
+    }
+    let mut hits = todos.iter_mut().filter(|t| t.id.starts_with(id));
+    let Some(todo) = hits.next() else {
+        return Err(format!("no todo matches {id}"));
+    };
+    if hits.next().is_some() {
+        return Err(format!("{id} matches several todos; use the full id"));
+    }
+    todo.due = due;
+    Ok(todo.clone())
+}
+
 /// Add a todo. Titles are capped at 280 chars; empty titles are refused.
 pub fn add(
     todos: &mut Vec<Todo>,
@@ -177,5 +203,22 @@ mod tests {
         let prefix = first.id[..5].to_string();
         assert!(complete(&mut todos, &prefix).is_ok());
         assert!(complete(&mut todos, "t000").is_err());
+    }
+
+    #[test]
+    fn set_due_moves_between_days() {
+        let mut todos = Vec::new();
+        let first = add(&mut todos, "one", "today", "", "desktop", "").unwrap();
+        let moved = set_due(&mut todos, &first.id, "2026-12-02").unwrap();
+        assert_eq!(moved.due, "2026-12-02");
+        assert!(set_due(&mut todos, &first.id, "someday").is_err());
+        assert!(set_due(&mut todos, "t000", "today").is_err());
+    }
+
+    #[test]
+    fn offset_dates_are_iso_days() {
+        let today = today_local();
+        assert_eq!(date_for_offset(0), today);
+        assert!(chrono::NaiveDate::parse_from_str(&date_for_offset(6), "%Y-%m-%d").is_ok());
     }
 }
