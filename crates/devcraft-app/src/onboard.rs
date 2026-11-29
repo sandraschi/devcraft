@@ -59,6 +59,12 @@ impl SetupDraft {
             .is_ok()
     }
 
+    /// Digest refresh interval in minutes (0 = off). Only meaningful after
+    /// `numbers_ok` passed.
+    pub fn sched_mins(&self) -> u64 {
+        self.sched_digest_mins.trim().parse::<u64>().unwrap_or(0)
+    }
+
     pub fn to_args(&self) -> Value {
         let num = |s: &str| s.trim().parse::<u64>().unwrap_or(0);
         json!({

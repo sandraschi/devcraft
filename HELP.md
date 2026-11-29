@@ -127,6 +127,7 @@ Configure your IDE (`Cursor`, `Antigravity`, `Claude`, `OpenCode`) to launch `de
 ## 4. Tips & Tricks
 
 - **First run answers three questions**: where the repos are, which gh account, and which scans run on what timetable. Skipping the wizard just asks again next launch; the Setup card on LLM & Settings edits the same file any time.
+- **Hilltop mode**: leave the window on the second screen all day. It re-scans on the digest timetable from Setup (status bar shows `auto 120m`; `0` means manual refresh only). Freeze animated backdrops for a still, cheap window.
 - **Drag across lanes to claim**: dropping a card into a holder lane claims it there; dragging back to Unclaimed releases it. Column rules still apply on top.
 - **Reports open on click**: the Reports page is compact cards now; one click reveals the file, no separate Open button. The log-scaled strip on top flattens no one: one ancient file cannot hide the rest.
 - **One-call focus**: `devcraft_focus` claims + pins + opens a repo for your holder/IDE. Use it from the Memory page (Focus selected) instead of three separate clicks.

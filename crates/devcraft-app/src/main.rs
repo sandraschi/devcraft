@@ -109,6 +109,8 @@ struct DevApp {
     adn_out: String,
     onboard: onboard::OnboardState,
     setup_draft: onboard::SetupDraft,
+    auto_mins: u64,
+    last_auto: Option<std::time::Instant>,
     activity_rx: Option<Receiver<Result<Activity, String>>>,
     activity_note: String,
     activity_auto: bool,
@@ -120,7 +122,8 @@ impl DevApp {
         let bus = Bus::new(pit.root.join(".devcraft"));
         let root_display = devcraft_core::clean_display_path(&pit.root);
         let onboard = onboard::OnboardState::new(&pit.root, &root_display);
-        let (setup, _) = devcraft_core::setup::load(&pit.root);
+        let setup = devcraft_core::setup::load(&pit.root).0;
+        let auto_mins = setup.sched_digest_mins as u64;
         let setup_draft = onboard::SetupDraft::from_setup(&setup);
         Ok(DevApp {
             pit,
@@ -165,6 +168,8 @@ impl DevApp {
             adn_out: String::new(),
             onboard,
             setup_draft,
+            auto_mins,
+            last_auto: Some(std::time::Instant::now()),
             activity_rx: None,
             activity_note: String::new(),
             activity_auto: false,
@@ -443,6 +448,21 @@ impl DevApp {
             || self.chat.busy
         {
             ctx.request_repaint_after(Duration::from_millis(90));
+        }
+        // Hilltop mode: refresh on the setup timetable while the window runs
+        // all day. The heartbeat repaint keeps the timer alive while idle;
+        // capped at a minute so an idle window stays cheap.
+        if self.auto_mins > 0 && self.scan_rx.is_none() && self.docker_rx.is_none() {
+            let now = std::time::Instant::now();
+            if auto_due(self.last_auto, self.auto_mins, now) {
+                self.last_auto = Some(now);
+                let _ = self.kick_scan();
+            } else {
+                ctx.request_repaint_after(
+                    auto_wait(self.last_auto, self.auto_mins, now)
+                        .min(std::time::Duration::from_secs(60)),
+                );
+            }
         }
     }
 
@@ -2336,7 +2356,9 @@ impl DevApp {
                 self.setup_draft = onboard::SetupDraft::from_setup(&setup);
             }
         });
-        onboard::OnboardState::draw_features(ui, &mut self.pit, &mut self.setup_draft);
+        if onboard::OnboardState::draw_features(ui, &mut self.pit, &mut self.setup_draft) {
+            self.auto_mins = self.setup_draft.sched_mins();
+        }
         ui.add_space(10.0);
         if self.chat.discover_rx.is_none() && self.chat.discovered.is_empty() {
             self.chat.kick_discover();
@@ -3182,6 +3204,28 @@ fn to_card(view: &CardView) -> kanban::Card {
     }
 }
 
+fn auto_interval(mins: u64) -> std::time::Duration {
+    std::time::Duration::from_secs(mins.saturating_mul(60))
+}
+
+/// How long until the next hilltop refresh. Zero means refresh now.
+fn auto_wait(
+    last: Option<std::time::Instant>,
+    mins: u64,
+    now: std::time::Instant,
+) -> std::time::Duration {
+    match last {
+        None => std::time::Duration::ZERO,
+        Some(t) => auto_interval(mins)
+            .checked_sub(now.duration_since(t))
+            .unwrap_or(std::time::Duration::ZERO),
+    }
+}
+
+fn auto_due(last: Option<std::time::Instant>, mins: u64, now: std::time::Instant) -> bool {
+    mins > 0 && auto_wait(last, mins, now).is_zero()
+}
+
 fn age_label(hours: Option<u64>) -> Option<String> {
     let h = hours?;
     Some(if h < 1 {
@@ -3492,7 +3536,12 @@ impl SuiteApp for DevApp {
         let skills_count = devcraft_core::skills::skills().len();
         if self.onboard.active {
             match self.onboard.draw(ui.ctx(), &mut self.pit) {
-                onboard::OnboardAction::Finished | onboard::OnboardAction::Skipped => {
+                onboard::OnboardAction::Finished => {
+                    self.onboard.active = false;
+                    self.auto_mins = self.onboard.draft.sched_mins();
+                    self.last_auto = Some(std::time::Instant::now());
+                }
+                onboard::OnboardAction::Skipped => {
                     self.onboard.active = false;
                 }
                 onboard::OnboardAction::None => {}
@@ -3547,8 +3596,13 @@ impl SuiteApp for DevApp {
         } else {
             "git idle"
         };
+        let auto = if self.auto_mins > 0 {
+            format!("auto {}m", self.auto_mins)
+        } else {
+            "manual refresh".to_string()
+        };
         format!(
-            "{scan} | {} claims | {} | {}",
+            "{scan} | {} claims | {} | {} | {auto}",
             self.pit
                 .repos()
                 .iter()
@@ -4074,6 +4128,19 @@ mod tests {
         assert_eq!(age_label(Some(0)).as_deref(), Some("just now"));
         assert_eq!(age_label(Some(3)).as_deref(), Some("3h ago"));
         assert_eq!(age_label(Some(72)).as_deref(), Some("3d ago"));
+    }
+
+    #[test]
+    fn hilltop_timer_fires_once_per_interval() {
+        use std::time::{Duration, Instant};
+        let t0 = Instant::now();
+        assert!(auto_due(None, 120, t0));
+        assert!(!auto_due(Some(t0), 120, t0));
+        assert!(!auto_due(Some(t0), 120, t0 + Duration::from_secs(60)));
+        assert!(auto_due(Some(t0), 120, t0 + Duration::from_secs(120 * 60)));
+        assert!(!auto_due(Some(t0), 0, t0 + Duration::from_secs(10_000)));
+        assert_eq!(auto_wait(None, 120, t0), Duration::ZERO);
+        assert!(auto_wait(Some(t0), 120, t0 + Duration::from_secs(60)) > Duration::ZERO);
     }
 
     #[test]
