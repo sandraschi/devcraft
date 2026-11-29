@@ -3838,6 +3838,99 @@ fn yes_no(flag: bool) -> String {
     }
 }
 
+fn signed(n: i64) -> String {
+    if n > 0 {
+        format!("+{n}")
+    } else {
+        n.to_string()
+    }
+}
+
+fn short_day(ts: &str) -> String {
+    chrono::NaiveDate::parse_from_str(ts.get(..10).unwrap_or(ts), "%Y-%m-%d")
+        .map(|d| d.format("%-d %b").to_string())
+        .unwrap_or_else(|_| ts.to_string())
+}
+
+fn short_dt(ts: &str) -> String {
+    chrono::DateTime::parse_from_rfc3339(ts)
+        .map(|t| {
+            t.with_timezone(&chrono::Utc)
+                .format("%-d %b %H:%M UTC")
+                .to_string()
+        })
+        .unwrap_or_else(|_| ts.to_string())
+}
+
+fn weekday_label(day: &str) -> String {
+    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d")
+        .map(|d| d.format("%a %-d").to_string())
+        .unwrap_or_else(|_| day.to_string())
+}
+
+/// Follower count at each snapshot, evenly spaced, first and last labelled.
+fn follower_line(ui: &mut egui::Ui, pts: &[devcraft_core::activity::FollowerPoint]) {
+    let width = ui.available_width().max(120.0);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 80.0), egui::Sense::hover());
+    if pts.is_empty() {
+        return;
+    }
+    let painter = ui.painter_at(rect);
+    let lo = pts.iter().map(|p| p.followers).min().unwrap_or(0) as f32;
+    let hi = pts.iter().map(|p| p.followers).max().unwrap_or(0) as f32;
+    let span = (hi - lo).max(1.0);
+    let (left, right) = (rect.left() + 30.0, rect.right() - 30.0);
+    let (top, bottom) = (rect.top() + 18.0, rect.bottom() - 20.0);
+    let n = pts.len();
+    let xy: Vec<egui::Pos2> = pts
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let x = if n == 1 {
+                (left + right) / 2.0
+            } else {
+                left + (right - left) * i as f32 / (n - 1) as f32
+            };
+            let y = bottom - (bottom - top) * (p.followers as f32 - lo) / span;
+            egui::pos2(x, y)
+        })
+        .collect();
+    let color = ui.visuals().selection.bg_fill;
+    let ink = ui.visuals().text_color();
+    if xy.len() > 1 {
+        painter.add(egui::Shape::line(xy.clone(), egui::Stroke::new(2.0, color)));
+    }
+    for p in &xy {
+        painter.circle_filled(*p, 3.5, color);
+    }
+    let font = egui::FontId::proportional(11.0);
+    let ends: Vec<usize> = if n == 1 { vec![0] } else { vec![0, n - 1] };
+    for i in ends {
+        let (above, below) = if n == 1 {
+            (egui::Align2::CENTER_BOTTOM, egui::Align2::CENTER_TOP)
+        } else if i == 0 {
+            (egui::Align2::LEFT_BOTTOM, egui::Align2::LEFT_TOP)
+        } else {
+            (egui::Align2::RIGHT_BOTTOM, egui::Align2::RIGHT_TOP)
+        };
+        let at = xy[i];
+        painter.text(
+            egui::pos2(at.x, at.y - 5.0),
+            above,
+            pts[i].followers.to_string(),
+            font.clone(),
+            ink,
+        );
+        painter.text(
+            egui::pos2(at.x, bottom + 6.0),
+            below,
+            short_day(&pts[i].at),
+            font.clone(),
+            ink,
+        );
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -4073,98 +4166,5 @@ Repos scanned: 2
         let mut dark = snap_today(true, "today-dark");
         let mut results = light.take_snapshot_results();
         results.extend_harness(&mut dark);
-    }
-}
-
-fn signed(n: i64) -> String {
-    if n > 0 {
-        format!("+{n}")
-    } else {
-        n.to_string()
-    }
-}
-
-fn short_day(ts: &str) -> String {
-    chrono::NaiveDate::parse_from_str(ts.get(..10).unwrap_or(ts), "%Y-%m-%d")
-        .map(|d| d.format("%-d %b").to_string())
-        .unwrap_or_else(|_| ts.to_string())
-}
-
-fn short_dt(ts: &str) -> String {
-    chrono::DateTime::parse_from_rfc3339(ts)
-        .map(|t| {
-            t.with_timezone(&chrono::Utc)
-                .format("%-d %b %H:%M UTC")
-                .to_string()
-        })
-        .unwrap_or_else(|_| ts.to_string())
-}
-
-fn weekday_label(day: &str) -> String {
-    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d")
-        .map(|d| d.format("%a %-d").to_string())
-        .unwrap_or_else(|_| day.to_string())
-}
-
-/// Follower count at each snapshot, evenly spaced, first and last labelled.
-fn follower_line(ui: &mut egui::Ui, pts: &[devcraft_core::activity::FollowerPoint]) {
-    let width = ui.available_width().max(120.0);
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 80.0), egui::Sense::hover());
-    if pts.is_empty() {
-        return;
-    }
-    let painter = ui.painter_at(rect);
-    let lo = pts.iter().map(|p| p.followers).min().unwrap_or(0) as f32;
-    let hi = pts.iter().map(|p| p.followers).max().unwrap_or(0) as f32;
-    let span = (hi - lo).max(1.0);
-    let (left, right) = (rect.left() + 30.0, rect.right() - 30.0);
-    let (top, bottom) = (rect.top() + 18.0, rect.bottom() - 20.0);
-    let n = pts.len();
-    let xy: Vec<egui::Pos2> = pts
-        .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let x = if n == 1 {
-                (left + right) / 2.0
-            } else {
-                left + (right - left) * i as f32 / (n - 1) as f32
-            };
-            let y = bottom - (bottom - top) * (p.followers as f32 - lo) / span;
-            egui::pos2(x, y)
-        })
-        .collect();
-    let color = ui.visuals().selection.bg_fill;
-    let ink = ui.visuals().text_color();
-    if xy.len() > 1 {
-        painter.add(egui::Shape::line(xy.clone(), egui::Stroke::new(2.0, color)));
-    }
-    for p in &xy {
-        painter.circle_filled(*p, 3.5, color);
-    }
-    let font = egui::FontId::proportional(11.0);
-    let ends: Vec<usize> = if n == 1 { vec![0] } else { vec![0, n - 1] };
-    for i in ends {
-        let (above, below) = if n == 1 {
-            (egui::Align2::CENTER_BOTTOM, egui::Align2::CENTER_TOP)
-        } else if i == 0 {
-            (egui::Align2::LEFT_BOTTOM, egui::Align2::LEFT_TOP)
-        } else {
-            (egui::Align2::RIGHT_BOTTOM, egui::Align2::RIGHT_TOP)
-        };
-        let at = xy[i];
-        painter.text(
-            egui::pos2(at.x, at.y - 5.0),
-            above,
-            pts[i].followers.to_string(),
-            font.clone(),
-            ink,
-        );
-        painter.text(
-            egui::pos2(at.x, bottom + 6.0),
-            below,
-            short_day(&pts[i].at),
-            font.clone(),
-            ink,
-        );
     }
 }

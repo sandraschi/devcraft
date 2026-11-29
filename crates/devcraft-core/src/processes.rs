@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+#[cfg(target_os = "windows")]
 use std::process::Command;
 
 /// Processes older than this threshold with duplicate paths or orphaned parents are flagged stale.
@@ -164,6 +165,7 @@ fn stop_pid(_pid: u32) -> bool {
     false
 }
 
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 fn parse_process_json(text: &str) -> Vec<ProcessEntry> {
     if text.is_empty() {
         return Vec::new();

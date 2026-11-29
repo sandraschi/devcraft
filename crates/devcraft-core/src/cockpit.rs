@@ -2279,6 +2279,16 @@ fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     fs::write(path, text).map_err(|e| e.to_string())
 }
 
+/// The GitHub account for activity: the setup answer, else whoever `gh auth` is.
+pub fn github_login(root: &Path) -> Result<String, String> {
+    let (cfg, _) = setup::load(root);
+    let typed = cfg.gh_account.trim().to_string();
+    if !typed.is_empty() {
+        return Ok(typed);
+    }
+    setup::current_gh_user()
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -2576,14 +2586,4 @@ mod tests {
         assert!(snap["files"].as_u64().unwrap() >= 1);
         let _ = fs::remove_dir_all(&root);
     }
-}
-
-/// The GitHub account for activity: the setup answer, else whoever `gh auth` is.
-pub fn github_login(root: &Path) -> Result<String, String> {
-    let (cfg, _) = setup::load(root);
-    let typed = cfg.gh_account.trim().to_string();
-    if !typed.is_empty() {
-        return Ok(typed);
-    }
-    setup::current_gh_user()
 }
