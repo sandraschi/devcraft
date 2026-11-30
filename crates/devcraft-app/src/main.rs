@@ -508,28 +508,47 @@ impl DevApp {
             .filter(|r| r.claimed_by.is_some())
             .count();
         vec![
-            NavEntry::new("\u{25C6}", "Today").group("Fleet"),
-            NavEntry::new("\u{25CB}", "Week"),
-            NavEntry::new("\u{25C8}", "Graphs"),
-            NavEntry::new("\u{25A6}", "Checkouts").badge(shown, Tone::Accent),
-            NavEntry::new("\u{25CF}", "Git"),
+            NavEntry::new("\u{25C6}", "Today")
+                .group("Fleet")
+                .view(V_TODAY),
+            NavEntry::new("\u{25CB}", "Week").view(V_WEEK),
+            NavEntry::new("\u{25C8}", "Graphs").view(V_GRAPHS),
+            NavEntry::new("\u{25A6}", "Checkouts")
+                .badge(shown, Tone::Accent)
+                .view(V_BOARD),
+            NavEntry::new("\u{25CF}", "Git").view(V_GIT),
             NavEntry::new("\u{25B2}", "GitHub")
-                .badge(self.pit.digest().needs_reply.len(), Tone::Warn),
-            NavEntry::new("\u{25A3}", "Docker"),
-            NavEntry::new("\u{2261}", "Reports").group("Library"),
-            NavEntry::new("\u{00A7}", "Craft apps"),
-            NavEntry::new("\u{2191}", "Upstream"),
-            NavEntry::new("\u{20AC}", "Claims").badge(claims, Tone::Info),
-            NavEntry::new("\u{2699}", "Ports").group("Host"),
-            NavEntry::new("\u{23F1}", "Time machine"),
-            NavEntry::new("\u{25A1}", "Sandbox"),
-            NavEntry::new("\u{21BB}", "Services"),
-            NavEntry::new("\u{29D6}", "Tasks").group("Ops"),
-            NavEntry::new("\u{2263}", "Logs"),
-            NavEntry::new("\u{25CE}", "Telemetry"),
-            NavEntry::new("\u{25B6}", "Workflows").group("Craft"),
-            NavEntry::new("\u{25C9}", "Memory").group("Ops"),
-            NavEntry::new("\u{2699}", "LLM & Settings").group("Chat"),
+                .badge(self.pit.digest().needs_reply.len(), Tone::Warn)
+                .view(V_GITHUB),
+            NavEntry::new("\u{25A3}", "Docker").view(V_DOCKER),
+            NavEntry::new("\u{2261}", "Reports")
+                .group("Library")
+                .view(V_REPORTS),
+            NavEntry::new("\u{00A7}", "Craft apps").view(V_CRAFTS),
+            NavEntry::new("\u{2191}", "Upstream").view(V_UPSTREAM),
+            NavEntry::new("\u{20AC}", "Claims")
+                .badge(claims, Tone::Info)
+                .view(V_CLAIMS),
+            NavEntry::new("\u{2699}", "Ports")
+                .group("Host")
+                .view(V_PORTS),
+            NavEntry::new("\u{23F1}", "Time machine").view(V_TIME),
+            NavEntry::new("\u{25A1}", "Sandbox").view(V_SANDBOX),
+            NavEntry::new("\u{21BB}", "Services").view(V_SERVICE),
+            NavEntry::new("\u{29D6}", "Tasks")
+                .group("Ops")
+                .view(V_TASKS),
+            NavEntry::new("\u{2263}", "Logs").view(V_LOGS),
+            NavEntry::new("\u{25CE}", "Telemetry").view(V_TELEMETRY),
+            NavEntry::new("\u{25B6}", "Workflows")
+                .group("Craft")
+                .view(V_WORKFLOWS),
+            NavEntry::new("\u{25C9}", "Memory")
+                .group("Ops")
+                .view(V_MEMORY),
+            NavEntry::new("\u{2699}", "LLM & Settings")
+                .group("Chat")
+                .view(V_LLM),
         ]
     }
 
@@ -4308,6 +4327,24 @@ mod tests {
     }
 
     #[test]
+    fn nav_entries_carry_exact_view_ids() {
+        // Clicking a rail, quick-row or embedded entry must land on its view,
+        // whatever position the entry sits at. Resolved ids cover every view
+        // exactly once, so reordering the rail can never shift pages again.
+        let app = today_app();
+        let entries = app.nav_entries();
+        assert_eq!(entries.len(), super::VIEWS);
+        let mut ids: Vec<usize> = entries
+            .iter()
+            .enumerate()
+            .map(|(i, n)| craft_biz_ui::app::nav_target(n, i))
+            .collect();
+        ids.sort_unstable();
+        let expected: Vec<usize> = (0..super::VIEWS).collect();
+        assert_eq!(ids, expected);
+    }
+
+    #[test]
     fn report_paths_stay_compact() {
         assert_eq!(
             short_path("D:\\Dev\\repos\\mcp-central-docs\\operations\\fleet-status.md"),
@@ -4376,8 +4413,13 @@ mod tests {
     }
 
     fn today_app() -> DevApp {
-        let root =
-            std::env::temp_dir().join(format!("devcraft-today-golden-{}", std::process::id()));
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let root = std::env::temp_dir().join(format!(
+            "devcraft-today-golden-{}-{}",
+            std::process::id(),
+            n
+        ));
         let _ = std::fs::remove_dir_all(&root);
         let docs = root.join("mcp-central-docs").join("operations");
         std::fs::create_dir_all(&docs).unwrap();
