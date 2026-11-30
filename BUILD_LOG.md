@@ -1,5 +1,16 @@
 # Build Log - DevCraft
 
+## v0.4.0 - 2026-11-29
+
+- **New**: first-run onboarding wizard + Setup page (`setup.json`, gh validation, scan flags, timetables); kanban holder swimlanes with lane-drag claim/release, WIP caps (Inbox 20, Active 3, Review 10), richer cards, release-all button; Week page (7-day Gantt, drag-reschedule via `devcraft_todo_set_due`, double-click done, backlog dating); hilltop auto-refresh on the setup timetable; Reports as compact click-to-open cards under a log-scaled strip; Board renamed to Checkouts; View menu nav trio (Sidebar / Button bar / None, rail navigates by explicit view id); GitHub week-over-week activity via `gh api graphql` (`devcraft_github_activity`, cached snapshot).
+- **Gates** (run directly, then `release.ps1 -SkipGates -Publish` per precedent):
+  - `cargo fmt -p devcraft-core -p devcraft-mcp -p devcraft-app -- --check`: passed.
+  - `cargo clippy --workspace --all-targets --all-features -- -D warnings`: passed.
+  - `cargo test --workspace -- --skip today_golden`: 55 core + 2 mcp + 17 app passed (`today_golden` still `Device(Lost)` headless).
+  - Live: `devcraft_setup_get/set` round-trip incl. real `gh api user` validation; `devcraft_github_activity` handshake 200.
+- **Release & Artifacts (`dist/`, published to `v0.4.0`)**: `devcraft.exe` (19.4 MB), `devcraft-mcp.exe` (3.2 MB), `devcraft-0.4.0-setup.exe` (6.5 MB NSIS), portable zip (8.9 MB), `devcraft-v0.4.0.mcpb` (1.2 MB, `mcpb validate` passed), `SHA256SUMS.txt`.
+- **Smoke**: `cli` + `MCP initialize` (`2026-07-28`) passed in `release.ps1`. Tag `v0.4.0` pushed, GitHub release created.
+
 ## v0.3.1 - 2026-11-27
 
 - **Fix**: animated backdrops painted the full-window rect on the background layer and reached under the shell chrome.
