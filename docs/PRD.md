@@ -1,6 +1,6 @@
 # DevCraft PRD
 
-Status: 28 November 2026. Code past v0.3.1 (setup store, onboarding wizard, kanban lanes, compact Reports, Checkouts rename; unreleased).
+Status: 29 November 2026. Version 0.4.0.
 Repo: `D:\Dev\repos\devcraft`
 
 ## Problem
@@ -43,6 +43,9 @@ A local cockpit, the same shape as HelmCraft. The window is for the person. The 
 - Asks three questions on first run (onboarding wizard): confirm the repos root, validate the GitHub handle against `gh auth`, tick scan flags and timetables. Answers live in `{workspace}/.devcraft/setup.json` (`devcraft_setup_get/set`); the Setup card on settings re-edits them. Missing file means not onboarded; every reader falls back to compiled defaults.
 - Splits Checkouts into holder swimlanes (Unclaimed + cursor, opencode, agy, claude): a lane drop claims or releases the repo, a column drag moves it with WIP caps (Inbox 20, Active 3, Review 10). Cards carry age and dirty counts; a Release-all-claims button clears the board.
 - Shows Reports as compact cards (click to reveal) under a packed log-scaled overview strip instead of full-width tables.
+- Plans the week on a 7-day Gantt of dated todos (21st page Week): drag a diamond to reschedule (`devcraft_todo_set_due`), double-click to tick off, backlog list with per-day assignment, quick-add row.
+- Stays fresh on screen #2 all day (hilltop mode): background re-scan on the setup digest timetable, status bar shows `auto 120m`, capped 60 s heartbeat keeps idle cheap.
+- Offers Sidebar, Button bar, or None in the View menu instead of the per-page leporello; rail entries navigate by explicit view id so order can never shift pages.
 
 ## What it does not do
 
@@ -53,4 +56,4 @@ A local cockpit, the same shape as HelmCraft. The window is for the person. The 
 
 ## Done when
 
-`cargo run -p devcraft-app -- --smoke` prints version 0.3.1, `transport: stdio`, a present digest, `root: "D:\\Dev\\repos"`, and menu parity for File, Edit, View, Fleet, Window, Help. `cargo test -p devcraft-core -p devcraft-app -p devcraft-mcp` passes (45 core tests + 14 app tests + 2 mcp tests, skipping GPU `today_golden` on headless hosts). `cargo clippy --workspace --all-targets -- -D warnings` is clean. Today shows the hero console strip, luminous KPI deck, and digest tables on open, before the git scan finishes.
+`cargo run -p devcraft-app -- --smoke` prints version 0.4.0, `transport: stdio`, a present digest, `root: "D:\\Dev\\repos"`, and menu parity for File, Edit, View, Fleet, Window, Help. `cargo test -p devcraft-core -p devcraft-app -p devcraft-mcp` passes (55 core tests + 17 app tests + 2 mcp tests, skipping GPU `today_golden` on headless hosts). `cargo clippy --workspace --all-targets -- -D warnings` is clean. Today shows the hero console strip, luminous KPI deck, and digest tables on open, before the git scan finishes.

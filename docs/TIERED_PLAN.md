@@ -56,6 +56,7 @@ The window does each of these. The screenshots are checked by `today_golden_ligh
 - [x] Tailnet-only `serve` companion (port 11259, token auth) with a mobile todos page and JSON API.
 - [x] Dev-focus QoL pack (v0.3.0): `devcraft_focus/find/recent/reveal_repo/doctor` + CLI `--query/--hours/--limit`.
 - [x] Memory page + read-only ADN connector (v0.3.0): daemon probe + `adn_search` over `127.0.0.1:10732`, never the DB.
+- [x] Week page + nav trio + Checkouts rename + Reports rework + hilltop auto-refresh (v0.4.0): 7-day Gantt with drag-reschedule, Sidebar/Button bar/None View menu, explicit rail view ids, compact click-to-open Reports, digest-timetable background refresh.
 - [x] Setup store + onboarding wizard (S1/S2): `{workspace}/.devcraft/setup.json`, gh validation, scan flags, timetables, Setup settings card.
 - [x] Kanban upgrade (S3): holder swimlanes with lane-drop claim/release, WIP caps, rich cards, batch release.
 - [x] Compact Reports + Checkouts rename: click-to-open cards under a log-scaled strip; Board page is Checkouts.
