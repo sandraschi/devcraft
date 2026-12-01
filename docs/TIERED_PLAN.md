@@ -28,7 +28,7 @@ Shipped on `main` as `14d3349` and `5e61dbf`.
 
 ## Tier 3 - Depth
 
-The window does each of these. The Today screenshots are checked by `today_golden_light_and_dark`, which needs a GPU adapter: it runs locally and is skipped in CI. From v0.3 to v0.4 the checked-in PNGs showed a Today page from before the skin engine and the test failed when run; v0.5.0 pinned the skin, the root label and the Claude week reading and regenerated them.
+The window does each of these. The Today screenshots are checked by `today_golden_light_and_dark`, which renders through wgpu: it runs in CI on Linux (Mesa software renderer, where the PNGs were made) and is skipped on Windows, where neither the CI runner nor the winops service session on Goliath has a GPU device. From v0.3 to v0.4 the checked-in PNGs showed a Today page from before the skin engine and the test failed when run; v0.5.0 pinned the skin, the root label and the Claude week reading and regenerated them.
 
 - [x] Holder swimlanes, and a chart of commit age. Today's bars are digest totals and column counts.
 - [x] A 14-day activity chart.

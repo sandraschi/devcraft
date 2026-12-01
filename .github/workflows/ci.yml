@@ -70,3 +70,10 @@ jobs:
 
       - name: Tests (headless)
         run: cargo test --workspace -- --skip today_golden_light_and_dark
+
+      # The Today golden PNGs were rendered with Mesa's software GL on Linux.
+      # Windows runners (and the winops service session on Goliath) have no
+      # GPU device for wgpu, so the pixel test runs on Linux only.
+      - name: Today golden screenshots (Linux, software renderer)
+        if: runner.os == 'Linux'
+        run: cargo test -p devcraft-app today_golden_light_and_dark
