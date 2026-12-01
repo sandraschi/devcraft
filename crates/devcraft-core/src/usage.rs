@@ -324,7 +324,11 @@ pub fn ingest_statusline(
     now: DateTime<Utc>,
     fallback: DateTime<Utc>,
 ) -> String {
-    let input: Value = serde_json::from_str(stdin).unwrap_or(Value::Null);
+    // A UTF-8 byte order mark is not JSON. Windows PowerShell 5.1 prepends one
+    // when it pipes a string to a program, which made a piped test reading
+    // vanish; Claude Code itself sends none.
+    let text = stdin.trim_start_matches('\u{feff}');
+    let input: Value = serde_json::from_str(text).unwrap_or(Value::Null);
     let snapshot = match parse_statusline(&input, now) {
         Some(fresh) => {
             // A blob with only the 5-hour limit must not erase a weekly
@@ -607,6 +611,21 @@ mod tests {
         let five = json!({"rate_limits": {"five_hour": {"used_percentage": 5}}}).to_string();
         ingest_statusline(&dir, &five, later, reset());
         assert!(load_cached(&dir).unwrap().seven_day.is_some());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn ingest_ignores_a_byte_order_mark() {
+        let dir = tempdir("bom");
+        let blob = format!(
+            "\u{feff}{}\r\n",
+            json!({"rate_limits": {"seven_day": {
+                "used_percentage": 60, "resets_at": reset().timestamp()
+            }}})
+        );
+        let line = ingest_statusline(&dir, &blob, now(), reset());
+        assert!(line.starts_with("Claude week 60% used"), "{line}");
+        assert!(load_cached(&dir).is_some());
         std::fs::remove_dir_all(&dir).ok();
     }
 
