@@ -123,7 +123,12 @@ struct DevApp {
     ci_note: String,
     ci_auto: bool,
     /// Claude week pace and when it was last computed (see `claude_pace`).
-    claude_pace: Option<(std::time::Instant, devcraft_core::usage::Pace)>,
+    /// The third part is the UTC offset the card prints its times in.
+    claude_pace: Option<(
+        std::time::Instant,
+        devcraft_core::usage::Pace,
+        chrono::FixedOffset,
+    )>,
     /// The workspace root as shown on Today's console line.
     root_label: String,
 }
@@ -674,8 +679,8 @@ impl DevApp {
             });
         });
         ui.add_space(6.0);
-        let pace = self.claude_pace();
-        claude_week_card(ui, &palette, &pace);
+        let (pace, offset) = self.claude_pace();
+        claude_week_card(ui, &palette, &pace, offset);
         ui.add_space(6.0);
         self.todo_section(ui);
         let note = if !d.present {
@@ -838,18 +843,20 @@ impl DevApp {
         self.drift_section(ui, f, &d.drift);
     }
 
-    /// The Claude week pace, re-read from `.devcraft/claude_usage.json` and
-    /// recomputed against the clock at most every 30 seconds.
-    fn claude_pace(&mut self) -> devcraft_core::usage::Pace {
+    /// The Claude week pace and the local UTC offset, re-read from
+    /// `.devcraft/claude_usage.json` and recomputed against the clock at most
+    /// every 30 seconds.
+    fn claude_pace(&mut self) -> (devcraft_core::usage::Pace, chrono::FixedOffset) {
         const REFRESH: std::time::Duration = std::time::Duration::from_secs(30);
-        if let Some((at, pace)) = &self.claude_pace {
+        if let Some((at, pace, offset)) = &self.claude_pace {
             if at.elapsed() < REFRESH {
-                return pace.clone();
+                return (pace.clone(), *offset);
             }
         }
         let pace = devcraft_core::usage::pace_now(&self.pit.root);
-        self.claude_pace = Some((std::time::Instant::now(), pace.clone()));
-        pace
+        let offset = *chrono::Local::now().offset();
+        self.claude_pace = Some((std::time::Instant::now(), pace.clone(), offset));
+        (pace, offset)
     }
 
     fn todo_section(&mut self, ui: &mut egui::Ui) {
@@ -3258,6 +3265,7 @@ fn claude_week_card(
     ui: &mut egui::Ui,
     palette: &skins::SkinPalette,
     pace: &devcraft_core::usage::Pace,
+    offset: chrono::FixedOffset,
 ) {
     use devcraft_core::usage::{format_remaining, verdict_text, Verdict};
     let tone = match pace.verdict {
@@ -3266,7 +3274,7 @@ fn claude_week_card(
         Verdict::OnPace | Verdict::Cool => palette.accent_ok,
         Verdict::TimeOnly => palette.text_secondary,
     };
-    let reset_local = pace.reset_at.with_timezone(&chrono::Local);
+    let reset_local = pace.reset_at.with_timezone(&offset);
     skins::skin_card(ui, palette, |ui| {
         ui.set_min_width(ui.available_width());
         ui.horizontal_wrapped(|ui| {
@@ -3315,7 +3323,7 @@ fn claude_week_card(
             pace_bar(ui, palette, label, used, Some(pace.elapsed_pct), tone);
         }
         ui.label(
-            RichText::new(claude_week_note(pace))
+            RichText::new(claude_week_note(pace, offset))
                 .size(11.5)
                 .color(palette.text_secondary),
         );
@@ -3323,7 +3331,7 @@ fn claude_week_card(
 }
 
 /// The small print under the Claude week bars.
-fn claude_week_note(pace: &devcraft_core::usage::Pace) -> String {
+fn claude_week_note(pace: &devcraft_core::usage::Pace, offset: chrono::FixedOffset) -> String {
     use devcraft_core::usage::format_remaining;
     let Some(age) = pace.age_minutes else {
         let end = if pace.from_feed {
@@ -3346,7 +3354,7 @@ fn claude_week_note(pace: &devcraft_core::usage::Pace) -> String {
     if let Some(at) = pace.runs_out_at {
         parts.push(format!(
             "runs out {} at this rate",
-            at.with_timezone(&chrono::Local).format("%a %H:%M")
+            at.with_timezone(&offset).format("%a %H:%M")
         ));
     }
     if let Some(five) = pace.five_hour_pct {
@@ -4808,7 +4816,11 @@ Repos scanned: 2
             animate_backdrop: false,
         };
         app.root_label = r"D:\Dev\repos".to_string();
-        app.claude_pace = Some((std::time::Instant::now(), sample_pace(Some(60.0), 0)));
+        app.claude_pace = Some((
+            std::time::Instant::now(),
+            sample_pace(Some(60.0), 0),
+            vienna(),
+        ));
         let mut harness = egui_kittest::Harness::builder()
             .with_size(egui::vec2(1100.0, 1680.0))
             .with_pixels_per_point(1.0)
@@ -4931,6 +4943,11 @@ Repos scanned: 2
         assert_eq!(report_cards_per_row(200.0, 176.0, 8.0), 1);
     }
 
+    /// UTC+1, so times print the same on every machine.
+    fn vienna() -> chrono::FixedOffset {
+        chrono::FixedOffset::east_opt(3600).unwrap()
+    }
+
     fn sample_pace(used: Option<f64>, age_minutes: i64) -> devcraft_core::usage::Pace {
         use chrono::TimeZone;
         use devcraft_core::usage::{pace, Limit, UsageSnapshot};
@@ -4952,16 +4969,18 @@ Repos scanned: 2
 
     #[test]
     fn claude_week_note_says_what_it_knows() {
-        let hot = claude_week_note(&sample_pace(Some(60.0), 0));
-        assert!(hot.starts_with("10.3% per day left | runs out "), "{hot}");
-        assert!(hot.ends_with(" at this rate | reading just now"), "{hot}");
-        let old = claude_week_note(&sample_pace(Some(30.0), 200));
+        let hot = claude_week_note(&sample_pace(Some(60.0), 0), vienna());
+        assert_eq!(
+            hot,
+            "10.3% per day left | runs out Thu 14:16 at this rate | reading just now"
+        );
+        let old = claude_week_note(&sample_pace(Some(30.0), 200), vienna());
         assert_eq!(old, "18.0% per day left | reading 3h 20m old");
         assert_eq!(
-            claude_week_note(&sample_pace(Some(140.0), 5)),
+            claude_week_note(&sample_pace(Some(140.0), 5), vienna()),
             "reading 5m old"
         );
-        let none = claude_week_note(&sample_pace(None, 0));
+        let none = claude_week_note(&sample_pace(None, 0), vienna());
         assert!(none.starts_with("No usage reading for this week yet."));
         assert!(none.ends_with("Week end assumed Saturday 10:00."));
     }
@@ -4990,7 +5009,7 @@ Repos scanned: 2
                         ui.ctx().set_visuals(craft_biz_ui::theme::visuals(true));
                         let palette = skins::SkinState::load().palette();
                         let allowed = ui.max_rect().right();
-                        claude_week_card(ui, &palette, &shown);
+                        claude_week_card(ui, &palette, &shown, vienna());
                         *sink.lock().unwrap() = ui.min_rect().right() - allowed;
                     });
                 harness.run_steps(3);
@@ -5005,7 +5024,11 @@ Repos scanned: 2
         }
     }
 
+    /// Pixel test, rendered through wgpu. The PNGs come from Mesa's software
+    /// renderer on Linux. Windows CI runners and the winops service session
+    /// on Goliath cannot create a wgpu device at all, so it is ignored there.
     #[test]
+    #[cfg_attr(windows, ignore = "needs a wgpu device; the goldens are Linux renders")]
     fn today_golden_light_and_dark() {
         let mut light = snap_today(false, "today-light");
         let mut dark = snap_today(true, "today-dark");
