@@ -28,7 +28,7 @@ Shipped on `main` as `14d3349` and `5e61dbf`.
 
 ## Tier 3 - Depth
 
-The window does each of these. The screenshots are checked by `today_golden_light_and_dark`.
+The window does each of these. The Today screenshots are checked by `today_golden_light_and_dark`, which needs a GPU adapter: it runs locally and is skipped in CI. From v0.3 to v0.4 the checked-in PNGs showed a Today page from before the skin engine and the test failed when run; v0.5.0 pinned the skin, the root label and the Claude week reading and regenerated them.
 
 - [x] Holder swimlanes, and a chart of commit age. Today's bars are digest totals and column counts.
 - [x] A 14-day activity chart.
@@ -60,10 +60,11 @@ The window does each of these. The screenshots are checked by `today_golden_ligh
 - [x] Setup store + onboarding wizard (S1/S2): `{workspace}/.devcraft/setup.json`, gh validation, scan flags, timetables, Setup settings card.
 - [x] Kanban upgrade (S3): holder swimlanes with lane-drop claim/release, WIP caps, rich cards, batch release.
 - [x] Compact Reports + Checkouts rename: click-to-open cards under a log-scaled strip; Board page is Checkouts.
-- [x] Claude week (unreleased): `usage` core module, `devcraft-mcp statusline` feed, `devcraft_claude_usage`, Today card. Verified on Linux by unit tests and headless renders; not yet run on Goliath against a live Claude Code session.
-- [x] Page width regression test `pages_fit_their_width` (unreleased): every page but Checkouts at 1100, 800 and 600 points.
+- [x] Claude week (v0.5.0): `usage` core module, `devcraft-mcp statusline` feed, `devcraft_claude_usage`, Today card. Verified on Linux by unit tests and headless renders; not yet run on Goliath against a live Claude Code session.
+- [x] Page width regression test `pages_fit_their_width` (v0.5.0): every page but Checkouts at 1100, 800 and 600 points.
+- [x] mcpb manifest lists the 63 served tools, held by test `mcpb_manifest_matches_the_served_tools` (v0.5.0).
 - [ ] GitHub and LLM & Settings still overflow below about 500 points wide (shared-kit rows).
-- [ ] CI watchlist: `devcraft_ci_failures` for a setup-configured owner/repo list, Today CI RED KPI, `ci-red` board tags (unreleased).
+- [ ] CI watchlist: `devcraft_ci_failures` for a setup-configured owner/repo list, Today CI RED KPI, `ci-red` board tags (unreleased until v0.5.0; opencode handover 2026-12-01 reports it verified live, box left for Sandra to tick).
 
 ## Verification
 

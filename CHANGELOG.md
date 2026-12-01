@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-12-01
 
 - **Claude week** (Claude): a Today card and `devcraft_claude_usage` show the percent of the weekly Claude limit used against the percent of the week elapsed, with a pace verdict (`N pts hot`, `on pace`, `N pts under pace`, `limit reached`), the budget per remaining day, and when the limit runs out at the current burn. The reading comes from Claude Code's statusline JSON: set `devcraft-mcp statusline` as the status line command and it stores `rate_limits` in `{workspace}/.devcraft/claude_usage.json`. DevCraft reads no credentials and calls no Anthropic endpoint. The week ends at the feed's `resets_at`, or Saturday 10:00 local time without a feed. A reading older than 60 minutes is shown as a lower bound; one from before the current week is dropped. Spec in `docs/SPEC_CLAUDE_WEEK.md`.
 - **Cards no longer run past the right edge** (Claude): the Reports overview strip gave every bar the whole remaining row and pushed the page about 680 px too wide at any window size; report cards now lay out in rows that fit. The Today KPI grid drops from 4 columns to 3, 2 or 1 as the page narrows (zoomed in, chat dock open), and the Week quick-add row and the Setup timetable row wrap. Regression test `pages_fit_their_width` renders every page except Checkouts at 1100, 800 and 600 points wide and fails if any lays out wider than it is given. Still open: GitHub and LLM & Settings overflow below about 500 points (rows from the shared kit).
 - **CI watchlist**: `devcraft_ci_failures` surfaces failed GitHub Actions runs for a setup-configured `owner/repo` watchlist (read-only `gh run list`, cached snapshot), with a CI RED Today KPI and `ci-red` tags on failing Checkouts cards.
+- **Version is no longer a stale literal** (Claude): `APP_VERSION` was the string `0.2.1` through 0.3.x and 0.4.0, so `devcraft-mcp --version`, the MCP server info and the status JSON reported 0.2.1. It now comes from the workspace version.
+- **mcpb manifest matches the server** (Claude): the manifest listed 43 tools (one of them twice) while the server lists 63; it now names all 63. The server listed `devcraft_sandbox_run` twice and lists it once now. Tests `mcpb_manifest_matches_the_served_tools` and `served_tool_names_are_unique` keep both from drifting again.
+- **Today golden screenshots are real again** (Claude): the checked-in PNGs showed the Today page from before the skin engine, and the test could never pass because the page prints a temp folder name and, since this release, a wall-clock reading. The test now pins the skin (Battle Console for dark, Daylight Studio for light), the root label and the Claude week reading, and the PNGs are regenerated. It needs a GPU adapter, so it runs locally and stays skipped in CI.
 
 ## 0.4.0 - 2026-11-29
 
