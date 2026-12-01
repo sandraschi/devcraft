@@ -70,6 +70,10 @@ DevCraft includes a DJCraft-inspired skin engine (`crates/devcraft-app/src/skins
 | Local Ollama Chat Dock (`Ctrl+J`) & Bundled Skills | Implemented | Read-only tools auto-run; mutating tools require confirmation |
 | TaskCraft issue create/edit sync | Planned | Card keys are local labels in `.devcraft/tasks.json` |
 
+## Troubleshooting
+
+**Black window in a VirtualBox VM.** DevCraft renders through wgpu. In a Windows guest with VirtualBox 3D acceleration on (Mesa SVGA3D driver), the window stays black, and forcing `WGPU_BACKEND=dx12` or the WARP fallback adapter did not help. Turn off Enable 3D Acceleration in the VM's Display settings and start DevCraft without `WGPU_*` variables. Details in [HELP.md](HELP.md), section 5.
+
 ## Docs
 
 - [PRD](docs/PRD.md)

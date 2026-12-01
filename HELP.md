@@ -193,11 +193,13 @@ Configure your IDE (`Cursor`, `Antigravity`, `Claude`, `OpenCode`) to launch `de
   - A stale `.git/index.lock` forces a repo into `Blocked` until cleared.
 - **Commit Size & Backup Discipline**: Keep commits to a **maximum of 10 files** per commit and per script invocation. When editing 3+ files, create timestamped `.bak` backups first or run `devcraft_checkpoint` / `devcraft_checkpoint_repo`.
 - **Safety Gates**: Mutating operations (`devcraft_workflow`, `devcraft_craft_build`, `devcraft_sandbox_run`) require explicit `confirm: true` (and UI arming) before execution. All crates enforce `#![forbid(unsafe_code)]` and deny `unwrap_used`, `expect_used`, and `panic`.
+- **Black window in a VirtualBox VM**: with 3D acceleration on, a Windows 11 guest uses the Guest Additions Mesa SVGA3D driver (a console reports `Mesa: SVGA3D; build: RELEASE` and `Mesa: 24.0.2`). DevCraft draws through wgpu only, and on that adapter the window stays black. Seen 2026-12-01 in a Win11 VirtualBox guest. `WGPU_BACKEND=dx12` alone and `WGPU_BACKEND=dx12` with `WGPU_FORCE_FALLBACK_ADAPTER=1` were both still black. Next step, not yet verified: shut the VM down, untick Settings > Display > Enable 3D Acceleration (keep VMSVGA), or run `VBoxManage modifyvm "<vm>" --accelerate-3d off` on the host, and start DevCraft with no `WGPU_*` variables set. `devcraft.exe` blocks the terminal until the window closes; kill a black window with `Get-Process devcraft | Stop-Process -Force`. The lasting fix belongs in craft-biz-ui (a `glow` fallback or a WARP retry when the wgpu adapter fails), see Planned Extensions.
 
 ---
 
 ## 6. Planned Extensions
 
+- **Renderer fallback for VMs** (craft-biz-ui, all craft apps): build eframe with `glow` as well as `wgpu`, or retry on the WARP adapter when wgpu gets a device that renders nothing, so a VM guest without working 3D gets a window instead of a black one.
 - **Live Telemetry Auto-Thresholds**: Configurable alert thresholds on the **Telemetry** view (`12000–12008` stack) with one-click jump to matching **Logs** entries.
 - **Multi-Provider Chat Routing**: Optional fallback beyond local Ollama (`127.0.0.1:11434`) in **LLM & Settings** while keeping local-first defaults.
 - **Worktree Diff Preview**: Inline diff summary in the detail drawer for `<repo>#<worktree>` child cards before launching an IDE.

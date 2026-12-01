@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Docs: black window in a VirtualBox VM** (Claude): README Troubleshooting and HELP section 5 record the Mesa SVGA3D black-window case, the `WGPU_*` overrides that did not help, and the 3D-acceleration workaround (not yet verified). HELP Planned Extensions gains a renderer fallback for craft-biz-ui.
+
 ## 0.5.0 - 2026-12-01
 
 - **Claude week** (Claude): a Today card and `devcraft_claude_usage` show the percent of the weekly Claude limit used against the percent of the week elapsed, with a pace verdict (`N pts hot`, `on pace`, `N pts under pace`, `limit reached`), the budget per remaining day, and when the limit runs out at the current burn. The reading comes from Claude Code's statusline JSON: set `devcraft-mcp statusline` as the status line command and it stores `rate_limits` in `{workspace}/.devcraft/claude_usage.json`. DevCraft reads no credentials and calls no Anthropic endpoint. The week ends at the feed's `resets_at`, or Saturday 10:00 local time without a feed. A reading older than 60 minutes is shown as a lower bound; one from before the current week is dropped. The field names and units match the Claude Code statusline docs (`used_percentage` 0 to 100, `resets_at` in Unix epoch seconds), and the release binary was fed a sample reading on Windows; it has not yet been watched through a live Claude Code session. Spec in `docs/SPEC_CLAUDE_WEEK.md`.
