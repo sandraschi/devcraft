@@ -975,13 +975,23 @@ pub struct HeroKpi<'a> {
     pub hint: &'a str,
 }
 
+/// Narrowest KPI card that still fits its header row without clipping.
+const KPI_MIN_CARD_WIDTH: f32 = 168.0;
+
+/// How many KPI cards fit side by side: 4 on a wide page, fewer as the page
+/// narrows (zoomed in, or with the chat dock open), never 0.
+pub fn kpi_columns(available: f32, gap: f32) -> usize {
+    let fit = ((available + gap) / (KPI_MIN_CARD_WIDTH + gap)).floor();
+    (fit as usize).clamp(1, 4)
+}
+
 pub fn luminous_kpi_grid(
     ui: &mut egui::Ui,
     palette: &SkinPalette,
     items: &[HeroKpi<'_>],
 ) -> Option<usize> {
     let mut clicked_view = None;
-    let cols = 4;
+    let cols = kpi_columns(ui.available_width(), ui.spacing().item_spacing.x);
     for chunk in items.chunks(cols) {
         ui.columns(cols, |row| {
             for (idx, item) in chunk.iter().enumerate() {

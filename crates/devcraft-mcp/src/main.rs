@@ -89,6 +89,9 @@ enum Commands {
         #[arg(long, default_value = "tailscale")]
         bind: String,
     },
+    /// Claude Code statusline command: read the statusline JSON on stdin, store the
+    /// rate-limit reading in .devcraft/claude_usage.json, print one line. Always exits 0.
+    Statusline,
     /// Run a cockpit tool (devcraft_status, devcraft_refresh, devcraft_board, ...)
     Tool {
         name: String,
@@ -193,6 +196,16 @@ fn main() {
             println!(
                 "{}",
                 serde_json::to_string_pretty(&servers).unwrap_or_default()
+            );
+        }
+        Some(Commands::Statusline) => {
+            use std::io::Read;
+            let mut input = String::new();
+            // A closed or unreadable stdin is the same as an empty reading.
+            let _ = std::io::stdin().read_to_string(&mut input);
+            println!(
+                "{}",
+                devcraft_core::usage::statusline_now(&workspace_root(), &input)
             );
         }
         Some(Commands::Skills { action }) => match action {

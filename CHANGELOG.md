@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Claude week** (Claude): a Today card and `devcraft_claude_usage` show the percent of the weekly Claude limit used against the percent of the week elapsed, with a pace verdict (`N pts hot`, `on pace`, `N pts under pace`, `limit reached`), the budget per remaining day, and when the limit runs out at the current burn. The reading comes from Claude Code's statusline JSON: set `devcraft-mcp statusline` as the status line command and it stores `rate_limits` in `{workspace}/.devcraft/claude_usage.json`. DevCraft reads no credentials and calls no Anthropic endpoint. The week ends at the feed's `resets_at`, or Saturday 10:00 local time without a feed. A reading older than 60 minutes is shown as a lower bound; one from before the current week is dropped. Spec in `docs/SPEC_CLAUDE_WEEK.md`.
+- **Cards no longer run past the right edge** (Claude): the Reports overview strip gave every bar the whole remaining row and pushed the page about 680 px too wide at any window size; report cards now lay out in rows that fit. The Today KPI grid drops from 4 columns to 3, 2 or 1 as the page narrows (zoomed in, chat dock open), and the Week quick-add row and the Setup timetable row wrap. Regression test `pages_fit_their_width` renders every page except Checkouts at 1100, 800 and 600 points wide and fails if any lays out wider than it is given. Still open: GitHub and LLM & Settings overflow below about 500 points (rows from the shared kit).
 - **CI watchlist**: `devcraft_ci_failures` surfaces failed GitHub Actions runs for a setup-configured `owner/repo` watchlist (read-only `gh run list`, cached snapshot), with a CI RED Today KPI and `ci-red` tags on failing Checkouts cards.
 
 ## 0.4.0 - 2026-11-29

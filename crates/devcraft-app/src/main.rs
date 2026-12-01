@@ -122,6 +122,8 @@ struct DevApp {
     ci_rx: Option<Receiver<Result<devcraft_core::ci::CiSnapshot, String>>>,
     ci_note: String,
     ci_auto: bool,
+    /// Claude week pace and when it was last computed (see `claude_pace`).
+    claude_pace: Option<(std::time::Instant, devcraft_core::usage::Pace)>,
 }
 
 impl DevApp {
@@ -187,6 +189,7 @@ impl DevApp {
             ci_rx: None,
             ci_note: String::new(),
             ci_auto: false,
+            claude_pace: None,
         })
     }
 
@@ -668,6 +671,9 @@ impl DevApp {
             });
         });
         ui.add_space(6.0);
+        let pace = self.claude_pace();
+        claude_week_card(ui, &palette, &pace);
+        ui.add_space(6.0);
         self.todo_section(ui);
         let note = if !d.present {
             d.note.clone()
@@ -827,6 +833,20 @@ impl DevApp {
         self.gh_section(ui, f, "Needs a first reply", "reply", &d.needs_reply);
         self.dirty_section(ui, f, &d);
         self.drift_section(ui, f, &d.drift);
+    }
+
+    /// The Claude week pace, re-read from `.devcraft/claude_usage.json` and
+    /// recomputed against the clock at most every 30 seconds.
+    fn claude_pace(&mut self) -> devcraft_core::usage::Pace {
+        const REFRESH: std::time::Duration = std::time::Duration::from_secs(30);
+        if let Some((at, pace)) = &self.claude_pace {
+            if at.elapsed() < REFRESH {
+                return pace.clone();
+            }
+        }
+        let pace = devcraft_core::usage::pace_now(&self.pit.root);
+        self.claude_pace = Some((std::time::Instant::now(), pace.clone()));
+        pace
     }
 
     fn todo_section(&mut self, ui: &mut egui::Ui) {
@@ -1494,78 +1514,86 @@ impl DevApp {
         ui.add_space(8.0);
         widgets::section(ui, "Open a report", Some(self.pit.reports().len()));
         ui.label("Click a card to open it.");
-        ui.horizontal_wrapped(|ui| {
-            for r in self.pit.reports().iter() {
-                let state = if !r.present {
-                    ("missing", Tone::Danger)
-                } else if r.stale {
-                    ("stale", Tone::Warn)
-                } else {
-                    ("fresh", Tone::Ok)
-                };
-                let age = match r.age_hours {
-                    Some(h) => format!("{h}h old"),
-                    None => "unknown age".to_string(),
-                };
-                let resp = skins::skin_card(ui, &palette, |ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(264.0);
-                        let state_color = match state.1 {
-                            Tone::Danger => palette.accent_b,
-                            Tone::Warn => palette.accent_warn,
-                            Tone::Ok => palette.accent_ok,
-                            _ => palette.text_secondary,
-                        };
-                        ui.horizontal(|ui| {
+        // 264 wide, or the page width less the card frame when that is narrower.
+        let card_width = (ui.available_width() - 24.0).clamp(120.0, 264.0);
+        // A framed card does not wrap inside `horizontal_wrapped`, so lay the
+        // rows out by hand: as many cards per row as the page width holds.
+        let gap = ui.spacing().item_spacing.x;
+        let per_row = report_cards_per_row(ui.available_width(), card_width, gap);
+        for row in self.pit.reports().chunks(per_row) {
+            ui.horizontal(|ui| {
+                for r in row {
+                    let state = if !r.present {
+                        ("missing", Tone::Danger)
+                    } else if r.stale {
+                        ("stale", Tone::Warn)
+                    } else {
+                        ("fresh", Tone::Ok)
+                    };
+                    let age = match r.age_hours {
+                        Some(h) => format!("{h}h old"),
+                        None => "unknown age".to_string(),
+                    };
+                    let resp = skins::skin_card(ui, &palette, |ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(card_width);
+                            let state_color = match state.1 {
+                                Tone::Danger => palette.accent_b,
+                                Tone::Warn => palette.accent_warn,
+                                Tone::Ok => palette.accent_ok,
+                                _ => palette.text_secondary,
+                            };
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    egui::RichText::new(r.title.clone())
+                                        .size(15.0)
+                                        .strong()
+                                        .color(palette.text_primary),
+                                );
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        ui.label(
+                                            egui::RichText::new(state.0)
+                                                .size(11.5)
+                                                .strong()
+                                                .color(state_color),
+                                        );
+                                    },
+                                );
+                            });
                             ui.label(
-                                egui::RichText::new(r.title.clone())
-                                    .size(15.0)
-                                    .strong()
-                                    .color(palette.text_primary),
+                                egui::RichText::new(age)
+                                    .size(12.0)
+                                    .color(palette.text_secondary),
                             );
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    ui.label(
-                                        egui::RichText::new(state.0)
-                                            .size(11.5)
-                                            .strong()
-                                            .color(state_color),
-                                    );
-                                },
+                            ui.label(
+                                egui::RichText::new(short_path(&r.path))
+                                    .size(11.5)
+                                    .color(palette.text_secondary),
                             );
                         });
-                        ui.label(
-                            egui::RichText::new(age)
-                                .size(12.0)
-                                .color(palette.text_secondary),
-                        );
-                        ui.label(
-                            egui::RichText::new(short_path(&r.path))
-                                .size(11.5)
-                                .color(palette.text_secondary),
-                        );
                     });
-                });
-                let id = egui::Id::unique(("report-card", r.id.clone()));
-                let click = ui.interact(resp.response.rect, id, egui::Sense::click());
-                if click.hovered() && r.present {
-                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                }
-                if click.clicked() {
-                    self.selected = Some(r.id.clone());
-                    if r.present {
-                        f.run(
-                            "Report opened",
-                            "devcraft_reveal",
-                            json!({ "path": r.path }),
-                        );
-                    } else {
-                        f.toast("Report file is missing", Tone::Warn);
+                    let id = egui::Id::unique(("report-card", r.id.clone()));
+                    let click = ui.interact(resp.response.rect, id, egui::Sense::click());
+                    if click.hovered() && r.present {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
+                    if click.clicked() {
+                        self.selected = Some(r.id.clone());
+                        if r.present {
+                            f.run(
+                                "Report opened",
+                                "devcraft_reveal",
+                                json!({ "path": r.path }),
+                            );
+                        } else {
+                            f.toast("Report file is missing", Tone::Warn);
+                        }
                     }
                 }
-            }
-        });
+            });
+        }
     }
 
     fn view_crafts(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
@@ -2483,7 +2511,7 @@ impl DevApp {
             f,
         );
         let palette = self.skin.palette();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("New:");
             ui.text_edit_singleline(&mut self.week_input);
             for days in 0..7u64 {
@@ -3172,11 +3200,168 @@ fn opt_f(n: Option<u32>) -> f32 {
     n.unwrap_or(0) as f32
 }
 
+/// One labelled bar of the Claude week card. `marker` draws a tick at that
+/// percentage (where an even burn would be).
+fn pace_bar(
+    ui: &mut egui::Ui,
+    palette: &skins::SkinPalette,
+    label: &str,
+    pct: f64,
+    marker: Option<f64>,
+    fill: egui::Color32,
+) {
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new(label)
+                .size(12.0)
+                .color(palette.text_secondary),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(
+                RichText::new(format!("{}%", pct.round() as i64))
+                    .size(13.0)
+                    .strong()
+                    .monospace()
+                    .color(palette.text_primary),
+            );
+        });
+    });
+    let (rect, _) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 16.0), egui::Sense::hover());
+    let track = rect.shrink2(egui::vec2(0.0, 3.0));
+    let painter = ui.painter();
+    painter.rect_filled(track, egui::CornerRadius::same(4), palette.card_border);
+    let frac = (pct / 100.0).clamp(0.0, 1.0) as f32;
+    if frac > 0.0 {
+        let filled = egui::Rect::from_min_max(
+            track.min,
+            egui::pos2(track.left() + track.width() * frac, track.bottom()),
+        );
+        painter.rect_filled(filled, egui::CornerRadius::same(4), fill);
+    }
+    if let Some(at) = marker {
+        let x = track.left() + track.width() * (at / 100.0).clamp(0.0, 1.0) as f32;
+        painter.line_segment(
+            [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
+            egui::Stroke::new(2.0, palette.text_primary),
+        );
+    }
+    ui.add_space(2.0);
+}
+
+/// Today's "Claude week" card: how far through the week, how much of the
+/// weekly limit is used, and whether that is ahead of an even burn.
+fn claude_week_card(
+    ui: &mut egui::Ui,
+    palette: &skins::SkinPalette,
+    pace: &devcraft_core::usage::Pace,
+) {
+    use devcraft_core::usage::{format_remaining, verdict_text, Verdict};
+    let tone = match pace.verdict {
+        Verdict::Out => palette.accent_b,
+        Verdict::Hot => palette.accent_warn,
+        Verdict::OnPace | Verdict::Cool => palette.accent_ok,
+        Verdict::TimeOnly => palette.text_secondary,
+    };
+    let reset_local = pace.reset_at.with_timezone(&chrono::Local);
+    skins::skin_card(ui, palette, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            skins::status_led(ui, tone);
+            ui.label(
+                RichText::new("Claude week")
+                    .strong()
+                    .color(palette.text_primary),
+            );
+            ui.separator();
+            // An old reading is a lower bound, so its verdict is dated.
+            let verdict = match pace.age_minutes {
+                Some(age) if pace.stale => format!(
+                    "{} as of {} ago",
+                    verdict_text(pace),
+                    format_remaining(age * 60)
+                ),
+                _ => verdict_text(pace),
+            };
+            ui.label(RichText::new(verdict).strong().color(tone));
+            ui.separator();
+            ui.label(
+                RichText::new(format!(
+                    "resets {} in {}",
+                    reset_local.format("%a %H:%M"),
+                    format_remaining(pace.remaining_secs)
+                ))
+                .color(palette.text_secondary),
+            );
+        });
+        ui.add_space(4.0);
+        pace_bar(
+            ui,
+            palette,
+            "Week elapsed",
+            pace.elapsed_pct,
+            None,
+            palette.accent_a,
+        );
+        if let Some(used) = pace.used_pct {
+            let label = if pace.stale {
+                "Limit used (at least)"
+            } else {
+                "Limit used"
+            };
+            pace_bar(ui, palette, label, used, Some(pace.elapsed_pct), tone);
+        }
+        ui.label(
+            RichText::new(claude_week_note(pace))
+                .size(11.5)
+                .color(palette.text_secondary),
+        );
+    });
+}
+
+/// The small print under the Claude week bars.
+fn claude_week_note(pace: &devcraft_core::usage::Pace) -> String {
+    use devcraft_core::usage::format_remaining;
+    let Some(age) = pace.age_minutes else {
+        let end = if pace.from_feed {
+            ""
+        } else {
+            " Week end assumed Saturday 10:00."
+        };
+        return format!(
+            "No usage reading for this week yet. It arrives while Claude Code runs with `devcraft-mcp statusline` as its status line.{end}"
+        );
+    };
+    let mut parts = Vec::new();
+    if let Some(per_day) = pace.per_day_left_pct.filter(|left| *left > 0.0) {
+        if pace.remaining_secs >= 86_400 {
+            parts.push(format!("{per_day:.1}% per day left"));
+        } else {
+            parts.push(format!("{per_day:.0}% left until the reset"));
+        }
+    }
+    if let Some(at) = pace.runs_out_at {
+        parts.push(format!(
+            "runs out {} at this rate",
+            at.with_timezone(&chrono::Local).format("%a %H:%M")
+        ));
+    }
+    if let Some(five) = pace.five_hour_pct {
+        parts.push(format!("5-hour window {}%", five.round() as i64));
+    }
+    parts.push(if age < 1 {
+        "reading just now".to_string()
+    } else {
+        format!("reading {} old", format_remaining(age * 60))
+    });
+    parts.join(" | ")
+}
+
 fn bars(ui: &mut egui::Ui, rows: &[(&str, f32, Tone)]) {
     let max = rows.iter().fold(1.0_f32, |hi, row| hi.max(row.1)).max(1.0);
     for (label, value, tone) in rows {
         ui.horizontal(|ui| {
-            ui.set_min_width(168.0);
+            ui.set_min_width(ui.available_width().min(168.0));
             ui.label(*label);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(format!("{}", *value as u32));
@@ -3574,13 +3759,22 @@ fn report_summary(reports: &[ReportRow]) -> (usize, usize, usize, Option<u64>) {
 
 /// Packed mini-column overview for Reports: one fixed-width bar per report,
 /// log-scaled so one ancient file cannot flatten the rest into empty trails.
+/// Report cards per row: a card is `card_width` plus its frame (margin 10
+/// and a 1.3 stroke on each side).
+fn report_cards_per_row(available: f32, card_width: f32, gap: f32) -> usize {
+    let outer = card_width + 22.6;
+    (((available + gap) / (outer + gap)).floor() as usize).max(1)
+}
+
 fn report_strip(ui: &mut egui::Ui, reports: &[ReportRow], palette: &skins::SkinPalette) {
     let max_age = reports
         .iter()
         .filter_map(|r| if r.present { r.age_hours } else { None })
         .max()
         .unwrap_or(0);
-    ui.horizontal(|ui| {
+    // Wrapped, and each bar gets a fixed slot: `vertical_centered` here took
+    // the whole remaining row per bar and pushed the strip past the page edge.
+    ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 12.0;
         for r in reports {
             let color = if !r.present {
@@ -3603,8 +3797,8 @@ fn report_strip(ui: &mut egui::Ui, reports: &[ReportRow], palette: &skins::SkinP
                 Some(h) => format!("{}d", h / 24),
                 None => "-".to_string(),
             };
-            ui.vertical_centered(|ui| {
-                ui.set_width(40.0);
+            let slot = egui::vec2(40.0, 78.0);
+            ui.allocate_ui_with_layout(slot, egui::Layout::top_down(egui::Align::Center), |ui| {
                 ui.label(
                     egui::RichText::new(age_text)
                         .size(11.0)
@@ -3744,6 +3938,7 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_adn_status", "Memory page"),
     ("devcraft_adn_search", "Memory page"),
     ("devcraft_ci_failures", "GitHub page, failed runs"),
+    ("devcraft_claude_usage", "Today, Claude week"),
 ];
 
 impl SuiteApp for DevApp {
@@ -4613,6 +4808,177 @@ Repos scanned: 2
             );
         harness.snapshot(name);
         harness
+    }
+
+    /// Content right edge minus allowed right edge for one page at one width.
+    fn page_overflow(view: usize, width: f32) -> f32 {
+        let app = today_app();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(0.0_f32));
+        let sink = seen.clone();
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(width, 1700.0))
+            .with_pixels_per_point(1.0)
+            .with_accessibility_check(false)
+            .build_ui_state(
+                move |ui, app: &mut DevApp| {
+                    craft_biz_ui::theme::install_fonts(ui.ctx());
+                    ui.ctx().set_visuals(craft_biz_ui::theme::visuals(true));
+                    let mut frame = Frame::idle();
+                    let allowed = ui.max_rect().right();
+                    ScrollArea::vertical().show(ui, |ui| {
+                        match view {
+                            V_GRAPHS => app.view_graphs(ui, &mut frame),
+                            V_GIT => app.view_git(ui, &mut frame),
+                            V_GITHUB => app.view_github(ui, &mut frame),
+                            V_DOCKER => app.view_docker(ui, &mut frame),
+                            V_REPORTS => app.view_reports(ui, &mut frame),
+                            V_CRAFTS => app.view_crafts(ui, &mut frame),
+                            V_UPSTREAM => app.view_upstream(ui, &mut frame),
+                            V_CLAIMS => app.view_claims(ui, &mut frame),
+                            V_PORTS => app.view_ports(ui, &mut frame),
+                            V_TIME => app.view_time(ui, &mut frame),
+                            V_SANDBOX => app.view_sandbox(ui, &mut frame),
+                            V_SERVICE => app.view_service(ui, &mut frame),
+                            V_TASKS => app.view_tasks(ui, &mut frame),
+                            V_LOGS => app.view_logs(ui, &mut frame),
+                            V_TELEMETRY => app.view_telemetry(ui, &mut frame),
+                            V_WORKFLOWS => app.view_workflows(ui, &mut frame),
+                            V_MEMORY => app.view_memory(ui, &mut frame),
+                            V_WEEK => app.view_week(ui, &mut frame),
+                            V_LLM => app.view_llm(ui, &mut frame),
+                            _ => app.view_today(ui, &mut frame),
+                        }
+                        *sink.lock().unwrap() = ui.min_rect().right() - allowed;
+                    });
+                },
+                app,
+            );
+        // Pages with a spinner never settle, so step a fixed number of frames.
+        harness.run_steps(4);
+        // `DEVCRAFT_DUMP_PAGES=1 cargo test -p devcraft-app pages_fit` writes
+        // each render to the temp folder, for looking at a layout by eye.
+        if std::env::var("DEVCRAFT_DUMP_PAGES").is_ok() {
+            let path =
+                std::env::temp_dir().join(format!("devcraft-page-{view}-{}.png", width as u32));
+            harness.render().unwrap().save(path).unwrap();
+        }
+        let over = *seen.lock().unwrap();
+        over
+    }
+
+    /// Regression: cards ran past the right edge of the page instead of
+    /// resizing (Reports at every width; Today, Week and Settings once the
+    /// page got narrow, which is what zooming in or opening the chat dock
+    /// does). No page may lay out wider than it is given.
+    #[test]
+    fn pages_fit_their_width() {
+        let mut wide = Vec::new();
+        for view in 0..=V_WEEK {
+            if view == V_BOARD {
+                continue;
+            }
+            for width in [1100.0_f32, 800.0, 600.0] {
+                let over = page_overflow(view, width);
+                if over > 1.0 {
+                    wide.push(format!("page {view} at {width}: {over:.1} too wide"));
+                }
+            }
+        }
+        // These three also hold at phone-like widths. GitHub and Settings do
+        // not yet: their KPI row and form rows come from the shared kit.
+        for view in [V_TODAY, V_REPORTS, V_WEEK] {
+            let over = page_overflow(view, 450.0);
+            if over > 1.0 {
+                wide.push(format!("page {view} at 450: {over:.1} too wide"));
+            }
+        }
+        assert!(wide.is_empty(), "{}", wide.join("\n"));
+    }
+
+    #[test]
+    fn kpi_and_report_grids_shrink_with_the_page() {
+        assert_eq!(skins::kpi_columns(1092.0, 8.0), 4);
+        assert_eq!(skins::kpi_columns(700.0, 8.0), 4);
+        assert_eq!(skins::kpi_columns(600.0, 8.0), 3);
+        assert_eq!(skins::kpi_columns(442.0, 8.0), 2);
+        assert_eq!(skins::kpi_columns(100.0, 8.0), 1);
+        assert_eq!(report_cards_per_row(1092.0, 264.0, 8.0), 3);
+        assert_eq!(report_cards_per_row(592.0, 264.0, 8.0), 2);
+        assert_eq!(report_cards_per_row(200.0, 176.0, 8.0), 1);
+    }
+
+    fn sample_pace(used: Option<f64>, age_minutes: i64) -> devcraft_core::usage::Pace {
+        use chrono::TimeZone;
+        use devcraft_core::usage::{pace, Limit, UsageSnapshot};
+        // Tue 2026-12-01 11:34 UTC; the week ends Sat 2026-12-05 09:00 UTC.
+        let now = chrono::Utc
+            .with_ymd_and_hms(2026, 12, 1, 11, 34, 0)
+            .unwrap();
+        let reset = chrono::Utc.with_ymd_and_hms(2026, 12, 5, 9, 0, 0).unwrap();
+        let snapshot = used.map(|used_pct| UsageSnapshot {
+            captured_at: now - chrono::Duration::minutes(age_minutes),
+            seven_day: Some(Limit {
+                used_pct,
+                resets_at: Some(reset),
+            }),
+            five_hour: None,
+        });
+        pace(snapshot.as_ref(), now, reset)
+    }
+
+    #[test]
+    fn claude_week_note_says_what_it_knows() {
+        let hot = claude_week_note(&sample_pace(Some(60.0), 0));
+        assert!(hot.starts_with("10.3% per day left | runs out "), "{hot}");
+        assert!(hot.ends_with(" at this rate | reading just now"), "{hot}");
+        let old = claude_week_note(&sample_pace(Some(30.0), 200));
+        assert_eq!(old, "18.0% per day left | reading 3h 20m old");
+        assert_eq!(
+            claude_week_note(&sample_pace(Some(140.0), 5)),
+            "reading 5m old"
+        );
+        let none = claude_week_note(&sample_pace(None, 0));
+        assert!(none.starts_with("No usage reading for this week yet."));
+        assert!(none.ends_with("Week end assumed Saturday 10:00."));
+    }
+
+    /// The card must wrap inside whatever width it gets, and draw for every
+    /// verdict without panicking.
+    #[test]
+    fn claude_week_card_fits_narrow_and_wide() {
+        let cases = [
+            ("hot", sample_pace(Some(60.0), 0)),
+            ("stale", sample_pace(Some(30.0), 200)),
+            ("out", sample_pace(Some(140.0), 5)),
+            ("none", sample_pace(None, 0)),
+        ];
+        for (name, pace) in cases {
+            for width in [1100.0_f32, 320.0] {
+                let seen = std::sync::Arc::new(std::sync::Mutex::new(0.0_f32));
+                let sink = seen.clone();
+                let shown = pace.clone();
+                let mut harness = egui_kittest::Harness::builder()
+                    .with_size(egui::vec2(width, 220.0))
+                    .with_pixels_per_point(1.0)
+                    .with_accessibility_check(false)
+                    .build_ui(move |ui| {
+                        craft_biz_ui::theme::install_fonts(ui.ctx());
+                        ui.ctx().set_visuals(craft_biz_ui::theme::visuals(true));
+                        let palette = skins::SkinState::load().palette();
+                        let allowed = ui.max_rect().right();
+                        claude_week_card(ui, &palette, &shown);
+                        *sink.lock().unwrap() = ui.min_rect().right() - allowed;
+                    });
+                harness.run_steps(3);
+                if std::env::var("DEVCRAFT_DUMP_PAGES").is_ok() {
+                    let path = std::env::temp_dir()
+                        .join(format!("devcraft-claude-week-{name}-{}.png", width as u32));
+                    harness.render().unwrap().save(path).unwrap();
+                }
+                let over = *seen.lock().unwrap();
+                assert!(over <= 1.0, "{name} at {width}: {over:.1} too wide");
+            }
+        }
     }
 
     #[test]

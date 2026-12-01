@@ -680,6 +680,12 @@ impl Cockpit {
                 }
                 serde_json::to_value(&self.ci).map_err(|e| e.to_string())
             }
+            "devcraft_claude_usage" => {
+                let pace = crate::usage::pace_now(&self.root);
+                let mut value = serde_json::to_value(&pace).map_err(|e| e.to_string())?;
+                value["line"] = json!(crate::usage::summary_line(&pace));
+                Ok(value)
+            }
             other => Err(format!("unknown tool: {other}")),
         }
     }
@@ -1563,6 +1569,7 @@ pub fn tool_read_only(name: &str) -> bool {
             | "devcraft_setup_get"
             | "devcraft_github_activity"
             | "devcraft_ci_failures"
+            | "devcraft_claude_usage"
     )
 }
 
@@ -1851,6 +1858,11 @@ pub fn tool_specs() -> Vec<Value> {
             "devcraft_ci_failures",
             "Failed GitHub Actions runs for the CI watchlist (cached snapshot unless refresh)",
             &[("refresh", "true reads GitHub now via gh; otherwise the cached snapshot")],
+        ),
+        spec(
+            "devcraft_claude_usage",
+            "Claude week: percent of the weekly limit used against percent of the week elapsed, with a pace verdict. Reads the snapshot written by `devcraft-mcp statusline`; never calls Anthropic.",
+            &[],
         ),
         spec(
             "devcraft_setup_get",
@@ -2385,6 +2397,40 @@ mod tests {
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         path
+    }
+
+    #[test]
+    fn claude_usage_reads_the_stored_snapshot() {
+        let root = scratch("claude-usage");
+        let mut pit = Cockpit::open(&root).unwrap();
+        let empty = pit.call("devcraft_claude_usage", &json!({})).unwrap();
+        assert_eq!(empty["verdict"], "time_only");
+        assert!(empty["line"]
+            .as_str()
+            .unwrap()
+            .ends_with("(no usage reading)"));
+
+        let now = chrono::Utc::now();
+        crate::usage::save(
+            &root,
+            &crate::usage::UsageSnapshot {
+                captured_at: now,
+                seven_day: Some(crate::usage::Limit {
+                    used_pct: 100.0,
+                    resets_at: Some(now + chrono::Duration::days(2)),
+                }),
+                five_hour: None,
+            },
+        )
+        .unwrap();
+        let full = pit.call("devcraft_claude_usage", &json!({})).unwrap();
+        assert_eq!(full["verdict"], "out");
+        assert_eq!(full["used_pct"], 100.0);
+        assert_eq!(full["from_feed"], true);
+        assert!(full["line"].as_str().unwrap().contains("limit reached"));
+        assert!(tool_specs()
+            .iter()
+            .any(|spec| spec["name"] == "devcraft_claude_usage"));
     }
 
     #[test]

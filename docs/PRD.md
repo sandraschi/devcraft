@@ -46,6 +46,7 @@ A local cockpit, the same shape as HelmCraft. The window is for the person. The 
 - Plans the week on a 7-day Gantt of dated todos (21st page Week): drag a diamond to reschedule (`devcraft_todo_set_due`), double-click to tick off, backlog list with per-day assignment, quick-add row.
 - Stays fresh on screen #2 all day (hilltop mode): background re-scan on the setup digest timetable, status bar shows `auto 120m`, capped 60 s heartbeat keeps idle cheap.
 - Offers Sidebar, Button bar, or None in the View menu instead of the per-page leporello; rail entries navigate by explicit view id so order can never shift pages.
+- Shows the Claude week on Today: percent of the weekly limit used against percent of the week elapsed, with a pace verdict (`devcraft_claude_usage`). The reading is fed by `devcraft-mcp statusline` from Claude Code's statusline JSON into `.devcraft/claude_usage.json`; DevCraft reads no credentials and calls no Anthropic endpoint. Spec: `docs/SPEC_CLAUDE_WEEK.md`.
 - Watches CI for a setup-configured repo list: `devcraft_ci_failures` surfaces failed GitHub Actions runs (cached snapshot in `.devcraft/ci.json`, refresh via `gh`), Today shows a CI RED KPI, and failing repos get a `ci-red` tag on their Checkouts cards.
 
 ## What it does not do

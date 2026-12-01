@@ -60,6 +60,9 @@ The window does each of these. The screenshots are checked by `today_golden_ligh
 - [x] Setup store + onboarding wizard (S1/S2): `{workspace}/.devcraft/setup.json`, gh validation, scan flags, timetables, Setup settings card.
 - [x] Kanban upgrade (S3): holder swimlanes with lane-drop claim/release, WIP caps, rich cards, batch release.
 - [x] Compact Reports + Checkouts rename: click-to-open cards under a log-scaled strip; Board page is Checkouts.
+- [x] Claude week (unreleased): `usage` core module, `devcraft-mcp statusline` feed, `devcraft_claude_usage`, Today card. Verified on Linux by unit tests and headless renders; not yet run on Goliath against a live Claude Code session.
+- [x] Page width regression test `pages_fit_their_width` (unreleased): every page but Checkouts at 1100, 800 and 600 points.
+- [ ] GitHub and LLM & Settings still overflow below about 500 points wide (shared-kit rows).
 - [ ] CI watchlist: `devcraft_ci_failures` for a setup-configured owner/repo list, Today CI RED KPI, `ci-red` board tags (unreleased).
 
 ## Verification

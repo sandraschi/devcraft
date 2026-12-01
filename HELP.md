@@ -24,7 +24,7 @@ DevCraft reads your fleet workspace (`d:\Dev\repos` or `DEVCRAFT_ROOT`) directly
 DevCraft is organized into three crates:
 
 - **`devcraft-core`**: Pure-Rust domain engine (`#![forbid(unsafe_code)]`):
-  - **`cockpit`**: Unified state and tool dispatcher (`devcraft_status`, `devcraft_refresh`, `devcraft_board`, `devcraft_git`, `devcraft_digest`, `devcraft_reports`, `devcraft_crafts`, `devcraft_upstream`, `devcraft_brief`, `devcraft_claim`, `devcraft_release`, `devcraft_release_all`, `devcraft_release_stale_claims`, `devcraft_processes`, `devcraft_kill_stale_processes`, `devcraft_task`, `devcraft_todo_add`, `devcraft_todo_list`, `devcraft_todo_done`, `devcraft_todo_clear`, `devcraft_todo_set_due`, `devcraft_snapshots`, `devcraft_checkpoint`, `devcraft_checkpoint_repo`, `devcraft_sandbox`, `devcraft_sandbox_run`, `devcraft_tasks`, `devcraft_logs`, `devcraft_telemetry`, `devcraft_analyze`, `devcraft_lock`, `devcraft_skill_read`, `devcraft_freshness`, `devcraft_graphs`, `devcraft_workflow`, `devcraft_craft_build`, `devcraft_craft_smoke`, `devcraft_service`, `devcraft_restart`, `devcraft_pin`, `devcraft_move`, `devcraft_docker`, `devcraft_ports`, `devcraft_open`, `devcraft_reveal`, `devcraft_focus`, `devcraft_find`, `devcraft_recent`, `devcraft_reveal_repo`, `devcraft_doctor`, `devcraft_adn_status`, `devcraft_adn_search`, `devcraft_github_activity`, `devcraft_ci_failures`, `devcraft_setup_get`, `devcraft_setup_set`).
+  - **`cockpit`**: Unified state and tool dispatcher (`devcraft_status`, `devcraft_refresh`, `devcraft_board`, `devcraft_git`, `devcraft_digest`, `devcraft_reports`, `devcraft_crafts`, `devcraft_upstream`, `devcraft_brief`, `devcraft_claim`, `devcraft_release`, `devcraft_release_all`, `devcraft_release_stale_claims`, `devcraft_processes`, `devcraft_kill_stale_processes`, `devcraft_task`, `devcraft_todo_add`, `devcraft_todo_list`, `devcraft_todo_done`, `devcraft_todo_clear`, `devcraft_todo_set_due`, `devcraft_snapshots`, `devcraft_checkpoint`, `devcraft_checkpoint_repo`, `devcraft_sandbox`, `devcraft_sandbox_run`, `devcraft_tasks`, `devcraft_logs`, `devcraft_telemetry`, `devcraft_analyze`, `devcraft_lock`, `devcraft_skill_read`, `devcraft_freshness`, `devcraft_graphs`, `devcraft_workflow`, `devcraft_craft_build`, `devcraft_craft_smoke`, `devcraft_service`, `devcraft_restart`, `devcraft_pin`, `devcraft_move`, `devcraft_docker`, `devcraft_ports`, `devcraft_open`, `devcraft_reveal`, `devcraft_focus`, `devcraft_find`, `devcraft_recent`, `devcraft_reveal_repo`, `devcraft_doctor`, `devcraft_adn_status`, `devcraft_adn_search`, `devcraft_github_activity`, `devcraft_ci_failures`, `devcraft_claude_usage`, `devcraft_setup_get`, `devcraft_setup_set`).
   - **`processes`**: Detects running DevCraft processes and terminates duplicate or >=12h stale `devcraft-mcp` workers while protecting the current PID.
   - **`todos`**: Personal todo storage in `.devcraft/todos.json` with due-date sorting and prefix completion.
   - **`board`**: Computes Kanban columns (`inbox`, `ready`, `active`, `review`, `blocked`, `done`, `quiet`) from working-tree facts and enforces drag/move rules. Lanes split claimed checkouts by holder (`cursor`, `opencode`, `agy`, `claude`) plus `unclaimed`; column WIP caps are Inbox 20, Active 3, Review 10.
@@ -106,7 +106,30 @@ cargo run -p devcraft-mcp -- tool devcraft_github_activity --refresh true
 # Failed CI runs on the setup watchlist (cached snapshot unless refresh)
 cargo run -p devcraft-mcp -- tool devcraft_ci_failures
 cargo run -p devcraft-mcp -- tool devcraft_ci_failures --refresh true
+
+# Claude week: weekly limit used against week elapsed (reads the stored reading)
+cargo run -p devcraft-mcp -- tool devcraft_claude_usage
 ```
+
+### Claude week (`devcraft-mcp statusline`)
+
+The Today card "Claude week" and `devcraft_claude_usage` compare how much of the weekly Claude limit is used with how much of the week has passed.
+
+- **Feed**: Claude Code passes `rate_limits` (5-hour and 7-day `used_percentage` and `resets_at`) to its status line command on stdin. Make `devcraft-mcp statusline` that command in `~/.claude/settings.json` (use the full path to the binary; this replaces an existing status line):
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "devcraft-mcp statusline"
+  }
+}
+```
+
+- **What it does**: stores the reading in `{workspace}/.devcraft/claude_usage.json` and prints one line, for example `Claude week 60% used / 44% elapsed, 16 pts hot, 3d 21h left`. It always exits 0 and always prints a line, also on bad input.
+- **Week end**: the feed's `resets_at`; without a feed, Saturday 10:00 local time.
+- **Limits**: the reading refreshes only while a Claude Code session is running on this machine (Claude Desktop and claude.ai use the same weekly limit but do not feed the file). `rate_limits` is sent for Pro and Max subscriptions, after the first API response of a session. Only the all-models weekly limit is in the feed, not the model-specific weekly bar that `/usage` shows. A reading older than 60 minutes is shown as a lower bound ("at least"); one from before the current week is dropped.
+- **Privacy**: DevCraft reads no Claude credentials and calls no Anthropic endpoint.
 
 ### Tailnet companion (`devcraft-mcp serve`)
 

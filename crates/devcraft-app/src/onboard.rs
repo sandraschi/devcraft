@@ -286,7 +286,7 @@ impl OnboardState {
         }
         ui.add_space(6.0);
         ui.label("Timetables in minutes (0 = off). Written as real scheduled tasks.");
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("Digest refresh");
             ui.text_edit_singleline(&mut draft.sched_digest_mins);
             ui.label("HTML reports");

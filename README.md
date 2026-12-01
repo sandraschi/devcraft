@@ -55,6 +55,7 @@ DevCraft includes a DJCraft-inspired skin engine (`crates/devcraft-app/src/skins
 |---|---|---|
 | Morning digest, Today console, luminous KPIs & charts | Implemented | Reads `fleet-status.md` immediately; flags digests >26h |
 | GitHub activity, this week vs last week (KPIs, daily bars, repos, releases, follower trend) | Implemented | GitHub page; `gh api graphql`, read only; Refresh button or once a day; `devcraft_github_activity` tool |
+| Claude week: weekly limit used against week elapsed, pace verdict | Implemented | Today card + `devcraft_claude_usage`; reading fed by `devcraft-mcp statusline` (Claude Code status line command) into `.devcraft/claude_usage.json`; refreshes only while a Claude Code session runs; no credentials, no network |
 | CI watchlist: failed runs, red badges, Today KPI | Implemented | GitHub page section + `devcraft_ci_failures`; setup-configured `owner/repo` list, cached snapshot, `ci-red` card tags |
 | Live checkouts kanban (lanes, WIP, batch release, rich cards) | Implemented | Holder swimlanes; Inbox 20 / Active 3 / Review 10; lane drag claims/releases; age + dirty on cards |
 | First-run onboarding + Setup card | Implemented | Repos question, gh validation, scan flags, timetables in `{workspace}/.devcraft/setup.json` |
