@@ -119,6 +119,9 @@ struct DevApp {
     activity_rx: Option<Receiver<Result<Activity, String>>>,
     activity_note: String,
     activity_auto: bool,
+    ci_rx: Option<Receiver<Result<devcraft_core::ci::CiSnapshot, String>>>,
+    ci_note: String,
+    ci_auto: bool,
 }
 
 impl DevApp {
@@ -181,6 +184,9 @@ impl DevApp {
             activity_rx: None,
             activity_note: String::new(),
             activity_auto: false,
+            ci_rx: None,
+            ci_note: String::new(),
+            ci_auto: false,
         })
     }
 
@@ -341,6 +347,22 @@ impl DevApp {
         Ok(json!({ "started": "github activity" }))
     }
 
+    fn kick_ci(&mut self) -> Result<Value, String> {
+        if self.ci_rx.is_some() {
+            return Ok(json!({ "started": "already running" }));
+        }
+        let root = self.pit.root.clone();
+        let watch = devcraft_core::setup::load(&root).0.ci_watch;
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let res = devcraft_core::ci::collect(&root, &watch);
+            let _ = tx.send(res);
+        });
+        self.ci_rx = Some(rx);
+        self.ci_note.clear();
+        Ok(json!({ "started": "ci failures" }))
+    }
+
     fn kick_docker(&mut self) -> Result<Value, String> {
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
@@ -401,6 +423,26 @@ impl DevApp {
                 Err(mpsc::TryRecvError::Disconnected) => {
                     self.activity_note = "the GitHub read stopped without an answer".into();
                     self.activity_rx = None;
+                }
+            }
+        }
+        if let Some(rx) = &self.ci_rx {
+            match rx.try_recv() {
+                Ok(Ok(found)) => {
+                    self.pit.store_ci(found);
+                    self.ci_note.clear();
+                    self.ci_rx = None;
+                }
+                Ok(Err(e)) => {
+                    self.ci_note = e;
+                    self.ci_rx = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(Duration::from_millis(400))
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.ci_note = "the CI read stopped without an answer".into();
+                    self.ci_rx = None;
                 }
             }
         }
@@ -715,6 +757,21 @@ impl DevApp {
                 target_view: Some(V_BOARD),
                 hint: "Open live checkouts",
             },
+            {
+                let red = self.pit.ci().map(|snap| snap.runs.len()).unwrap_or(0);
+                skins::HeroKpi {
+                    label: "CI RED",
+                    value: red.to_string(),
+                    sub: "failed runs on watch".into(),
+                    accent: if red > 0 {
+                        palette.accent_b
+                    } else {
+                        palette.accent_ok
+                    },
+                    target_view: Some(V_GITHUB),
+                    hint: "Open failed CI runs",
+                }
+            },
         ];
         if let Some(view) = skins::luminous_kpi_grid(ui, &palette, &kpis) {
             f.goto(view);
@@ -911,7 +968,8 @@ impl DevApp {
             columns.retain(|column| column.id == *id);
         }
         let views = if self.column_filter.as_deref() == Some(board::QUIET) {
-            cards_for_column(self.pit.repos(), board::QUIET)
+            let failing = self.pit.ci_failing();
+            cards_for_column(self.pit.repos(), board::QUIET, &failing)
         } else {
             let mut views = self.pit.cards();
             if let Some(id) = &self.column_filter {
@@ -1053,6 +1111,7 @@ impl DevApp {
             f,
         );
         self.github_activity(ui, f);
+        self.github_ci(ui, f);
         let d = self.pit.digest().clone();
         if !d.present {
             widgets::empty_state(ui, "No morning digest", &d.note);
@@ -1277,6 +1336,74 @@ impl DevApp {
         for note in &a.notes {
             ui.label(RichText::new(note).size(12.0));
         }
+    }
+
+    fn github_ci(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
+        if !self.ci_auto && self.ci_rx.is_none() {
+            self.ci_auto = true;
+            let stale = self
+                .pit
+                .ci()
+                .and_then(|c| {
+                    chrono::Utc::now()
+                        .signed_duration_since(
+                            chrono::DateTime::parse_from_rfc3339(&c.fetched_at)
+                                .map(|t| t.with_timezone(&chrono::Utc))
+                                .ok()?,
+                        )
+                        .num_hours()
+                        .into()
+                })
+                .is_none_or(|h: i64| h >= 24);
+            if stale {
+                let _ = self.kick_ci();
+            }
+        }
+        widgets::section(ui, "Failed runs on the watchlist", None);
+        let busy = self.ci_rx.is_some();
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(!busy, egui::Button::new("Refresh failed runs"))
+                .clicked()
+            {
+                f.run(
+                    "CI failures",
+                    "devcraft_ci_failures",
+                    json!({ "refresh": true }),
+                );
+            }
+            if busy {
+                ui.spinner();
+                ui.label("Asking GitHub about failed runs.");
+            } else if !self.ci_note.is_empty() {
+                ui.label(RichText::new(&self.ci_note).color(ui.visuals().warn_fg_color));
+            }
+        });
+        let Some(snap) = self.pit.ci().cloned() else {
+            widgets::empty_state(
+                ui,
+                "No CI snapshot yet",
+                "Refresh reads failed runs for the Setup watchlist with gh.",
+            );
+            return;
+        };
+        ui.label(RichText::new(format!("Checked {}.", short_dt(&snap.fetched_at))).size(13.5));
+        if snap.runs.is_empty() {
+            ui.label("Green across the watchlist.");
+            return;
+        }
+        widgets::card(ui, |ui| {
+            for run in &snap.runs {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(&run.repo).strong());
+                    ui.label(&run.name);
+                    ui.label(RichText::new(&run.head_branch).monospace());
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.hyperlink_to("open run", &run.url);
+                    });
+                });
+            }
+        });
     }
 
     fn view_docker(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
@@ -3179,7 +3306,7 @@ fn column_chart(
     chosen
 }
 
-fn cards_for_column(repos: &[Facts], column: &str) -> Vec<CardView> {
+fn cards_for_column(repos: &[Facts], column: &str, ci_failed: &[String]) -> Vec<CardView> {
     let mut cards = Vec::new();
     for facts in repos {
         if board::column(facts) != column {
@@ -3207,6 +3334,7 @@ fn cards_for_column(repos: &[Facts], column: &str) -> Vec<CardView> {
             github: false,
             age_hours: facts.last_commit_age_hours,
             changes: facts.changes(),
+            ci_failed: ci_failed.iter().any(|r| r == &facts.id),
         });
         for tree in &facts.worktrees {
             cards.push(CardView {
@@ -3222,6 +3350,7 @@ fn cards_for_column(repos: &[Facts], column: &str) -> Vec<CardView> {
                 github: false,
                 age_hours: None,
                 changes: 0,
+                ci_failed: false,
             });
         }
     }
@@ -3352,6 +3481,9 @@ fn to_card(view: &CardView) -> kanban::Card {
     }
     if view.github {
         tags.push(("gh".into(), Tone::Warn));
+    }
+    if view.ci_failed {
+        tags.push(("ci-red".into(), Tone::Danger));
     }
     let mut meta = vec![view.detail.clone()];
     let mut facts = Vec::new();
@@ -3611,6 +3743,7 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_doctor", "Memory page and Fleet menu"),
     ("devcraft_adn_status", "Memory page"),
     ("devcraft_adn_search", "Memory page"),
+    ("devcraft_ci_failures", "GitHub page, failed runs"),
 ];
 
 impl SuiteApp for DevApp {
@@ -4266,6 +4399,7 @@ mod tests {
             github: false,
             age_hours: Some(3),
             changes: 4,
+            ci_failed: false,
         }
     }
 
@@ -4287,6 +4421,16 @@ mod tests {
         assert_eq!(plain.lane, board::UNCLAIMED);
         assert_eq!(plain.meta, vec!["ship the wizard".to_string()]);
         assert!(plain.tags.iter().any(|(t, _)| t == "gh"));
+    }
+
+    #[test]
+    fn failed_runs_flag_their_board_card() {
+        let mut red = card_view();
+        red.ci_failed = true;
+        let card = to_card(&red);
+        assert!(card.tags.iter().any(|(t, _)| t == "ci-red"));
+        let plain = to_card(&card_view());
+        assert!(!plain.tags.iter().any(|(t, _)| t == "ci-red"));
     }
 
     #[test]

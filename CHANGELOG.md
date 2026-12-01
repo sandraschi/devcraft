@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **CI watchlist**: `devcraft_ci_failures` surfaces failed GitHub Actions runs for a setup-configured `owner/repo` watchlist (read-only `gh run list`, cached snapshot), with a CI RED Today KPI and `ci-red` tags on failing Checkouts cards.
+
 ## 0.4.0 - 2026-11-29
 
 - **First-run onboarding + Setup page**: the wizard asks where the repos are, validates the gh handle against `gh auth`, and ticks scan flags plus timetables into `{workspace}/.devcraft/setup.json` (`devcraft_setup_get`, `devcraft_setup_set`). Missing file means not onboarded; every reader falls back to compiled defaults.

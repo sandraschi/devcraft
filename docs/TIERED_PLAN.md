@@ -60,6 +60,7 @@ The window does each of these. The screenshots are checked by `today_golden_ligh
 - [x] Setup store + onboarding wizard (S1/S2): `{workspace}/.devcraft/setup.json`, gh validation, scan flags, timetables, Setup settings card.
 - [x] Kanban upgrade (S3): holder swimlanes with lane-drop claim/release, WIP caps, rich cards, batch release.
 - [x] Compact Reports + Checkouts rename: click-to-open cards under a log-scaled strip; Board page is Checkouts.
+- [ ] CI watchlist: `devcraft_ci_failures` for a setup-configured owner/repo list, Today CI RED KPI, `ci-red` board tags (unreleased).
 
 ## Verification
 

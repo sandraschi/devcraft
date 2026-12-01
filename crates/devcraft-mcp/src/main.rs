@@ -138,6 +138,8 @@ enum Commands {
         scan_telemetry: Option<String>,
         #[arg(long)]
         scan_adn: Option<String>,
+        #[arg(long)]
+        ci_watch: Option<String>,
     },
 }
 
@@ -242,6 +244,7 @@ fn main() {
             scan_ports,
             scan_telemetry,
             scan_adn,
+            ci_watch,
         }) => match run_cockpit(
             &name,
             &cockpit_args(
@@ -268,6 +271,7 @@ fn main() {
                 scan_ports,
                 scan_telemetry,
                 scan_adn,
+                ci_watch,
             ),
         ) {
             Ok(v) => println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default()),
@@ -595,6 +599,7 @@ fn cockpit_args(
     scan_ports: Option<String>,
     scan_telemetry: Option<String>,
     scan_adn: Option<String>,
+    ci_watch: Option<String>,
 ) -> Value {
     let mut args = serde_json::Map::new();
     if let Some(v) = repo {
@@ -639,6 +644,9 @@ fn cockpit_args(
     }
     if let Some(v) = gh_account {
         args.insert("gh_account".into(), json!(v));
+    }
+    if let Some(v) = ci_watch {
+        args.insert("ci_watch".into(), json!(v));
     }
     for key in [
         "scan_git",

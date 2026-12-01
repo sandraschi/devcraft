@@ -34,6 +34,7 @@ pub struct SetupDraft {
     pub sched_digest_mins: String,
     pub sched_html_mins: String,
     pub staleness_hours: String,
+    pub ci_watch: String,
     pub note: String,
 }
 
@@ -46,6 +47,7 @@ impl SetupDraft {
             sched_digest_mins: setup.sched_digest_mins.to_string(),
             sched_html_mins: setup.sched_html_mins.to_string(),
             staleness_hours: setup.staleness_hours.to_string(),
+            ci_watch: setup.ci_watch.join(", "),
             note: String::new(),
         }
     }
@@ -79,6 +81,7 @@ impl SetupDraft {
             "sched_digest_mins": num(&self.sched_digest_mins),
             "sched_html_mins": num(&self.sched_html_mins),
             "staleness_hours": num(&self.staleness_hours),
+            "ci_watch": self.ci_watch.trim(),
         })
     }
 }
@@ -291,6 +294,13 @@ impl OnboardState {
             ui.label("Stale after (h)");
             ui.text_edit_singleline(&mut draft.staleness_hours);
         });
+        ui.horizontal(|ui| {
+            ui.label("CI watch");
+            ui.text_edit_singleline(&mut draft.ci_watch);
+        });
+        ui.label(
+            "CI watch: comma-separated owner/repo, e.g. sandraschi/devcraft, sandraschi/craft-biz.",
+        );
         if !draft.numbers_ok() {
             ui.label("Timetables and stale hours must be whole numbers.");
         }
