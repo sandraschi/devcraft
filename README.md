@@ -72,7 +72,7 @@ DevCraft includes a DJCraft-inspired skin engine (`crates/devcraft-app/src/skins
 
 ## Troubleshooting
 
-**Black window in a VirtualBox VM.** DevCraft renders through wgpu. In a Windows guest with VirtualBox 3D acceleration on (Mesa SVGA3D driver), the window stays black, and forcing `WGPU_BACKEND=dx12` or the WARP fallback adapter did not help. Turn off Enable 3D Acceleration in the VM's Display settings and start DevCraft without `WGPU_*` variables. Details in [HELP.md](HELP.md), section 5.
+**Black window for minutes in a VirtualBox VM.** With VirtualBox 3D acceleration on (Mesa SVGA3D driver), the first start can show a black window for several minutes before it draws. Give it time before killing it. Details in [HELP.md](HELP.md), section 5.
 
 ## Docs
 

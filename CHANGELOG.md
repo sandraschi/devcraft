@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Docs: black window in a VirtualBox VM** (Claude): README Troubleshooting and HELP section 5 record the Mesa SVGA3D black-window case, the `WGPU_*` overrides that did not help, and the 3D-acceleration workaround (not yet verified). HELP Planned Extensions gains a renderer fallback for craft-biz-ui.
+- **Docs: slow first start in a VirtualBox VM** (Claude): README Troubleshooting and HELP section 5 record that under VirtualBox 3D acceleration (Mesa SVGA3D) the first start shows a black window for several minutes and then draws. HELP Planned Extensions gains a fast-first-frame item for craft-biz-ui.
 
 ## 0.5.0 - 2026-12-01
 
