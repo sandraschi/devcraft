@@ -25,7 +25,9 @@ pub mod usage;
 pub mod week;
 pub mod workflows;
 
-pub const APP_VERSION: &str = "0.2.1";
+/// The workspace version. It was a literal once and sat at 0.2.1 through two
+/// releases, so `--version`, the MCP server info and the status JSON lied.
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const FRONTEND_PORT: u16 = 11258;
 pub const CONTROL_PORT: u16 = 11259;
 

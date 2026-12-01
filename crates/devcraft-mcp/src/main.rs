@@ -583,7 +583,14 @@ fn listed_tools() -> Vec<Value> {
         }),
     ];
     tools.push(mcp_app::tool_spec());
-    tools.extend(tool_specs());
+    // `devcraft_sandbox_run` exists both as a legacy tool above and as a cockpit
+    // spec. A name may be listed once; the legacy entry keeps answering the call.
+    for spec in tool_specs() {
+        let taken = tools.iter().any(|tool| tool["name"] == spec["name"]);
+        if !taken {
+            tools.push(spec);
+        }
+    }
     tools
 }
 
@@ -707,4 +714,40 @@ fn open_cockpit() -> Result<Cockpit, String> {
 fn run_cockpit(name: &str, args: &Value) -> Result<Value, String> {
     let mut pit = open_cockpit()?;
     pit.call(name, args)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+
+    fn names(tools: &[Value]) -> Vec<String> {
+        tools
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn served_tool_names_are_unique() {
+        let mut served = names(&listed_tools());
+        let total = served.len();
+        served.sort();
+        served.dedup();
+        assert_eq!(served.len(), total, "a tool name is listed twice");
+    }
+
+    /// The mcpb manifest drifted 21 tools behind the server once. It must
+    /// name exactly the tools the server lists, and count them correctly.
+    #[test]
+    fn mcpb_manifest_matches_the_served_tools() {
+        let manifest: Value =
+            serde_json::from_str(include_str!("../../../mcpb/manifest.json")).unwrap();
+        let listed = names(manifest["tools"].as_array().unwrap());
+        assert_eq!(listed, names(&listed_tools()));
+        assert_eq!(
+            manifest["description"],
+            format!("DevCraft MCP server ({} tools).", listed.len())
+        );
+    }
 }

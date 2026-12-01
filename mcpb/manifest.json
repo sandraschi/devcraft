@@ -3,7 +3,7 @@
   "name": "devcraft",
   "display_name": "DevCraft",
   "version": "__VERSION__",
-  "description": "DevCraft MCP server (43 tools).",
+  "description": "DevCraft MCP server (63 tools).",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi"
@@ -54,6 +54,10 @@
       "description": "Find MCP servers in the workspace by keyword."
     },
     {
+      "name": "devcraft_dashboard",
+      "description": "Open the interactive DevCraft fleet cockpit dashboard (status KPIs, board, personal todos, claims, and port audit)."
+    },
+    {
       "name": "devcraft_status",
       "description": "Cockpit version, root, and whether a scan is loaded"
     },
@@ -102,6 +106,38 @@
       "description": "Release every claim. Pins stay."
     },
     {
+      "name": "devcraft_release_stale_claims",
+      "description": "Release claims older than max_age_hours (default 72)."
+    },
+    {
+      "name": "devcraft_processes",
+      "description": "Inspect running DevCraft processes and flag stale or duplicate MCP workers."
+    },
+    {
+      "name": "devcraft_kill_stale_processes",
+      "description": "Terminate stale or duplicate devcraft-mcp processes (protects current PID)."
+    },
+    {
+      "name": "devcraft_todo_add",
+      "description": "Add a personal todo. This does not create a TaskCraft issue."
+    },
+    {
+      "name": "devcraft_todo_list",
+      "description": "Personal todos, open first"
+    },
+    {
+      "name": "devcraft_todo_done",
+      "description": "Mark a personal todo done by full id or unique prefix"
+    },
+    {
+      "name": "devcraft_todo_clear",
+      "description": "Drop finished personal todos"
+    },
+    {
+      "name": "devcraft_todo_set_due",
+      "description": "Move a personal todo to another day (drag a Gantt diamond)"
+    },
+    {
       "name": "devcraft_task",
       "description": "Put a TaskCraft key on a card, or clear it. This does not create an issue."
     },
@@ -116,10 +152,6 @@
     {
       "name": "devcraft_sandbox",
       "description": "Whether Docker can run a sandbox"
-    },
-    {
-      "name": "devcraft_sandbox_run",
-      "description": "Run one short command for a checkout. Needs confirm."
     },
     {
       "name": "devcraft_checkpoint_repo",
@@ -200,6 +232,54 @@
     {
       "name": "devcraft_reveal",
       "description": "Open a fleet report or an https link"
+    },
+    {
+      "name": "devcraft_focus",
+      "description": "Claim + pin + open a repo in one step for the current holder"
+    },
+    {
+      "name": "devcraft_find",
+      "description": "Fuzzy-find repos by name substring"
+    },
+    {
+      "name": "devcraft_recent",
+      "description": "Repos with commits inside the last N hours"
+    },
+    {
+      "name": "devcraft_reveal_repo",
+      "description": "Open a checkout folder in Explorer"
+    },
+    {
+      "name": "devcraft_doctor",
+      "description": "Env check: root, scan state, digest, tool bins"
+    },
+    {
+      "name": "devcraft_adn_status",
+      "description": "advanced-memory-mcp daemon health + workspace file probe (read-only, port 10732)"
+    },
+    {
+      "name": "devcraft_adn_search",
+      "description": "Search advanced-memory notes via the daemon (read-only, needs daemon up)"
+    },
+    {
+      "name": "devcraft_github_activity",
+      "description": "GitHub activity, last 7 days against the 7 before, read with gh (cached snapshot unless refresh)"
+    },
+    {
+      "name": "devcraft_ci_failures",
+      "description": "Failed GitHub Actions runs for the CI watchlist (cached snapshot unless refresh)"
+    },
+    {
+      "name": "devcraft_claude_usage",
+      "description": "Claude week: percent of the weekly limit used against percent of the week elapsed, with a pace verdict. Reads the snapshot written by `devcraft-mcp statusline`; never calls Anthropic."
+    },
+    {
+      "name": "devcraft_setup_get",
+      "description": "Onboarding answers: gh account, scan flags, timetables (defaults when never onboarded)"
+    },
+    {
+      "name": "devcraft_setup_set",
+      "description": "Save onboarding answers. Validates the gh account via gh."
     }
   ]
 }

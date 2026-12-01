@@ -124,6 +124,8 @@ struct DevApp {
     ci_auto: bool,
     /// Claude week pace and when it was last computed (see `claude_pace`).
     claude_pace: Option<(std::time::Instant, devcraft_core::usage::Pace)>,
+    /// The workspace root as shown on Today's console line.
+    root_label: String,
 }
 
 impl DevApp {
@@ -190,6 +192,7 @@ impl DevApp {
             ci_note: String::new(),
             ci_auto: false,
             claude_pace: None,
+            root_label: root_display,
         })
     }
 
@@ -619,7 +622,7 @@ impl DevApp {
         let stale_claims = self
             .pit
             .stale_claims_count(devcraft_core::cockpit::STALE_CLAIM_HOURS);
-        let root_display = devcraft_core::clean_display_path(&self.pit.root);
+        let root_display = self.root_label.clone();
         let health_led = if !d.present || stale || !d.needs_reply.is_empty() {
             palette.accent_b
         } else if stale_claims > 0 || d.stale_pr_count.unwrap_or(0) > 0 {
@@ -4786,8 +4789,26 @@ Repos scanned: 2
         app
     }
 
+    /// Today as the window paints it, with everything that moves pinned: the
+    /// skin (not the one saved on this machine), the root label (the temp
+    /// folder name changes per run) and the Claude week reading (wall clock).
     fn snap_today(dark: bool, name: &str) -> egui_kittest::Harness<'static, DevApp> {
-        let app = today_app();
+        let mut app = today_app();
+        let skin = if dark {
+            skins::SkinId::BattleConsole
+        } else {
+            skins::SkinId::DaylightStudio
+        };
+        app.skin = skins::SkinState {
+            skin,
+            decor: skin.recommended_decor(),
+            last_dark: skins::SkinId::BattleConsole,
+            backdrop: skins::BackdropStyle::Solid,
+            backdrop_intensity: 1.0,
+            animate_backdrop: false,
+        };
+        app.root_label = r"D:\Dev\repos".to_string();
+        app.claude_pace = Some((std::time::Instant::now(), sample_pace(Some(60.0), 0)));
         let mut harness = egui_kittest::Harness::builder()
             .with_size(egui::vec2(1100.0, 1680.0))
             .with_pixels_per_point(1.0)
@@ -4800,12 +4821,15 @@ Repos scanned: 2
             .build_ui_state(
                 move |ui, app: &mut DevApp| {
                     craft_biz_ui::theme::install_fonts(ui.ctx());
-                    ui.ctx().set_visuals(craft_biz_ui::theme::visuals(dark));
+                    // The skin sets the visuals, as `DevApp::view` does. Kit
+                    // visuals alone put dark text on the skin's dark cards.
+                    app.skin.apply_to_ctx(ui.ctx());
                     let mut frame = Frame::idle();
                     app.view_today(ui, &mut frame);
                 },
                 app,
             );
+        harness.run_steps(4);
         harness.snapshot(name);
         harness
     }
