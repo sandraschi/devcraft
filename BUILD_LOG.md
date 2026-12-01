@@ -1,5 +1,19 @@
 # Build Log - DevCraft
 
+
+## v0.5.0 - 2026-12-01
+
+- **Built and published by**: Claude (claude.ai cloud session driving Goliath through winops PowerShell). Code written and tested on Linux, release built on Goliath.
+- **Gates** (`release.ps1 -Publish`, no skips, on Goliath):
+  - `cargo fmt --all --check`: passed.
+  - `cargo clippy --workspace --all-targets --all-features -- -D warnings`: passed.
+  - `cargo test --workspace`: 76 core + 22 app (1 ignored) + 4 mcp passed. `today_golden_light_and_dark` is `#[ignore]`d on Windows (`Device(Lost)` in the winops service session); it runs and passes in CI on ubuntu-latest.
+- **CI**: green on windows-latest and ubuntu-latest for `8e2a623`, the tagged commit.
+- **Release & Artifacts (`dist/`, published to `v0.5.0`)**: `devcraft.exe` (19.6 MB), `devcraft-mcp.exe` (3.3 MB), `devcraft-0.5.0-setup.exe` (6.6 MB NSIS), `devcraft-0.5.0-windows-x64-portable.zip` (extra), `devcraft-v0.5.0.mcpb` (1.3 MB, `mcpb validate` passed, 63 tools), `SHA256SUMS.txt`.
+- **Smoke**: `cli` + `MCP initialize` passed in `release.ps1`. By hand on the release binary: `devcraft-mcp --version` prints 0.5.0 (it printed 0.2.1 before); `statusline` fed a sample reading through a file redirect stored it and printed `Claude week 38% used / 45% elapsed, 8 pts under pace, 3d 20h left, 5h 12%`.
+- **Found on the way**: the same sample piped from Windows PowerShell 5.1 was read as "no usage reading" because PowerShell prepends a UTF-8 byte order mark. Fixed in `8e2a623` (BOM stripped, test added) before the tag.
+- **Not verified**: a live Claude Code session feeding the status line. `statusLine` is not set in `C:\Users\sandr\.claude\settings.json`, and the Claude Desktop extension copy of `devcraft-mcp.exe` is still the previous build.
+
 ## v0.4.0 - 2026-11-29
 
 - **New**: first-run onboarding wizard + Setup page (`setup.json`, gh validation, scan flags, timetables); kanban holder swimlanes with lane-drag claim/release, WIP caps (Inbox 20, Active 3, Review 10), richer cards, release-all button; Week page (7-day Gantt, drag-reschedule via `devcraft_todo_set_due`, double-click done, backlog dating); hilltop auto-refresh on the setup timetable; Reports as compact click-to-open cards under a log-scaled strip; Board renamed to Checkouts; View menu nav trio (Sidebar / Button bar / None, rail navigates by explicit view id); GitHub week-over-week activity via `gh api graphql` (`devcraft_github_activity`, cached snapshot).
