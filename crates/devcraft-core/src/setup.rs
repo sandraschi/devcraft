@@ -47,6 +47,13 @@ pub struct Setup {
     pub sched_html_mins: u32,
     #[serde(default = "default_staleness")]
     pub staleness_hours: u64,
+    /// `owner/repo` entries whose failed runs the CI section watches.
+    #[serde(default = "default_ci_watch")]
+    pub ci_watch: Vec<String>,
+}
+
+fn default_ci_watch() -> Vec<String> {
+    vec!["sandraschi/devcraft".to_string()]
 }
 
 fn default_digest_mins() -> u32 {
@@ -66,6 +73,7 @@ impl Default for Setup {
             sched_digest_mins: default_digest_mins(),
             sched_html_mins: 0,
             staleness_hours: default_staleness(),
+            ci_watch: default_ci_watch(),
         }
     }
 }
@@ -188,6 +196,7 @@ mod tests {
         assert_eq!(setup.sched_digest_mins, 120);
         assert_eq!(setup.sched_html_mins, 0);
         assert!(setup.scans.git && setup.scans.adn);
+        assert_eq!(setup.ci_watch, vec!["sandraschi/devcraft".to_string()]);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -202,6 +211,7 @@ mod tests {
                 docker: false,
                 ..Default::default()
             },
+            ci_watch: vec!["sandraschi/devcraft".into(), "sandraschi/craft-biz".into()],
             ..Default::default()
         };
         save(&root, &setup).unwrap();
@@ -211,6 +221,8 @@ mod tests {
         assert!(!back.scans.docker);
         assert_eq!(back.sched_html_mins, 360);
         assert_eq!(back.staleness_hours, 48);
+        assert_eq!(back.ci_watch.len(), 2);
+        assert_eq!(back.ci_watch[1], "sandraschi/craft-biz");
         let _ = std::fs::remove_dir_all(&root);
     }
 

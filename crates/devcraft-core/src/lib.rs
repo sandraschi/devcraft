@@ -5,6 +5,7 @@ pub mod activity;
 pub mod adn;
 pub mod backup;
 pub mod board;
+pub mod ci;
 pub mod cockpit;
 pub mod digest;
 pub mod fleet;

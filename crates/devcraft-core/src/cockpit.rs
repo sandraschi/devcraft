@@ -5,6 +5,7 @@ use crate::activity::{self, Activity};
 use crate::adn;
 use crate::backup::BackupEngine;
 use crate::board::{self, Facts, Move};
+use crate::ci::{self, CiSnapshot};
 use crate::digest::{self, Digest};
 use crate::freshness;
 use crate::handover;
@@ -118,6 +119,7 @@ pub struct CardView {
     pub github: bool,
     pub age_hours: Option<u64>,
     pub changes: usize,
+    pub ci_failed: bool,
 }
 
 pub struct Cockpit {
@@ -139,6 +141,7 @@ pub struct Cockpit {
     lock: Vec<LockFinding>,
     ops: OpsSnap,
     activity: Option<Activity>,
+    ci: Option<CiSnapshot>,
 }
 
 impl Cockpit {
@@ -164,10 +167,12 @@ impl Cockpit {
             lock: Vec::new(),
             ops: OpsSnap::pending(),
             activity: None,
+            ci: None,
         };
         pit.reload_light()?;
         pit.ensure_registry();
         pit.activity = activity::load_cached(&pit.root);
+        pit.ci = ci::load_cached(&pit.root);
         Ok(pit)
     }
 
@@ -241,6 +246,7 @@ impl Cockpit {
     pub fn cards(&self) -> Vec<CardView> {
         let now = unix_now();
         let mut cards = Vec::new();
+        let failing: BTreeSet<String> = self.ci_failing().into_iter().collect();
         for facts in &self.repos {
             if self.snooze.get(&facts.id).is_some_and(|until| *until > now) {
                 continue;
@@ -267,6 +273,7 @@ impl Cockpit {
                 github: false,
                 age_hours: facts.last_commit_age_hours,
                 changes: facts.changes(),
+                ci_failed: failing.contains(&facts.id),
             });
             for tree in &facts.worktrees {
                 cards.push(CardView {
@@ -282,6 +289,7 @@ impl Cockpit {
                     github: false,
                     age_hours: None,
                     changes: 0,
+                    ci_failed: false,
                 });
             }
         }
@@ -311,6 +319,7 @@ impl Cockpit {
                 github: true,
                 age_hours: None,
                 changes: 0,
+                ci_failed: false,
             });
         }
         cards
@@ -660,6 +669,17 @@ impl Cockpit {
                 }
                 serde_json::to_value(&self.activity).map_err(|e| e.to_string())
             }
+            "devcraft_ci_failures" => {
+                let refresh = args
+                    .get("refresh")
+                    .and_then(setup::parse_flag)
+                    .unwrap_or(false);
+                if refresh || self.ci.is_none() {
+                    let (setup, _) = setup::load(&self.root);
+                    self.ci = Some(ci::collect(&self.root, &setup.ci_watch)?);
+                }
+                serde_json::to_value(&self.ci).map_err(|e| e.to_string())
+            }
             other => Err(format!("unknown tool: {other}")),
         }
     }
@@ -669,6 +689,28 @@ impl Cockpit {
     }
     pub fn activity(&self) -> Option<&Activity> {
         self.activity.as_ref()
+    }
+    pub fn ci(&self) -> Option<&CiSnapshot> {
+        self.ci.as_ref()
+    }
+    pub fn store_ci(&mut self, snapshot: CiSnapshot) {
+        self.ci = Some(snapshot);
+    }
+    /// Short repo names (`owner/name` -> `name`) with at least one failed run.
+    pub fn ci_failing(&self) -> Vec<String> {
+        self.ci
+            .as_ref()
+            .map(|snap| {
+                let mut names: Vec<String> = snap
+                    .runs
+                    .iter()
+                    .map(|r| r.repo.rsplit('/').next().unwrap_or(&r.repo).to_string())
+                    .collect();
+                names.sort();
+                names.dedup();
+                names
+            })
+            .unwrap_or_default()
     }
     pub fn store_activity(&mut self, activity: Activity) {
         self.activity = Some(activity);
@@ -1396,6 +1438,21 @@ impl Cockpit {
             }
             setup.staleness_hours = hours;
         }
+        if let Some(list) = args.get("ci_watch").and_then(Value::as_str) {
+            let repos: Vec<String> = list
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect();
+            if repos.is_empty() {
+                return Err("ci_watch needs at least one owner/repo entry".into());
+            }
+            if repos.iter().any(|r| !r.contains('/')) {
+                return Err("ci_watch entries must look like owner/repo".into());
+            }
+            setup.ci_watch = repos;
+        }
         setup::save(&self.root, &setup)?;
         let mut value = serde_json::to_value(&setup).map_err(|e| e.to_string())?;
         value["saved"] = json!(true);
@@ -1505,6 +1562,7 @@ pub fn tool_read_only(name: &str) -> bool {
             | "devcraft_adn_search"
             | "devcraft_setup_get"
             | "devcraft_github_activity"
+            | "devcraft_ci_failures"
     )
 }
 
@@ -1790,6 +1848,11 @@ pub fn tool_specs() -> Vec<Value> {
             &[("refresh", "true reads GitHub now (about half a minute); otherwise the cached snapshot")],
         ),
         spec(
+            "devcraft_ci_failures",
+            "Failed GitHub Actions runs for the CI watchlist (cached snapshot unless refresh)",
+            &[("refresh", "true reads GitHub now via gh; otherwise the cached snapshot")],
+        ),
+        spec(
             "devcraft_setup_get",
             "Onboarding answers: gh account, scan flags, timetables (defaults when never onboarded)",
             &[],
@@ -1809,6 +1872,7 @@ pub fn tool_specs() -> Vec<Value> {
                 ("sched_digest_mins", "Minutes between digest refresh tasks (0 = off)"),
                 ("sched_html_mins", "Minutes between HTML report tasks (0 = off)"),
                 ("staleness_hours", "Digest stale threshold in hours"),
+                ("ci_watch", "Comma-separated owner/repo list for CI failures"),
             ],
         ),
     ]
