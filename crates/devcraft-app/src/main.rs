@@ -5,7 +5,7 @@
 mod chat_dock;
 mod graphs_ui;
 mod onboard;
-mod skins;
+use craft_biz_ui::skins;
 mod welcome;
 
 use craft_biz::bus::Bus;
@@ -178,7 +178,7 @@ impl DevApp {
             build_rx: None,
             build_arm: false,
             welcome: welcome::WelcomeState::default(),
-            skin: skins::SkinState::load(),
+            skin: skins::SkinState::load("devcraft"),
             proc_report: None,
             proc_note: String::new(),
             adn_query: String::new(),
@@ -4814,6 +4814,7 @@ Repos scanned: 2
             backdrop: skins::BackdropStyle::Solid,
             backdrop_intensity: 1.0,
             animate_backdrop: false,
+            app: "devcraft".to_string(),
         };
         app.root_label = r"D:\Dev\repos".to_string();
         app.claude_pace = Some((
@@ -5007,7 +5008,7 @@ Repos scanned: 2
                     .build_ui(move |ui| {
                         craft_biz_ui::theme::install_fonts(ui.ctx());
                         ui.ctx().set_visuals(craft_biz_ui::theme::visuals(true));
-                        let palette = skins::SkinState::load().palette();
+                        let palette = skins::SkinState::load("devcraft").palette();
                         let allowed = ui.max_rect().right();
                         claude_week_card(ui, &palette, &shown, vienna());
                         *sink.lock().unwrap() = ui.min_rect().right() - allowed;
