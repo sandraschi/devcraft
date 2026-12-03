@@ -55,6 +55,8 @@ DevCraft includes a DJCraft-inspired skin engine (`crates/devcraft-app/src/skins
 |---|---|---|
 | Morning digest, Today console, luminous KPIs & charts | Implemented | Reads `fleet-status.md` immediately; flags digests >26h |
 | GitHub activity, this week vs last week (KPIs, daily bars, repos, releases, follower trend) | Implemented | GitHub page; `gh api graphql`, read only; Refresh button or once a day; `devcraft_github_activity` tool |
+| NSSM services: list, test, start/stop/restart, create, edit, remove | Implemented | Services page + six `devcraft_nssm_*` tools; reading needs no admin, changes show one UAC prompt each; list and test verified on Goliath, the elevated changes not yet run live |
+| Lunch page (QoL, optional): today's set lunch menus | Implemented | `devcraft_lunch`; Gasthaus Orlik parsed from its text page, The Golden Harp sheet shown as a picture; off by default |
 | Claude week: weekly limit used against week elapsed, pace verdict | Implemented | Today card + `devcraft_claude_usage`; reading fed by `devcraft-mcp statusline` (Claude Code status line command) into `.devcraft/claude_usage.json`; refreshes only while a Claude Code session runs; no credentials, no network |
 | CI watchlist: failed runs, red badges, Today KPI | Implemented | GitHub page section + `devcraft_ci_failures`; setup-configured `owner/repo` list, cached snapshot, `ci-red` card tags |
 | Live checkouts kanban (lanes, WIP, batch release, rich cards) | Implemented | Holder swimlanes; Inbox 20 / Active 3 / Review 10; lane drag claims/releases; age + dirty on cards |

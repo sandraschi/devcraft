@@ -5110,6 +5110,12 @@ Repos scanned: 2
         ];
         let root = std::env::temp_dir().join(format!("devcraft-lunch-ui-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
+        // `DEVCRAFT_LUNCH_IMAGE=<jpg>` renders a real weekly sheet in the picture card.
+        let mut menus = menus;
+        if let Ok(path) = std::env::var("DEVCRAFT_LUNCH_IMAGE") {
+            menus[1].image_path = Some(path);
+            menus[1].error = None;
+        }
         for width in [1100.0_f32, 450.0] {
             let mut page = lunch_ui::LunchPage::with_menus(&root, menus.clone(), today);
             let over = body_overflow("lunch", width, move |ui, palette| page.ui(ui, palette));

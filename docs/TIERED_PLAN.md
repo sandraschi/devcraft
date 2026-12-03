@@ -64,6 +64,11 @@ The window does each of these. The Today screenshots are checked by `today_golde
 - [x] Page width regression test `pages_fit_their_width` (v0.5.0): every page but Checkouts at 1100, 800 and 600 points.
 - [x] mcpb manifest lists the 63 served tools, held by test `mcpb_manifest_matches_the_served_tools` (v0.5.0).
 - [ ] GitHub and LLM & Settings still overflow below about 500 points wide (shared-kit rows).
+- [x] NSSM services (unreleased): list, health test, start/stop/restart, create, edit, remove; six `devcraft_nssm_*` tools and the Services page. List and test verified on Goliath against 17 services.
+- [ ] NSSM: run create, edit, remove and an elevated restart live once (needs someone at the UAC prompt).
+- [x] Lunch page (unreleased, QoL, optional): `devcraft_lunch`, Orlik parsed, Golden Harp sheet shown; fetched live on Goliath.
+- [ ] Lunch: read the text of picture sheets (local vision model) so their dishes and prices sit beside the text pages.
+- [ ] Week eating plan (idea, 2026-12-03): home cooking and restaurant meals with cost.
 - [ ] CI watchlist: `devcraft_ci_failures` for a setup-configured owner/repo list, Today CI RED KPI, `ci-red` board tags (unreleased until v0.5.0; opencode handover 2026-12-01 reports it verified live, box left for Sandra to tick).
 
 ## Verification

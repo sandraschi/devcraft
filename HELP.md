@@ -30,6 +30,8 @@ DevCraft is organized into three crates:
   - **`board`**: Computes Kanban columns (`inbox`, `ready`, `active`, `review`, `blocked`, `done`, `quiet`) from working-tree facts and enforces drag/move rules. Lanes split claimed checkouts by holder (`cursor`, `opencode`, `agy`, `claude`) plus `unclaimed`; column WIP caps are Inbox 20, Active 3, Review 10.
   - **`fleet` & `graphs`**: Scans workspace checkouts, counts 26-week commit activity, source lines, languages, tags, authors, and weekday distributions.
   - **`ports`**: Reconciles `mcp-central-docs/operations/WEBAPP_PORTS.md` and `fleet-start.config.ps1` files against live TCP listeners (`127.0.0.1`).
+  - **`nssm`**: NSSM-managed services: list (no admin), health test (TCP and HTTP probe of every listening or named port, log tails), and create, edit, remove, start, stop, restart through one elevated PowerShell script per action (one UAC prompt). Secret environment values are masked.
+  - **`lunch`**: Today's set lunch menus from `.devcraft/lunch.json`: text pages are parsed (weekday headings, soups, dishes, prices), picture sheets are cached and shown.
   - **`services`**: Queries Windows services via `sc.exe` and performs safe NSSM restarts (`sc.exe stop` -> `sc.exe start` -> verify port listener).
   - **`backup`**: Atomic file snapshots stored in `.devcraft` (Time Machine).
   - **`sandbox`**: Executes commands inside Docker containers or isolated local subprocesses with explicit confirmation.
@@ -37,7 +39,7 @@ DevCraft is organized into three crates:
   - **`skills`**: Embeds `skills/devcraft-workflow/SKILL.md` and `skills/devcraft-sops/SKILL.md` for both MCP `resources/read` and the `Ctrl+J` chat preprompt.
   - **`setup`**: First-run onboarding answers in `{workspace}/.devcraft/setup.json`: gh account, seven scan flags, digest/HTML timetables, stale threshold. Missing file means not onboarded yet and every reader falls back to compiled defaults.
 - **`devcraft-mcp`**: Universal CLI (`status`, `audit`, `snapshot`, `ports`, `discover`, `skills`, `tool`, `serve`) and MCP 2026-07-28 `stdio` JSON-RPC server (`--mcp`). `tool` accepts `--repo/--holder/--ide/--query/--hours/--limit/--gh-account/--scan-*/--sched-*/--staleness-hours` depending on the tool (dashes, not underscores).
-- **`devcraft-app`**: 21-view `egui` desktop workstation built on `craft-biz-ui` (`Today`, `Week`, `Graphs`, `Checkouts`, `Git`, `GitHub`, `Docker`, `Reports`, `Craft apps`, `Upstream`, `Claims`, `Ports`, `Time machine`, `Sandbox`, `Services`, `Tasks`, `Logs`, `Telemetry`, `Workflows`, `Memory`, `LLM & Settings`).
+- **`devcraft-app`**: 22-view `egui` desktop workstation (the Lunch view is optional) built on `craft-biz-ui` (`Today`, `Week`, `Graphs`, `Checkouts`, `Git`, `GitHub`, `Docker`, `Reports`, `Craft apps`, `Upstream`, `Claims`, `Ports`, `Time machine`, `Sandbox`, `Services`, `Tasks`, `Logs`, `Telemetry`, `Workflows`, `Memory`, `LLM & Settings`).
 - **`adn`** (`devcraft-core/src/adn.rs`): Read-only `advanced-memory-mcp` connector. `GET /health` on `127.0.0.1:10732`, streamable-HTTP handshake + `adn_search`, `sc.exe` service probe, workspace file probe. Never opens the SQLite/LanceDB files.
 
 ---
@@ -110,6 +112,21 @@ cargo run -p devcraft-mcp -- tool devcraft_ci_failures --refresh true
 # Claude week: weekly limit used against week elapsed (reads the stored reading)
 cargo run -p devcraft-mcp -- tool devcraft_claude_usage
 ```
+
+### NSSM services (Services page)
+
+- **List** (`devcraft_nssm_list`): every service whose program is `nssm.exe`, with state, start mode, application, parameters, folder, logs, the processes NSSM started and the ports they listen on. Ports named in the parameters or the environment are listed too. Reading needs no administrator.
+- **Test** (`devcraft_nssm_health`): connects to each port, sends `GET /`, reads the last lines of the stdout and stderr logs, and says healthy, degraded, down or disabled with the reasons.
+- **Start, Stop, Restart** (`devcraft_nssm_control`): through the service control manager as you first; if Windows says access denied, through NSSM elevated (one UAC prompt). DevCraft never kills the child process (NSSM would start it again).
+- **New service, Edit, Remove** (`devcraft_nssm_install`, `devcraft_nssm_edit`, `devcraft_nssm_remove`): one UAC prompt each. Edit changes only the fields that differ. Secret environment values are shown as `***`; the environment is only written when "Change the environment" is ticked, and every `***` must be replaced by the real value first. Remove needs the service name typed again.
+- **From the CLI**: `devcraft-mcp tool devcraft_nssm_health --args name=speech-mcp`; `devcraft-mcp tool devcraft_nssm_control --args name=speech-mcp --args action=restart --args confirm=true --args elevate=true`.
+
+### Lunch (QoL)
+
+- Off by default. Turn it on in LLM & Settings (Setup: "Lunch page (QoL)") or on the page; it then appears in the sidebar under QoL.
+- Restaurants live in `{workspace}/.devcraft/lunch.json` and are edited on the page (Restaurants). Defaults: Gasthaus Orlik (Spittelauer Platz 1) and The Golden Harp Alsergrund (Alserbachstraße 37).
+- Two kinds: **text page** (the week as text under German weekday headings; today's soups, dishes and prices are shown, "Show the week" shows the rest) and **picture** (a weekly sheet published as an image; DevCraft shows it as published and does not read its text).
+- Menus are fetched with curl, cached in `.devcraft/lunch/`, and fetched again after three hours or on a new day. Nothing is fetched while the page is off. `devcraft-mcp tool devcraft_lunch` answers from the cache; `--args refresh=true` fetches now.
 
 ### Claude week (`devcraft-mcp statusline`)
 
