@@ -143,10 +143,12 @@ enum Commands {
         scan_adn: Option<String>,
         #[arg(long)]
         ci_watch: Option<String>,
-        /// Any further arguments as one JSON object, merged last, e.g.
-        /// --args '{"name":"speech-mcp"}' for tools whose fields have no flag.
+        /// Further arguments for tools whose fields have no flag, merged last.
+        /// Repeatable. Each is `key=value` (`--args name=speech-mcp`) or a JSON
+        /// object. Windows PowerShell 5.1 strips the inner quotes of a JSON
+        /// argument, so prefer `key=value` there.
         #[arg(long = "args")]
-        args_json: Option<String>,
+        args_json: Vec<String>,
     },
 }
 
@@ -314,7 +316,7 @@ fn main() {
                 scan_adn,
                 ci_watch,
             ),
-            args_json.as_deref(),
+            &args_json,
         )
         .and_then(|args| run_cockpit(&name, &args))
         {
@@ -625,20 +627,35 @@ fn listed_tools() -> Vec<Value> {
     tools
 }
 
-/// Merge `--args` (a JSON object) over the flag arguments.
-fn merge_args(mut args: Value, extra: Option<&str>) -> Result<Value, String> {
-    let Some(extra) = extra else {
-        return Ok(args);
-    };
-    let extra: Value =
-        serde_json::from_str(extra).map_err(|e| format!("--args is not JSON: {e}"))?;
-    let Value::Object(extra) = extra else {
-        return Err("--args must be a JSON object".into());
-    };
-    if let Value::Object(map) = &mut args {
-        map.extend(extra);
-    } else {
-        args = Value::Object(extra);
+/// Merge every `--args` (`key=value` or a JSON object) over the flag
+/// arguments, in order.
+fn merge_args(mut args: Value, extra: &[String]) -> Result<Value, String> {
+    if !args.is_object() {
+        args = json!({});
+    }
+    for item in extra {
+        let item = item.trim();
+        let add = if item.starts_with('{') {
+            match serde_json::from_str::<Value>(item) {
+                Ok(Value::Object(map)) => map,
+                Ok(_) => return Err("--args JSON must be an object".into()),
+                Err(e) => {
+                    return Err(format!(
+                        "--args is not JSON ({e}); in Windows PowerShell use --args key=value"
+                    ))
+                }
+            }
+        } else {
+            let Some((key, value)) = item.split_once('=') else {
+                return Err(format!("--args {item:?}: use key=value or a JSON object"));
+            };
+            let mut map = serde_json::Map::new();
+            map.insert(key.trim().to_string(), Value::String(value.to_string()));
+            map
+        };
+        if let Value::Object(map) = &mut args {
+            map.extend(add);
+        }
     }
     Ok(args)
 }
@@ -799,16 +816,23 @@ mod tests {
     fn merges_json_args_over_flags() {
         let merged = merge_args(
             json!({"repo": "a", "refresh": "false"}),
-            Some(r#"{"refresh": true, "name": "speech-mcp"}"#),
+            &[
+                r#"{"refresh": true, "name": "speech-mcp"}"#.to_string(),
+                "action=restart".to_string(),
+                "parameters=--port=10770 -x".to_string(),
+            ],
         )
         .unwrap();
         assert_eq!(
             merged,
-            json!({"repo": "a", "refresh": true, "name": "speech-mcp"})
+            json!({"repo": "a", "refresh": true, "name": "speech-mcp",
+                   "action": "restart", "parameters": "--port=10770 -x"})
         );
-        assert_eq!(merge_args(json!({"a": 1}), None).unwrap(), json!({"a": 1}));
-        assert!(merge_args(json!({}), Some("[1]")).is_err());
-        assert!(merge_args(json!({}), Some("{")).is_err());
+        assert_eq!(merge_args(json!({"a": 1}), &[]).unwrap(), json!({"a": 1}));
+        assert!(merge_args(json!({}), &["[1]".to_string()]).is_err());
+        let err = merge_args(json!({}), &["{name:x}".to_string()]).unwrap_err();
+        assert!(err.contains("key=value"), "{err}");
+        assert!(merge_args(json!({}), &["novalue".to_string()]).is_err());
     }
 
     #[test]
