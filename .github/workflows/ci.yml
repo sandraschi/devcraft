@@ -73,3 +73,16 @@ jobs:
       # Linux and is `#[ignore]`d on Windows, where there is no GPU device.
       - name: Tests (headless)
         run: cargo test --workspace
+
+      # On a pixel-test failure egui_kittest writes <name>.new.png and <name>.diff.png
+      # next to the goldens. Keep them, so a changed golden can be inspected and,
+      # when the change is intended, committed from the CI image.
+      - name: Upload snapshot diffs
+        if: failure() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshot-diffs
+          path: |
+            devcraft/crates/devcraft-app/tests/snapshots/*.new.png
+            devcraft/crates/devcraft-app/tests/snapshots/*.diff.png
+          if-no-files-found: ignore
