@@ -4,7 +4,9 @@
 
 mod chat_dock;
 mod graphs_ui;
+mod lunch_ui;
 mod onboard;
+mod services_ui;
 use craft_biz_ui::skins;
 mod welcome;
 
@@ -50,6 +52,7 @@ const V_WORKFLOWS: usize = 17;
 const V_LLM: usize = 18;
 const V_MEMORY: usize = 19;
 const V_WEEK: usize = 20;
+const V_LUNCH: usize = 21;
 const VIEWS: usize = 21;
 
 fn settings_db() -> PathBuf {
@@ -80,6 +83,8 @@ struct DevApp {
     docker_up: Option<bool>,
     service_name: String,
     service_note: String,
+    services: services_ui::ServicesPage,
+    lunch: lunch_ui::LunchPage,
     task_repo: Option<String>,
     task_edit: String,
     todo_input: String,
@@ -142,6 +147,7 @@ impl DevApp {
         let setup = devcraft_core::setup::load(&pit.root).0;
         let auto_mins = setup.sched_digest_mins as u64;
         let setup_draft = onboard::SetupDraft::from_setup(&setup);
+        let lunch = lunch_ui::LunchPage::new(&pit.root);
         Ok(DevApp {
             pit,
             bus,
@@ -154,6 +160,8 @@ impl DevApp {
             docker_up: None,
             service_name: String::new(),
             service_note: String::new(),
+            services: services_ui::ServicesPage::default(),
+            lunch,
             task_repo: None,
             task_edit: String::new(),
             todo_input: String::new(),
@@ -560,7 +568,7 @@ impl DevApp {
             .iter()
             .filter(|r| r.claimed_by.is_some())
             .count();
-        vec![
+        let mut entries = vec![
             NavEntry::new("\u{25C6}", "Today")
                 .group("Fleet")
                 .view(V_TODAY),
@@ -602,7 +610,15 @@ impl DevApp {
             NavEntry::new("\u{2699}", "LLM & Settings")
                 .group("Chat")
                 .view(V_LLM),
-        ]
+        ];
+        if self.lunch.enabled() {
+            entries.push(
+                NavEntry::new("\u{2615}", "Lunch")
+                    .group("QoL")
+                    .view(V_LUNCH),
+            );
+        }
+        entries
     }
 
     fn header(&mut self, ui: &mut egui::Ui, title: &str, subtitle: &str, f: &mut Frame) {
@@ -1942,9 +1958,14 @@ impl DevApp {
         self.header(
             ui,
             "Services",
-            "sc.exe query and restart. Nothing restarts until the button is pressed.",
+            "NSSM services: list, test, start, stop, create, edit, remove. Changes show one UAC prompt.",
             f,
         );
+        let palette = self.skin.palette();
+        self.services.ui(ui, &palette);
+        ui.add_space(12.0);
+        widgets::section(ui, "Any Windows service", None);
+        ui.label("sc.exe query and restart. Nothing restarts until the button is pressed.");
         ui.label("Service name");
         ui.text_edit_singleline(&mut self.service_name);
         ui.horizontal(|ui| {
@@ -2027,6 +2048,25 @@ impl DevApp {
                 }
             }
         });
+    }
+
+    fn view_lunch(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
+        self.header(
+            ui,
+            "Lunch",
+            "Today's set lunch menus. Restaurants are listed in .devcraft/lunch.json.",
+            f,
+        );
+        let palette = self.skin.palette();
+        if !self.lunch.enabled() {
+            ui.label("The Lunch page is off; it is not in the sidebar.");
+            if widgets::primary(ui, "Turn it on").clicked() {
+                if let Err(e) = self.lunch.set_enabled(true) {
+                    ui.label(e);
+                }
+            }
+        }
+        self.lunch.ui(ui, &palette);
     }
 
     fn view_ports(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
@@ -2648,6 +2688,15 @@ impl DevApp {
                 self.setup_draft = onboard::SetupDraft::from_setup(&setup);
             }
         });
+        let mut lunch_on = self.lunch.enabled();
+        if ui
+            .checkbox(&mut lunch_on, "Lunch page (QoL): today's set lunch menus")
+            .changed()
+        {
+            if let Err(e) = self.lunch.set_enabled(lunch_on) {
+                self.setup_draft.note = e;
+            }
+        }
         if onboard::OnboardState::draw_features(ui, &mut self.pit, &mut self.setup_draft) {
             self.auto_mins = self.setup_draft.sched_mins();
         }
@@ -3950,6 +3999,16 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_adn_search", "Memory page"),
     ("devcraft_ci_failures", "GitHub page, failed runs"),
     ("devcraft_claude_usage", "Today, Claude week"),
+    ("devcraft_lunch", "Lunch page (QoL)"),
+    ("devcraft_nssm_list", "Services page, NSSM services"),
+    ("devcraft_nssm_health", "Services page, Test and Test all"),
+    ("devcraft_nssm_install", "Services page, New service"),
+    ("devcraft_nssm_edit", "Services page, Edit"),
+    ("devcraft_nssm_remove", "Services page, Remove service"),
+    (
+        "devcraft_nssm_control",
+        "Services page, Start, Stop, Restart",
+    ),
 ];
 
 impl SuiteApp for DevApp {
@@ -4049,6 +4108,7 @@ impl SuiteApp for DevApp {
                 V_WORKFLOWS => self.view_workflows(ui, f),
                 V_MEMORY => self.view_memory(ui, f),
                 V_WEEK => self.view_week(ui, f),
+                V_LUNCH => self.view_lunch(ui, f),
                 V_LLM => self.view_llm(ui, f),
                 _ => self.view_today(ui, f),
             });
@@ -4882,6 +4942,7 @@ Repos scanned: 2
                             V_WORKFLOWS => app.view_workflows(ui, &mut frame),
                             V_MEMORY => app.view_memory(ui, &mut frame),
                             V_WEEK => app.view_week(ui, &mut frame),
+                            V_LUNCH => app.view_lunch(ui, &mut frame),
                             V_LLM => app.view_llm(ui, &mut frame),
                             _ => app.view_today(ui, &mut frame),
                         }
@@ -4910,7 +4971,7 @@ Repos scanned: 2
     #[test]
     fn pages_fit_their_width() {
         let mut wide = Vec::new();
-        for view in 0..=V_WEEK {
+        for view in 0..=V_LUNCH {
             if view == V_BOARD {
                 continue;
             }
@@ -4923,13 +4984,138 @@ Repos scanned: 2
         }
         // These three also hold at phone-like widths. GitHub and Settings do
         // not yet: their KPI row and form rows come from the shared kit.
-        for view in [V_TODAY, V_REPORTS, V_WEEK] {
+        for view in [V_TODAY, V_REPORTS, V_WEEK, V_SERVICE, V_LUNCH] {
             let over = page_overflow(view, 450.0);
             if over > 1.0 {
                 wide.push(format!("page {view} at 450: {over:.1} too wide"));
             }
         }
         assert!(wide.is_empty(), "{}", wide.join("\n"));
+    }
+
+    /// Render one page body (no header) at a width; returns how far it lays
+    /// out past its right edge, and writes a PNG when DEVCRAFT_DUMP_PAGES is
+    /// set.
+    fn body_overflow(
+        name: &str,
+        width: f32,
+        mut draw: impl FnMut(&mut egui::Ui, &skins::SkinPalette) + 'static,
+    ) -> f32 {
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(0.0_f32));
+        let sink = seen.clone();
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(width, 1400.0))
+            .with_pixels_per_point(1.0)
+            .with_accessibility_check(false)
+            .build_ui(move |ui| {
+                craft_biz_ui::theme::install_fonts(ui.ctx());
+                let skin = skins::SkinState {
+                    skin: skins::SkinId::DaylightStudio,
+                    decor: skins::SkinId::DaylightStudio.recommended_decor(),
+                    last_dark: skins::SkinId::BattleConsole,
+                    backdrop: skins::BackdropStyle::Solid,
+                    backdrop_intensity: 1.0,
+                    animate_backdrop: false,
+                    app: "devcraft".to_string(),
+                };
+                skin.apply_to_ctx(ui.ctx());
+                let palette = skin.palette();
+                let allowed = ui.max_rect().right();
+                ScrollArea::vertical().show(ui, |ui| {
+                    draw(ui, &palette);
+                    *sink.lock().unwrap() = ui.min_rect().right() - allowed;
+                });
+            });
+        harness.run_steps(4);
+        if std::env::var("DEVCRAFT_DUMP_PAGES").is_ok() {
+            let path = std::env::temp_dir().join(format!("devcraft-{name}-{}.png", width as u32));
+            harness.render().unwrap().save(path).unwrap();
+        }
+        let over = *seen.lock().unwrap();
+        over
+    }
+
+    fn sample_services() -> Vec<devcraft_core::nssm::NssmService> {
+        devcraft_core::nssm::parse_list(
+            r#"[{"name":"advanced-memory-mcp-daemon","display_name":"advanced-memory-mcp-daemon","state":"Running","start_mode":"Auto","account":"LocalSystem","pid":6400,"app_pids":[34212,75752,85340],"application":"D:\\Dev\\repos\\advanced-memory-mcp\\.venv\\Scripts\\python.exe","parameters":"-m advanced_memory.cli.main mcp --transport streamable-http --host 127.0.0.1 --port 10732 --rest-port 10705","directory":"D:\\Dev\\repos\\advanced-memory-mcp","stdout":"D:\\Dev\\repos\\advanced-memory-mcp\\logs\\daemon-service-stdout.log","stderr":"","exit_action":"Restart","env_extra":["VIRTUAL_ENV=C:\\dev\\repos\\advanced-memory-mcp\\.venv","INTEL_REPORTS_HUB_PASS=intel"],"listening":[10705,10732]},
+            {"name":"advanced-memory-mcp","state":"Stopped","start_mode":"Disabled","pid":0,"app_pids":[],"application":"D:\\Dev\\x\\uvicorn.exe","parameters":"app --port 10705","listening":[]}]"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn services_page_fits_and_masks_secrets() {
+        for width in [1100.0_f32, 600.0, 450.0] {
+            let mut page = services_ui::ServicesPage::with_list(
+                sample_services(),
+                "advanced-memory-mcp-daemon",
+                width < 1000.0,
+            );
+            let over = body_overflow("services", width, move |ui, palette| page.ui(ui, palette));
+            assert!(over <= 1.0, "services at {width}: {over:.1} too wide");
+        }
+        // The masked environment is what the page and the edit form show.
+        let daemon = sample_services()
+            .into_iter()
+            .find(|s| s.name == "advanced-memory-mcp-daemon")
+            .unwrap();
+        let shown = devcraft_core::nssm::masked_env(&daemon.env_extra);
+        assert_eq!(shown[1], "INTEL_REPORTS_HUB_PASS=***");
+    }
+
+    #[test]
+    fn lunch_page_fits() {
+        use devcraft_core::lunch::{MenuDay, MenuItem, SourceKind, SourceMenu};
+        let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 3).unwrap();
+        let day = MenuDay {
+            weekday: "Donnerstag".into(),
+            label: "Donnerstag 03.Dezember".into(),
+            date: Some(today),
+            soup: vec!["Tagessuppe oder Rindssuppe mit Nudeln".into()],
+            items: vec![
+                MenuItem {
+                    text: "Gegrilltes Schweinsrückensteak/Speckfisolen/Pfeffersauce/Braterdäpfel"
+                        .into(),
+                    price_eur: Some(11.9),
+                },
+                MenuItem {
+                    text: "Hausgemachter Erdäpfelpuffer/Blattsalat/Kräuterdip".into(),
+                    price_eur: Some(11.4),
+                },
+            ],
+        };
+        let menus = vec![
+            SourceMenu {
+                id: "orlik".into(),
+                name: "Gasthaus Orlik".into(),
+                kind: SourceKind::HtmlDays,
+                page: "https://www.gasthaus-orlik.at/mittagmenues.html".into(),
+                address: "Spittelauer Platz 1, 1090 Wien".into(),
+                fetched_at: None,
+                days: vec![day],
+                image_path: None,
+                error: None,
+            },
+            SourceMenu {
+                id: "golden-harp-1090".into(),
+                name: "The Golden Harp Alsergrund".into(),
+                kind: SourceKind::Image,
+                page: "https://www.goldenharp1090.at/wochenempfehlung.html".into(),
+                address: "Alserbachstraße 37, 1090 Wien".into(),
+                fetched_at: None,
+                days: Vec::new(),
+                image_path: None,
+                error: Some("HTTP 404".into()),
+            },
+        ];
+        let root = std::env::temp_dir().join(format!("devcraft-lunch-ui-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        for width in [1100.0_f32, 450.0] {
+            let mut page = lunch_ui::LunchPage::with_menus(&root, menus.clone(), today);
+            let over = body_overflow("lunch", width, move |ui, palette| page.ui(ui, palette));
+            assert!(over <= 1.0, "lunch at {width}: {over:.1} too wide");
+        }
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

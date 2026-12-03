@@ -143,6 +143,10 @@ enum Commands {
         scan_adn: Option<String>,
         #[arg(long)]
         ci_watch: Option<String>,
+        /// Any further arguments as one JSON object, merged last, e.g.
+        /// --args '{"name":"speech-mcp"}' for tools whose fields have no flag.
+        #[arg(long = "args")]
+        args_json: Option<String>,
     },
 }
 
@@ -282,9 +286,9 @@ fn main() {
             scan_telemetry,
             scan_adn,
             ci_watch,
-        }) => match run_cockpit(
-            &name,
-            &cockpit_args(
+            args_json,
+        }) => match merge_args(
+            cockpit_args(
                 repo,
                 holder,
                 card,
@@ -310,7 +314,10 @@ fn main() {
                 scan_adn,
                 ci_watch,
             ),
-        ) {
+            args_json.as_deref(),
+        )
+        .and_then(|args| run_cockpit(&name, &args))
+        {
             Ok(v) => println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default()),
             Err(e) => eprintln!("{e}"),
         },
@@ -618,6 +625,24 @@ fn listed_tools() -> Vec<Value> {
     tools
 }
 
+/// Merge `--args` (a JSON object) over the flag arguments.
+fn merge_args(mut args: Value, extra: Option<&str>) -> Result<Value, String> {
+    let Some(extra) = extra else {
+        return Ok(args);
+    };
+    let extra: Value =
+        serde_json::from_str(extra).map_err(|e| format!("--args is not JSON: {e}"))?;
+    let Value::Object(extra) = extra else {
+        return Err("--args must be a JSON object".into());
+    };
+    if let Value::Object(map) = &mut args {
+        map.extend(extra);
+    } else {
+        args = Value::Object(extra);
+    }
+    Ok(args)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn cockpit_args(
     repo: Option<String>,
@@ -768,6 +793,22 @@ mod tests {
             .iter()
             .map(|tool| tool["name"].as_str().unwrap().to_string())
             .collect()
+    }
+
+    #[test]
+    fn merges_json_args_over_flags() {
+        let merged = merge_args(
+            json!({"repo": "a", "refresh": "false"}),
+            Some(r#"{"refresh": true, "name": "speech-mcp"}"#),
+        )
+        .unwrap();
+        assert_eq!(
+            merged,
+            json!({"repo": "a", "refresh": true, "name": "speech-mcp"})
+        );
+        assert_eq!(merge_args(json!({"a": 1}), None).unwrap(), json!({"a": 1}));
+        assert!(merge_args(json!({}), Some("[1]")).is_err());
+        assert!(merge_args(json!({}), Some("{")).is_err());
     }
 
     #[test]

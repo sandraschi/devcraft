@@ -3,7 +3,7 @@
   "name": "devcraft",
   "display_name": "DevCraft",
   "version": "__VERSION__",
-  "description": "DevCraft MCP server (63 tools).",
+  "description": "DevCraft MCP server (70 tools).",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi"
@@ -272,6 +272,34 @@
     {
       "name": "devcraft_claude_usage",
       "description": "Claude week: percent of the weekly limit used against percent of the week elapsed, with a pace verdict. Reads the snapshot written by `devcraft-mcp statusline`; never calls Anthropic."
+    },
+    {
+      "name": "devcraft_lunch",
+      "description": "Today's set lunch menus from the configured restaurants (.devcraft/lunch.json): dishes and prices for text pages, the cached picture for image sheets. Fetches when the cache is older than three hours or refresh=true."
+    },
+    {
+      "name": "devcraft_nssm_list",
+      "description": "NSSM-managed Windows services: state, start mode, application, parameters, folders, logs, listening and configured ports. Secret environment values are masked."
+    },
+    {
+      "name": "devcraft_nssm_health",
+      "description": "Test one NSSM service: state, TCP and HTTP probe of every port it listens on or names, log tails, verdict (healthy, degraded, down, disabled)"
+    },
+    {
+      "name": "devcraft_nssm_install",
+      "description": "Create an NSSM service (not started). Runs elevated: one UAC prompt on the desktop. Needs confirm=true."
+    },
+    {
+      "name": "devcraft_nssm_edit",
+      "description": "Change an NSSM service. Only the fields given are changed; an empty string clears a field. Runs elevated: one UAC prompt. Needs confirm=true."
+    },
+    {
+      "name": "devcraft_nssm_remove",
+      "description": "Stop and remove an NSSM service. Runs elevated: one UAC prompt. Needs confirm set to the service name."
+    },
+    {
+      "name": "devcraft_nssm_control",
+      "description": "Start, stop or restart an NSSM service through the service control manager (never by killing its process). Needs confirm=true; elevate=true allows a UAC prompt when access is denied."
     },
     {
       "name": "devcraft_setup_get",

@@ -18,6 +18,8 @@ serde_json.workspace = true
 eframe.workspace = true
 egui.workspace = true
 chrono.workspace = true
+# Decodes the lunch sheets (JPEG, PNG); already in the tree through arboard.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [dev-dependencies]
 egui_kittest = { version = "0.37", features = ["snapshot", "wgpu"] }

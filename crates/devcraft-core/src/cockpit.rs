@@ -680,6 +680,24 @@ impl Cockpit {
                 }
                 serde_json::to_value(&self.ci).map_err(|e| e.to_string())
             }
+            name if name.starts_with("devcraft_nssm_") => nssm_tool(name, args),
+            "devcraft_lunch" => {
+                let today = chrono::Local::now().date_naive();
+                let cached = crate::lunch::load_cached(&self.root);
+                let fresh = flag(args, "refresh")
+                    || crate::lunch::needs_refresh(&self.root, &cached, chrono::Utc::now());
+                let menus = if fresh {
+                    crate::lunch::refresh(&self.root, today)
+                } else {
+                    cached
+                };
+                Ok(json!({
+                    "date": today.to_string(),
+                    "weekday": crate::lunch::weekday_name(chrono::Datelike::weekday(&today)),
+                    "fetched_now": fresh,
+                    "today": crate::lunch::today_menus(&menus, today),
+                }))
+            }
             "devcraft_claude_usage" => {
                 let pace = crate::usage::pace_now(&self.root);
                 let mut value = serde_json::to_value(&pace).map_err(|e| e.to_string())?;
@@ -1570,6 +1588,9 @@ pub fn tool_read_only(name: &str) -> bool {
             | "devcraft_github_activity"
             | "devcraft_ci_failures"
             | "devcraft_claude_usage"
+            | "devcraft_nssm_list"
+            | "devcraft_nssm_health"
+            | "devcraft_lunch"
     )
 }
 
@@ -1863,6 +1884,74 @@ pub fn tool_specs() -> Vec<Value> {
             "devcraft_claude_usage",
             "Claude week: percent of the weekly limit used against percent of the week elapsed, with a pace verdict. Reads the snapshot written by `devcraft-mcp statusline`; never calls Anthropic.",
             &[],
+        ),
+        spec(
+            "devcraft_lunch",
+            "Today's set lunch menus from the configured restaurants (.devcraft/lunch.json): dishes and prices for text pages, the cached picture for image sheets. Fetches when the cache is older than three hours or refresh=true.",
+            &[("refresh", "true fetches every source now")],
+        ),
+        spec(
+            "devcraft_nssm_list",
+            "NSSM-managed Windows services: state, start mode, application, parameters, folders, logs, listening and configured ports. Secret environment values are masked.",
+            &[],
+        ),
+        spec(
+            "devcraft_nssm_health",
+            "Test one NSSM service: state, TCP and HTTP probe of every port it listens on or names, log tails, verdict (healthy, degraded, down, disabled)",
+            &[("name", "Service name")],
+        ),
+        spec(
+            "devcraft_nssm_install",
+            "Create an NSSM service (not started). Runs elevated: one UAC prompt on the desktop. Needs confirm=true.",
+            &[
+                ("name", "Service name: letters, digits, - _ ."),
+                ("application", "Absolute path of the program"),
+                ("parameters", "Arguments"),
+                ("directory", "Working folder (absolute)"),
+                ("display_name", "Display name"),
+                ("description", "Description"),
+                ("start_mode", "auto (default), delayed, manual or disabled"),
+                ("stdout", "Absolute path of the stdout log"),
+                ("stderr", "Absolute path of the stderr log"),
+                ("env_extra", "Extra environment, KEY=VALUE, one per line or a JSON array"),
+                ("confirm", "true to create"),
+            ],
+        ),
+        spec(
+            "devcraft_nssm_edit",
+            "Change an NSSM service. Only the fields given are changed; an empty string clears a field. Runs elevated: one UAC prompt. Needs confirm=true.",
+            &[
+                ("name", "Service name"),
+                ("application", "Absolute path of the program"),
+                ("parameters", "Arguments"),
+                ("directory", "Working folder"),
+                ("display_name", "Display name"),
+                ("description", "Description"),
+                ("start_mode", "auto, delayed, manual or disabled"),
+                ("stdout", "stdout log path"),
+                ("stderr", "stderr log path"),
+                ("env_extra", "Replaces the whole extra environment: KEY=VALUE per line or a JSON array"),
+                ("restart", "true restarts the service afterwards when it was running"),
+                ("confirm", "true to change"),
+            ],
+        ),
+        spec(
+            "devcraft_nssm_remove",
+            "Stop and remove an NSSM service. Runs elevated: one UAC prompt. Needs confirm set to the service name.",
+            &[
+                ("name", "Service name"),
+                ("confirm", "The service name again"),
+            ],
+        ),
+        spec(
+            "devcraft_nssm_control",
+            "Start, stop or restart an NSSM service through the service control manager (never by killing its process). Needs confirm=true; elevate=true allows a UAC prompt when access is denied.",
+            &[
+                ("name", "Service name"),
+                ("action", "start, stop or restart"),
+                ("elevate", "true allows one UAC prompt if the current user may not do this"),
+                ("confirm", "true to act"),
+            ],
         ),
         spec(
             "devcraft_setup_get",
@@ -2353,6 +2442,118 @@ fn iso_day(now: SystemTime) -> String {
         .to_string()
 }
 
+fn flag(args: &Value, key: &str) -> bool {
+    match args.get(key) {
+        Some(Value::Bool(flag)) => *flag,
+        Some(Value::String(text)) => text.trim().eq_ignore_ascii_case("true"),
+        _ => false,
+    }
+}
+
+/// A string argument that may be absent (None) or present, possibly empty.
+fn opt_string(args: &Value, key: &str) -> Option<String> {
+    args.get(key).and_then(Value::as_str).map(str::to_string)
+}
+
+/// `env_extra` as a JSON array or one KEY=VALUE per line.
+fn env_list(args: &Value) -> Option<Vec<String>> {
+    match args.get("env_extra")? {
+        Value::Array(items) => Some(
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect(),
+        ),
+        Value::String(text) => {
+            let text = text.trim();
+            if text.starts_with('[') {
+                serde_json::from_str::<Vec<String>>(text).ok()
+            } else {
+                Some(
+                    text.lines()
+                        .map(|l| l.trim().to_string())
+                        .filter(|l| !l.is_empty())
+                        .collect(),
+                )
+            }
+        }
+        _ => None,
+    }
+}
+
+fn nssm_tool(name: &str, args: &Value) -> Result<Value, String> {
+    use crate::nssm;
+    match name {
+        "devcraft_nssm_list" => {
+            let list: Vec<nssm::NssmService> = nssm::list()?
+                .iter()
+                .map(nssm::NssmService::redacted)
+                .collect();
+            Ok(json!({ "count": list.len(), "services": list }))
+        }
+        "devcraft_nssm_health" => {
+            let svc = nssm::find(required_str(args, "name")?)?;
+            serde_json::to_value(nssm::health(&svc)).map_err(|e| e.to_string())
+        }
+        "devcraft_nssm_install" => {
+            if !flag(args, "confirm") {
+                return Err("confirm=true creates the service (one UAC prompt)".into());
+            }
+            let spec = nssm::ServiceSpec {
+                name: required_str(args, "name")?.to_string(),
+                application: required_str(args, "application")?.to_string(),
+                parameters: opt_string(args, "parameters").unwrap_or_default(),
+                directory: opt_string(args, "directory").unwrap_or_default(),
+                display_name: opt_string(args, "display_name").unwrap_or_default(),
+                description: opt_string(args, "description").unwrap_or_default(),
+                start_mode: opt_string(args, "start_mode").unwrap_or_default(),
+                stdout: opt_string(args, "stdout").unwrap_or_default(),
+                stderr: opt_string(args, "stderr").unwrap_or_default(),
+                env_extra: env_list(args).unwrap_or_default(),
+            };
+            serde_json::to_value(nssm::install(&spec)?).map_err(|e| e.to_string())
+        }
+        "devcraft_nssm_edit" => {
+            if !flag(args, "confirm") {
+                return Err("confirm=true changes the service (one UAC prompt)".into());
+            }
+            let edit = nssm::ServiceEdit {
+                name: required_str(args, "name")?.to_string(),
+                application: opt_string(args, "application"),
+                parameters: opt_string(args, "parameters"),
+                directory: opt_string(args, "directory"),
+                display_name: opt_string(args, "display_name"),
+                description: opt_string(args, "description"),
+                start_mode: opt_string(args, "start_mode"),
+                stdout: opt_string(args, "stdout"),
+                stderr: opt_string(args, "stderr"),
+                env_extra: env_list(args),
+            };
+            serde_json::to_value(nssm::edit(&edit, flag(args, "restart"))?)
+                .map_err(|e| e.to_string())
+        }
+        "devcraft_nssm_remove" => {
+            let target = required_str(args, "name")?;
+            let confirm = args.get("confirm").and_then(Value::as_str).unwrap_or("");
+            if confirm != target {
+                return Err("confirm must be the service name to remove it".into());
+            }
+            serde_json::to_value(nssm::remove(target)?).map_err(|e| e.to_string())
+        }
+        "devcraft_nssm_control" => {
+            if !flag(args, "confirm") {
+                return Err("confirm=true acts on the service".into());
+            }
+            let action = nssm::Control::parse(required_str(args, "action")?)?;
+            let done = nssm::control(required_str(args, "name")?, action, flag(args, "elevate"))?;
+            serde_json::to_value(done).map_err(|e| e.to_string())
+        }
+        other => Err(format!("unknown tool: {other}")),
+    }
+}
+
 fn required_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
     args.get(key)
         .and_then(Value::as_str)
@@ -2397,6 +2598,101 @@ mod tests {
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).unwrap();
         path
+    }
+
+    #[test]
+    fn nssm_writes_need_confirmation() {
+        let root = scratch("nssm-confirm");
+        let mut pit = Cockpit::open(&root).unwrap();
+        for (tool, args) in [
+            (
+                "devcraft_nssm_install",
+                json!({"name": "x", "application": "C:\\x.exe"}),
+            ),
+            (
+                "devcraft_nssm_edit",
+                json!({"name": "x", "parameters": "--port 1"}),
+            ),
+            (
+                "devcraft_nssm_control",
+                json!({"name": "x", "action": "stop"}),
+            ),
+        ] {
+            let err = pit.call(tool, &args).unwrap_err();
+            assert!(err.contains("confirm"), "{tool}: {err}");
+        }
+        let err = pit
+            .call(
+                "devcraft_nssm_remove",
+                &json!({"name": "x", "confirm": "true"}),
+            )
+            .unwrap_err();
+        assert!(err.contains("service name"), "{err}");
+        let err = pit
+            .call(
+                "devcraft_nssm_control",
+                &json!({"name": "x", "action": "kill", "confirm": true}),
+            )
+            .unwrap_err();
+        assert!(err.contains("unknown action"), "{err}");
+        let err = pit
+            .call(
+                "devcraft_nssm_install",
+                &json!({"name": "bad name", "application": "C:\\x.exe", "confirm": "true"}),
+            )
+            .unwrap_err();
+        assert!(err.contains("service name"), "{err}");
+        assert!(tool_read_only("devcraft_nssm_list"));
+        assert!(tool_read_only("devcraft_nssm_health"));
+        assert!(!tool_read_only("devcraft_nssm_install"));
+        assert!(!tool_read_only("devcraft_nssm_remove"));
+    }
+
+    #[test]
+    fn env_lists_take_lines_or_json() {
+        assert_eq!(
+            env_list(&json!({"env_extra": "A=1\n\nB=2 "})),
+            Some(vec!["A=1".to_string(), "B=2".to_string()])
+        );
+        assert_eq!(
+            env_list(&json!({"env_extra": "[\"A=1\", \"B=x;y\"]"})),
+            Some(vec!["A=1".to_string(), "B=x;y".to_string()])
+        );
+        assert_eq!(env_list(&json!({"env_extra": []})), Some(Vec::new()));
+        assert_eq!(env_list(&json!({})), None);
+    }
+
+    #[test]
+    fn lunch_tool_answers_from_the_cache() {
+        let root = scratch("lunch");
+        let mut pit = Cockpit::open(&root).unwrap();
+        // Cache two fresh sources so nothing is fetched.
+        let now = chrono::Utc::now();
+        let menus: Vec<crate::lunch::SourceMenu> = crate::lunch::default_sources()
+            .iter()
+            .map(|s| crate::lunch::SourceMenu {
+                id: s.id.clone(),
+                name: s.name.clone(),
+                kind: s.kind,
+                page: s.page.clone(),
+                address: s.address.clone(),
+                fetched_at: Some(now),
+                days: Vec::new(),
+                image_path: None,
+                error: None,
+            })
+            .collect();
+        std::fs::create_dir_all(crate::lunch::dir(&root)).unwrap();
+        std::fs::write(
+            crate::lunch::dir(&root).join("menus.json"),
+            serde_json::to_string(&menus).unwrap(),
+        )
+        .unwrap();
+        let value = pit.call("devcraft_lunch", &json!({})).unwrap();
+        assert_eq!(value["fetched_now"], false);
+        assert_eq!(value["today"].as_array().unwrap().len(), 2);
+        assert_eq!(value["today"][0]["name"], "Gasthaus Orlik");
+        assert!(tool_read_only("devcraft_lunch"));
     }
 
     #[test]
