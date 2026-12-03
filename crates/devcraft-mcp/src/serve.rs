@@ -14,7 +14,6 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -68,13 +67,28 @@ fn mobile_token(root: &Path) -> Result<String, String> {
             return Ok(token);
         }
     }
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let token = format!("{:x}{:x}", nanos, std::process::id());
+    let token = new_token()?;
     std::fs::write(&path, &token).map_err(|e| e.to_string())?;
     Ok(token)
+}
+
+/// 256 bits from the OS random source, as 64 hex characters. A token made
+/// from the clock and the process id can be narrowed down by anyone who can
+/// guess when the companion first ran.
+fn new_token() -> Result<String, String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|e| format!("no OS randomness: {e}"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Compare a presented token with the real one without stopping at the
+/// first differing byte, so response time does not reveal a matching prefix.
+fn token_eq(given: &str, token: &str) -> bool {
+    let (a, b) = (given.as_bytes(), token.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 /// Tailscale IPv4 from `tailscale ip -4`, empty when Tailscale is down.
@@ -111,14 +125,14 @@ fn response(status: u16, content_type: &str, body: &str) -> Vec<u8> {
 fn authorized(query: &str, headers: &HashMap<String, String>, token: &str) -> bool {
     for pair in query.split('&') {
         if let Some(value) = pair.strip_prefix("token=") {
-            if value == token {
+            if token_eq(value, token) {
                 return true;
             }
         }
     }
     if let Some(auth) = headers.get("authorization") {
         if let Some(bearer) = auth.strip_prefix("Bearer ") {
-            if bearer.trim() == token {
+            if token_eq(bearer.trim(), token) {
                 return true;
             }
         }
@@ -400,4 +414,53 @@ pub async fn run(bind: &str) -> Result<(), String> {
         let _ = task.await;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_token_is_long_random_hex() {
+        let a = new_token().unwrap();
+        let b = new_token().unwrap();
+        assert_eq!(a.len(), 64);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn mobile_token_is_created_random_then_reused() {
+        let root = std::env::temp_dir().join(format!("devcraft_token_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let first = mobile_token(&root).unwrap();
+        let second = mobile_token(&root).unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(first.len(), 64);
+        assert_eq!(first, second);
+    }
+
+    #[test]
+    fn token_eq_compares_the_whole_value() {
+        assert!(token_eq("abc123", "abc123"));
+        assert!(!token_eq("abc124", "abc123"));
+        assert!(!token_eq("abc12", "abc123"));
+        assert!(!token_eq("abc1234", "abc123"));
+        assert!(!token_eq("", "abc123"));
+    }
+
+    #[test]
+    fn authorized_needs_the_exact_token_in_query_or_bearer() {
+        let token = "f00d";
+        let none = HashMap::new();
+        assert!(authorized("a=1&token=f00d", &none, token));
+        assert!(!authorized("token=f00e", &none, token));
+        assert!(!authorized("token=f00", &none, token));
+        assert!(!authorized("", &none, token));
+        let mut headers = HashMap::new();
+        headers.insert("authorization".to_string(), "Bearer f00d".to_string());
+        assert!(authorized("", &headers, token));
+        headers.insert("authorization".to_string(), "Bearer nope".to_string());
+        assert!(!authorized("", &headers, token));
+    }
 }
