@@ -146,6 +146,30 @@ enum Commands {
     },
 }
 
+/// Newest MCP revision this server speaks.
+const PROTOCOL_VERSION: &str = "2026-07-28";
+/// Revisions this server can answer in. On `initialize` the client's requested version is
+/// echoed when listed, else [`PROTOCOL_VERSION`] (MCP version negotiation, as in craft-biz).
+/// Claude Desktop rejected a fixed 2026-07-28 reply ("protocol version is not supported").
+const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &[
+    PROTOCOL_VERSION,
+    "2025-11-25",
+    "2025-06-18",
+    "2025-03-26",
+    "2024-11-05",
+];
+
+fn negotiate_protocol(params: Option<&Value>) -> &'static str {
+    let asked = params
+        .and_then(|p| p.get("protocolVersion"))
+        .and_then(Value::as_str);
+    SUPPORTED_PROTOCOL_VERSIONS
+        .iter()
+        .copied()
+        .find(|v| Some(*v) == asked)
+        .unwrap_or(PROTOCOL_VERSION)
+}
+
 fn main() {
     let cli = Cli::parse();
     if let Some(root) = cli.root.clone() {
@@ -351,7 +375,7 @@ fn run_mcp_server() {
                     "jsonrpc": "2.0",
                     "id": id,
                     "result": {
-                        "protocolVersion": "2026-07-28",
+                        "protocolVersion": negotiate_protocol(req.get("params")),
                         "serverInfo": {
                             "name": "devcraft-mcp",
                             "version": APP_VERSION
@@ -719,6 +743,24 @@ fn run_cockpit(name: &str, args: &Value) -> Result<Value, String> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
+    #[test]
+    fn initialize_echoes_a_supported_client_version() {
+        let p = |v: &str| serde_json::json!({ "protocolVersion": v });
+        assert_eq!(
+            super::negotiate_protocol(Some(&p("2024-11-05"))),
+            "2024-11-05"
+        );
+        assert_eq!(
+            super::negotiate_protocol(Some(&p("2025-06-18"))),
+            "2025-06-18"
+        );
+        assert_eq!(
+            super::negotiate_protocol(Some(&p("1999-01-01"))),
+            super::PROTOCOL_VERSION
+        );
+        assert_eq!(super::negotiate_protocol(None), super::PROTOCOL_VERSION);
+    }
+
     use super::*;
 
     fn names(tools: &[Value]) -> Vec<String> {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **MCP protocol negotiation** (Claude): MCP `initialize` now negotiates the protocol version: the client's requested version is echoed when supported (2026-07-28, 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05), else 2026-07-28. Claude Desktop rejected the fixed 2026-07-28 reply with 'Server's protocol version is not supported' and did not load the server for Cowork/Code sessions. A stale 0.2.0 DevCraft extension (which answered 2024-11-05) had masked this; it is uninstalled.
 - **Docs: slow first start in a VirtualBox VM** (Claude): README Troubleshooting and HELP section 5 record that under VirtualBox 3D acceleration (Mesa SVGA3D) the first start shows a black window for several minutes and then draws. HELP Planned Extensions gains a fast-first-frame item for craft-biz-ui.
 
 ## 0.5.0 - 2026-12-01
