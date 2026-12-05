@@ -4053,7 +4053,9 @@ impl SuiteApp for DevApp {
     }
     fn nav(&self, _f: &Frame) -> Vec<NavEntry> {
         let entries = self.nav_entries();
-        debug_assert_eq!(entries.len(), VIEWS);
+        // Lunch is an optional page (V_LUNCH sits past VIEWS), so it adds one
+        // rail entry only while it is switched on.
+        debug_assert_eq!(entries.len(), VIEWS + usize::from(self.lunch.enabled()));
         debug_assert_eq!(V_TODAY, 0);
         entries
     }
