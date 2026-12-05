@@ -1,0 +1,183 @@
+# Agents Implementation Plan
+
+Status: plan, 5 December 2026. Nothing below is built. Target version 0.6.0.
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Do not start a phase whose decisions (section "Decisions for Sandra") are still open.
+
+**Goal:** One Agents area in DevCraft that shows what OpenCode, Antigravity, Claude and Cursor have been doing across the fleet: sessions, transcripts, search, cost, skills and MCP configuration, read from the agents' own local files. It replaces the need to run opencode-cli-mcp, agy-mcp and agy-fleet-mcp just to look at this data. Those Python servers stay as they are for other clients.
+
+**Why in DevCraft and not a new craft:** DevCraft is already the cockpit for these four agents (holders on the board, claims, open-in, the Claude week). A second craft would duplicate the shell, settings and MCP registration.
+
+**Architecture:** A new `agents` module family in `devcraft-core` reads each agent's on-disk state read-only (SQLite files, JSON, JSONL) and turns it into plain structs. The cockpit serves them as `devcraft_*` tools; a new `agents_ui.rs` page draws them. Actions that change an agent's state never touch its files directly: they shell out to that agent's own CLI (`opencode api ...`, `opencode session ...`), the same way DevCraft uses `gh`.
+
+**Tech stack:** Rust, rusqlite (new, see D1), serde_json, chrono, walkdir, egui 0.37 with the craft-biz-ui kit.
+
+## Global constraints
+
+- Read-only on every agent store. Open SQLite with `file:...?mode=ro` (URI), never `immutable` (opencode and Antigravity keep WAL files live). Never write an agent's DB, JSON or JSONL.
+- Never read credentials. Explicit deny list, enforced in code and tested: opencode.db tables `account`, `account_state`, `control_account`, `credential`; `~/.claude/.credentials.json`; any `*token*` / `auth.json` file; the Antigravity CSRF token and language-server address. Queries name their columns; no `SELECT *` on any agent table.
+- No network call. No listening port. The Cursor cloud API (spend, cloud agents) is out unless Sandra decides otherwise (D3).
+- Heavy reads (opencode.db is about 15 GB, 300k messages) run off the UI thread with a row limit, like the git scan. Smoke must not open any agent store.
+- Missing sources stay empty with a note (PRD rule): no agent installed means an empty tab with the path that was checked, not an error.
+- Clippy denies `unwrap`, `expect`, `panic`, `todo`, `unimplemented` outside tests. ASCII punctuation in code, docs and output. LF line endings. Trunk only (`main`). Docs are added to, never removed.
+- `mcpb/manifest.json` must list every served tool (test `mcpb_manifest_matches_the_served_tools`). Every new page must pass `pages_fit_their_width` at 1100, 800 and 600 points.
+
+## Verified facts this plan rests on (Goliath, 2026-12-05)
+
+| Source | Path | What is there |
+|---|---|---|
+| OpenCode 2.2.5 DB | `~/.local/share/opencode/opencode.db` | v2 tables `session_v2` (3074 rows, cost, tokens, agent, model, directory, time_archived), `session_message` (300k, `type` + JSON `data`), `session_part`, `project`. Indexes on `session_message(session_id, time_created, id)` and `(session_id, type, seq)`. The v1 tables `session`, `message`, `part` stopped updating on 2026-11-17 and must not be used. |
+| OpenCode CLI | `opencode` (scoop `versions/opencode2`) | `opencode api <op or METHOD path> --param --data` calls the running server with its own auth. `opencode session list/delete/export/import`. `opencode -s <id> <dir>` resumes a session. |
+| Antigravity | `~/.gemini/antigravity/conversation_summaries.db` | `conversation_summaries` (332 rows: title, preview, step_count, last_modified_time, workspace_uris, status, agent_name, parent) and an FTS5 table `conversations_fts` (959 chunks, user and agent bodies). |
+| Antigravity skills | `~/.agents/skills/`, `~/.agents/.skill-lock.json` | Skill folders with SKILL.md; lock file with sources. |
+| MCP configs | `~/.cursor/mcp.json`, `%APPDATA%/Claude/claude_desktop_config.json`, `~/.config/opencode/opencode.json`, `~/.gemini/antigravity/mcp_config.json`, `~/.gemini/antigravity-cli/mcp_config.json` | Per-client server lists (paths as used by agy-fleet-mcp). opencode 2.x nests servers under `mcp.servers` with `disabled`. |
+| Fleet registry | `mcp-central-docs/operations/fleet-registry.json` | The fleet's own server list, for drift. |
+| Claude Code | `~/.claude/projects/<dir-slug>/<session>.jsonl` | 86 transcripts, 42 MB, newest 2026-11-16. |
+| Claude week | `{workspace}/.devcraft/claude_usage.json` | Already in DevCraft (`usage.rs`). |
+| Cursor | `~/.cursor/mcp.json`, `~/.cursor-mcp/inbox/*.json` | Local config and the inter-agent inbox. Spend and cloud agents only via `api.cursor.com` with keys (D3). |
+
+Rust crates: `rusqlite` 0.43.0 is current on crates.io. Check in Task 0.2 that its `bundled` build includes FTS5 (needed only to query Antigravity's FTS table).
+
+## Decisions for Sandra
+
+- **D1 - rusqlite.** devcraft-core has no SQLite dependency today. OpenCode and Antigravity data is only reachable through SQLite. Proposal: add `rusqlite = { version = "0.43", features = ["bundled"] }` to devcraft-core (bundled = no system SQLite needed on a naked PC; adds about a minute to a clean build). Alternative: shell out to `sqlite3.exe` (not on a naked PC, fragile parsing). Recommended: rusqlite bundled.
+- **D2 - Rail shape.** One rail entry "Agents" with tabs (Overview, OpenCode, Antigravity, Claude, Cursor, MCP configs), or one rail entry per agent. The rail already has 22 entries. Recommended: one entry with tabs.
+- **D3 - Cursor cloud.** Cursor spend and cloud agents need an API key and `api.cursor.com`. DevCraft so far reads no credentials and calls only `gh`. Options: (a) leave it out, Cursor tab is local only; (b) read `CURSOR_API_KEY` from the environment, opt-in in Setup, read-only GETs. Recommended: (a) for 0.6.0.
+- **D4 - Actions.** Phase 4 adds actions that change agent state (rename, archive, delete an opencode session; install or delete an Antigravity skill; sync MCP configs across clients). All go through confirm dialogs and the agents' own CLIs, and config sync writes a backup first. Approve the phase as a whole, pick items, or leave DevCraft read-only.
+- **D5 - Python servers.** After 0.6.0, do agy-mcp and agy-fleet-mcp stay in the fleet as they are (recommended, they serve other clients), or get marked superseded for DevCraft users?
+
+## Pages (D2 as recommended)
+
+Rail entry **Agents** (`V_AGENTS = 22`), page module `crates/devcraft-app/src/agents_ui.rs`, tabs:
+
+1. **Overview.** One KPI card per agent: sessions today and this week, last activity, cost this week (OpenCode, from `session_v2.cost`), Claude week verdict (existing `usage::pace`). A 14-day bar chart of sessions per agent per day in the holder colours the board already uses. "Busy now" list: opencode sessions with `time_busy` newer than `time_idle`, Antigravity conversations with `not_fully_idle`.
+2. **OpenCode.** Session table (title, project directory, agent, model, cost, tokens, updated, archived flag) with filter box, project filter and "include archived". Selecting a row opens the drawer with the transcript (user and assistant text, tool calls collapsed to one line each). Search box searches titles and message text (off the UI thread, limit 200 hits, newest first). Stats strip: cost and tokens per day (30 days), top projects, top models. Buttons: Resume in OpenCode (launch `opencode -s <id> <dir>`), Copy session id, Reveal directory. Phase 4: Rename, Archive or Unarchive, Delete (confirm).
+3. **Antigravity.** Conversations table from `conversation_summaries` (title, workspace, steps, status, last modified, agent), FTS search through `conversations_fts`, drawer with preview and summary. Skills list from `~/.agents/skills` with lock-file source and the SKILL.md shown in the drawer. MCP server count against the roughly 50-tool budget (agy-fleet-mcp's rule) with a warning above it. Phase 4: install skill from a GitHub repo, delete skill (confirm).
+4. **Claude.** The Claude week card (existing). Claude Code sessions from the JSONL transcripts: project directory, first user prompt, message count, last activity; drawer with the transcript text. Button: Resume (`claude --resume <id>` in the project directory). Claude Desktop MCP servers from `claude_desktop_config.json` with the error count from the MCP logs that `ops` already reads.
+5. **Cursor.** Local only (D3a): MCP servers from `~/.cursor/mcp.json`, the cursor-mcp inbox messages, and a note that spend and cloud agents are not read.
+6. **MCP configs.** Matrix: rows are fleet servers (registry plus anything configured anywhere), columns are Cursor, Claude Desktop, OpenCode, Antigravity IDE, Antigravity CLI. A cell shows configured, disabled or absent, and marks entries whose command or URL differs between clients or whose executable path does not exist (opencode-cli-mcp's config drift check). Phase 4: copy one server's entry to another client (backup, confirm).
+
+Board integration (Overview phase): a checkout card gets a small badge "opencode 2h", "agy 1d" or "claude 3d" for the newest agent session whose directory is that checkout, matched on the cleaned path. This uses the same index as the Overview, so it costs no extra scan.
+
+## MCP and CLI tools
+
+Flat names like the existing tools; all read-only unless marked.
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `devcraft_agents_overview` | none | Per-agent KPIs, 14-day counts, busy list, newest session per checkout |
+| `devcraft_opencode_sessions` | `query?`, `project?`, `include_archived?`, `limit?`, `offset?` | Session rows |
+| `devcraft_opencode_session` | `id`, `max_messages?` | Session row plus transcript text |
+| `devcraft_opencode_search` | `query`, `limit?`, `days?` | Hits: session id, title, role, time, snippet |
+| `devcraft_opencode_stats` | `days?` | Cost and tokens per day, per project, per model |
+| `devcraft_agy_conversations` | `query?`, `limit?` | Conversation rows (FTS when query is given) |
+| `devcraft_agy_skills` | `name?` | Skill list, or one skill with its SKILL.md |
+| `devcraft_claude_sessions` | `project?`, `limit?`, `id?` | Claude Code session rows, or one transcript |
+| `devcraft_mcp_matrix` | `server?` | The matrix, with drift and missing-path findings |
+| `devcraft_opencode_session_update` (write, Phase 4) | `id`, `title?`, `archived?` | Result of `opencode api` |
+| `devcraft_opencode_session_delete` (write, Phase 4) | `id`, `confirm` | Result of `opencode session delete` |
+| `devcraft_agy_skill_install` / `_delete` (write, Phase 4) | `repo` or `name`, `confirm` | Result |
+| `devcraft_mcp_copy_server` (write, Phase 4) | `server`, `from`, `to`, `confirm` | Backup path and result |
+
+The Window > Chat dock runs read-only tools without asking and waits for Allow once on the write tools; add the new names to `tool_read_only` accordingly.
+
+## Review focus
+
+- opencode v1 tables: every query uses `session_v2` / `session_message` / `session_part`. A test fixture contains stale v1 rows with a different title and asserts they never show.
+- Where opencode 2.x keeps message text: assistant `content` arrays are empty on tool-call turns; confirm from real rows whether text also lives in `session_part` before writing the transcript renderer, and cover both in fixtures.
+- Credential deny list: a test opens a fixture DB that has `account` and `credential` tables with marker values and asserts no tool output contains them.
+- Large DB: search on the real 15 GB file must return the first page in under 3 seconds or show progress; the UI thread never blocks (page fit and smoke tests run with no DB present).
+- Paths: Windows paths in `session_v2.directory`, `workspace_uris` (file URIs) and Claude's project slugs normalize to the same checkout path; `clean_display_path` for display.
+- Antigravity FTS: query syntax errors from user input (quotes, `*`, `-`) are caught and fall back to a LIKE search instead of failing.
+- MCP matrix: opencode's `mcp.servers` nesting and `disabled` flag, Claude's `mcpServers`, Cursor's `mcpServers`, Antigravity's format, all parsed by the same normalizer as agy-fleet-mcp's `normalize_server_entry`.
+
+---
+
+## Phase 0 - Foundations (0.5 day)
+
+### Task 0.1: Decisions recorded
+- [ ] D1 to D5 answered by Sandra and written into this file under "Decisions for Sandra".
+
+### Task 0.2: Dependency and module skeleton
+**Files:** `Cargo.toml` (workspace dep), `crates/devcraft-core/Cargo.toml`, `crates/devcraft-core/src/lib.rs`, new `crates/devcraft-core/src/agents/mod.rs`
+- [ ] Add rusqlite per D1. Confirm FTS5 is compiled in (`select sqlite_compileoption_used('ENABLE_FTS5')` in a test).
+- [ ] `agents::paths`: one struct with every source path above, overridable for tests and by env (`DEVCRAFT_OPENCODE_DB`, `DEVCRAFT_AGY_HOME`, `DEVCRAFT_CLAUDE_HOME`).
+- [ ] `agents::store`: `open_ro(path) -> Result<Connection, String>` with URI read-only mode, busy timeout 2 s, and the credential table deny list.
+- [ ] `devcraft_doctor` reports each agent source as present, missing or unreadable.
+- [ ] Tests: missing files give empty results with a note; deny list rejects the four opencode tables.
+
+### Task 0.3: Page shell
+**Files:** new `crates/devcraft-app/src/agents_ui.rs`, `crates/devcraft-app/src/main.rs`
+- [ ] `V_AGENTS`, `NavEntry`, dispatch arms, menu item, tab bar with empty tabs and their "not found at <path>" notes.
+- [ ] `agents_page_fits` test at 1100, 800, 600 points.
+
+## Phase 1 - OpenCode read-only (1.5 days)
+
+### Task 1.1: Core reader
+**Files:** new `crates/devcraft-core/src/agents/opencode.rs`, fixture builder in its tests
+- [ ] Interfaces: `SessionRow`, `list_sessions(conn, filter) -> Vec<SessionRow>`, `transcript(conn, id, max) -> Transcript`, `search(conn, query, limit, days) -> Vec<Hit>`, `stats(conn, days) -> Stats`.
+- [ ] Fixture DB built in the test from the real column lists above, including stale v1 rows and credential tables.
+- [ ] Tests first, then implementation: archived filter, project filter, cost sums, transcript order oldest-first, tool-call lines collapsed, search snippet around the hit, empty query rejected.
+
+### Task 1.2: Tools
+**Files:** `crates/devcraft-core/src/cockpit.rs`, `mcpb/manifest.json`
+- [ ] `devcraft_opencode_sessions`, `_session`, `_search`, `_stats` in dispatch, `tool_read_only`, `tool_specs`, manifest.
+- [ ] Cockpit tests on a temp root with the fixture DB.
+- [ ] Manual: `devcraft-mcp tool devcraft_opencode_search --args query=splat` against the real DB on Goliath, time it.
+
+### Task 1.3: OpenCode tab
+- [ ] Table, filter, drawer transcript, search box, stats strip, Resume / Copy id / Reveal buttons. Background loads with a spinner, like the git scan.
+- [ ] Today: one KPI "OpenCode this week: N sessions, cost" next to the Claude week card.
+
+## Phase 2 - Antigravity and Claude read-only (1 day)
+
+### Task 2.1: Antigravity reader and tab
+**Files:** new `crates/devcraft-core/src/agents/antigravity.rs`
+- [ ] Conversations list, FTS search with LIKE fallback, skills list and SKILL.md read, MCP server count vs budget.
+- [ ] Tools `devcraft_agy_conversations`, `devcraft_agy_skills`; tab as specified.
+
+### Task 2.2: Claude reader and tab
+**Files:** new `crates/devcraft-core/src/agents/claude.rs`
+- [ ] JSONL transcript reader (streaming, skips malformed lines), project slug to directory mapping, session rows, transcript text.
+- [ ] Claude Desktop MCP server list plus error counts from the logs `ops` already finds.
+- [ ] Tool `devcraft_claude_sessions`; tab with the existing Claude week card at the top.
+
+### Task 2.3: Cursor tab
+- [ ] `~/.cursor/mcp.json` servers, cursor-mcp inbox list with the message in the drawer, the D3 note.
+
+## Phase 3 - Cross-agent (1 day)
+
+### Task 3.1: MCP matrix
+**Files:** new `crates/devcraft-core/src/agents/mcp_matrix.rs`
+- [ ] One normalizer for the five client formats (port of agy-fleet-mcp `normalize_server_entry` and opencode-cli-mcp `_normalize_mcp`), registry read, drift and missing-path findings.
+- [ ] Tool `devcraft_mcp_matrix`; MCP configs tab with the grid and a findings list.
+
+### Task 3.2: Overview and board badges
+- [ ] `devcraft_agents_overview` built from the three readers (one cached index in memory, refreshed with the hilltop timer, never during smoke).
+- [ ] Overview tab; newest-session badge on Checkouts cards.
+
+## Phase 4 - Actions (1 day, only items approved under D4)
+
+- [ ] OpenCode rename / archive / unarchive via `opencode api` (PATCH `/api/session/{id}` with `title` or `archived`), delete via `opencode session delete <id>`. Confirm dialog for delete. If the background service is not running, say so and offer to start it with `opencode service start`.
+- [ ] Antigravity skill install from GitHub (git clone into a temp dir, copy, update lock file the way agy-mcp does) and delete (confirm, moves to a `_to_delete` folder first).
+- [ ] MCP copy-server: writes the target client file after a timestamped backup beside it, shows the diff before confirm. Never edits the fleet registry.
+- [ ] Write tools excluded from `tool_read_only`; Chat dock asks Allow once.
+
+## Phase 5 - Release (0.5 day)
+
+- [ ] README, HELP.md, PRD ("What it does" lines for the Agents area), TIERED_PLAN checklist, CHANGELOG, this plan's boxes.
+- [ ] Version 0.6.0 in the workspace `Cargo.toml`; mcpb manifest tool count.
+- [ ] Screenshots of the Agents tabs for the README (light and dark).
+- [ ] Release per the craft rules: per-user NSIS setup.exe and the plain exes as assets, no zip as the only download.
+
+## Estimate
+
+About 5 working days with agents, Phase 4 included (Phase 0: 0.5, 1: 1.5, 2: 1, 3: 1, 4: 1, 5: 0.5; less if D4 trims Phase 4). The longest risk is the opencode transcript format (where text lives in 2.x) and search speed on the 15 GB DB.
+
+## Out of scope for 0.6.0
+
+- Starting agent runs from DevCraft (opencode-cli-mcp's `opencode_runs`): the agents' own UIs and the Window > Chat dock cover this; revisit after 0.6.0.
+- Semantic (RAG) search over transcripts.
+- Cursor chat history (Cursor keeps it in per-workspace `state.vscdb`; undocumented format).
+- Antigravity live conversation control (needs the language-server CSRF token).
+- Any change to the Python MCP servers. Separate finding for opencode-cli-mcp: its depot still reads the frozen v1 tables (see the handover of this plan).
