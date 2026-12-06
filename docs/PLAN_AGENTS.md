@@ -27,8 +27,9 @@ Status: plan, 5 December 2026, reassessed 6 December 2026 (see "Reassessment 202
 
 | Source | Path | What is there |
 |---|---|---|
-| OpenCode 2.2.5 DB (Goliath; upstream is 2.4.5, see Reassessment) | `~/.local/share/opencode/opencode.db` | v2 tables `session_v2` (3074 rows, cost, tokens, agent, model, directory, time_archived), `session_message` (300k, `type` + JSON `data`), `session_part`, `project`. Indexes on `session_message(session_id, time_created, id)` and `(session_id, type, seq)`. The v1 tables `session`, `message`, `part` stopped updating on 2026-11-17 and must not be used. |
-| OpenCode CLI | `opencode` (scoop `versions/opencode2`) | `opencode api <op or METHOD path> --param --data` calls the running server with its own auth. `opencode session list/delete/export/import`. `opencode -s <id> <dir>` resumes a session. |
+| OpenCode DB (re-verified on 2.4.5, 2026-12-06) | `~/.local/share/opencode/opencode.db` | v2 tables `session_v2` (3074 rows, cost, tokens, agent, model, directory, time_archived), `session_message` (300k, `type` + JSON `data`), `session_part`, `project`. Indexes on `session_message(session_id, time_created, id)` and `(session_id, type, seq)`. The v1 tables `session`, `message`, `part` stopped updating on 2026-11-17 and must not be used. |
+| OpenCode text | `session_message`, `session_part` | User prose in `data.text`. Assistant entries (text, reasoning, tool) inline in `data.content` on older rows; newer rows leave `content` empty and store them as `session_part` rows (`type`, ordered by `ordinal`). Tool entries keep arguments in `state.input` (`path`, `oldString`, `newString`). Changed files in `data.snapshot.files`. Assistant messages total about 2.1 GB of JSON: a full-text pass is 30 s warm and minutes cold, so search needs a time-bounded first pass or an index (see Review focus). |
+| OpenCode CLI | `opencode` (scoop `versions/opencode2`, 2.4.5 since 2026-12-06) | `opencode api <op or METHOD path> --param --data` calls the background service with its own auth (on Goliath the service is the desktop app's bundled 2.4.3 CLI, `serve --service`). A 404 exits 1 with `HTTP 404 Not Found` on stderr. `opencode session list/delete/export/import`. `opencode -s <id> <dir>` resumes a session. 2.4.5 added `run --worktree` and `run --archived`. |
 | Antigravity | `~/.gemini/antigravity/conversation_summaries.db` | `conversation_summaries` (332 rows: title, preview, step_count, last_modified_time, workspace_uris, status, agent_name, parent) and an FTS5 table `conversations_fts` (959 chunks, user and agent bodies). |
 | Antigravity skills | `~/.agents/skills/`, `~/.agents/.skill-lock.json` | Skill folders with SKILL.md; lock file with sources. |
 | MCP configs | `~/.cursor/mcp.json`, `%APPDATA%/Claude/claude_desktop_config.json`, `~/.config/opencode/opencode.json`, `~/.gemini/antigravity/mcp_config.json`, `~/.gemini/antigravity-cli/mcp_config.json` | Per-client server lists (paths as used by agy-fleet-mcp). opencode 2.x nests servers under `mcp.servers` with `disabled`. |
@@ -40,6 +41,8 @@ Status: plan, 5 December 2026, reassessed 6 December 2026 (see "Reassessment 202
 Rust crates: `rusqlite` 0.43.0 is current on crates.io. Check in Task 0.2 that its `bundled` build includes FTS5 (needed only to query Antigravity's FTS table).
 
 ## Decisions for Sandra
+
+Decided 2026-12-06 (Sandra accepted the recommendations): D1 yes, rusqlite 0.43 bundled. D2 one Agents rail entry with tabs. D3 (a), Cursor tab local only for 0.6.0. D4 decided at the start of Phase 4 (no default was offered; Phases 0 to 3 do not depend on it). D5 agy-mcp and agy-fleet-mcp stay as they are.
 
 - **D1 - rusqlite.** devcraft-core has no SQLite dependency today. OpenCode and Antigravity data is only reachable through SQLite. Proposal: add `rusqlite = { version = "0.43", features = ["bundled"] }` to devcraft-core (bundled = no system SQLite needed on a naked PC; adds about a minute to a clean build). Alternative: shell out to `sqlite3.exe` (not on a naked PC, fragile parsing). Recommended: rusqlite bundled.
 - **D2 - Rail shape.** One rail entry "Agents" with tabs (Overview, OpenCode, Antigravity, Claude, Cursor, MCP configs), or one rail entry per agent. The rail already has 21 fixed entries plus the optional Lunch page. Recommended: one entry with tabs.
@@ -87,7 +90,7 @@ The Window > Chat dock runs read-only tools without asking and waits for Allow o
 - opencode v1 tables: every query uses `session_v2` / `session_message` / `session_part`. A test fixture contains stale v1 rows with a different title and asserts they never show.
 - Where opencode 2.x keeps message text: assistant `content` arrays are empty on tool-call turns; confirm from real rows whether text also lives in `session_part` before writing the transcript renderer, and cover both in fixtures.
 - Credential deny list: a test opens a fixture DB that has `account` and `credential` tables with marker values and asserts no tool output contains them.
-- Large DB: search on the real 15 GB file must return the first page in under 3 seconds or show progress; the UI thread never blocks (page fit and smoke tests run with no DB present).
+- Large DB: search on the real 15 GB file must return the first page in under 3 seconds or show progress; the UI thread never blocks (page fit and smoke tests run with no DB present). opencode-cli-mcp's depot (2026-12-06) reached 0.4 s for 10 hits by filtering on prose in SQL (`json_each` over `data.content` after a cheap raw `LIKE`) and widening newest-first (30 days, 180 days, all); terms with few hits still pay the full pass. For DevCraft, consider an FTS5 sidecar in `.devcraft`, filled incrementally over the `session_message_time_created_idx` index.
 - Paths: Windows paths in `session_v2.directory`, `workspace_uris` (file URIs) and Claude's project slugs normalize to the same checkout path; `clean_display_path` for display.
 - Antigravity FTS: query syntax errors from user input (quotes, `*`, `-`) are caught and fall back to a LIKE search instead of failing.
 - MCP matrix: opencode's `mcp.servers` nesting and `disabled` flag, Claude's `mcpServers`, Cursor's `mcpServers`, Antigravity's format, all parsed by the same normalizer as agy-fleet-mcp's `normalize_server_entry`.
@@ -97,10 +100,10 @@ The Window > Chat dock runs read-only tools without asking and waits for Allow o
 ## Phase 0 - Foundations (0.5 day)
 
 ### Task 0.1: Decisions recorded
-- [ ] D1 to D5 answered by Sandra and written into this file under "Decisions for Sandra".
+- [x] D1, D2, D3 and D5 answered by Sandra on 2026-12-06 and written into this file under "Decisions for Sandra". D4 waits for Phase 4.
 
 ### Task 0.1b: Re-verify opencode facts on the installed version
-- [ ] Goliath runs opencode 2.2.5; upstream is 2.4.5 (scoop `versions/opencode2` has it). If Sandra has upgraded, re-run the schema and index checks behind the "Verified facts" table (table and column names, v1 tables still frozen, `session_message.type` values, `opencode api` and `opencode session` subcommands) and update the table before writing readers.
+- [x] 2026-12-06: scoop opencode2 upgraded 2.2.5 -> 2.4.5. Columns of `session_v2`, `session_message`, `session_part` unchanged; v1 tables still frozen at 2026-11-17; new table `blob_v2` (not used here); migration `20261203211648_session_parent_time_updated` applied. CLI subcommands as in the table. opencode-cli-mcp verified end to end against a 2.4.5 serve.
 
 ### Task 0.2: Dependency and module skeleton
 **Files:** `Cargo.toml` (workspace dep), `crates/devcraft-core/Cargo.toml`, `crates/devcraft-core/src/lib.rs`, new `crates/devcraft-core/src/agents/mod.rs`
@@ -195,4 +198,5 @@ Checked against the repo and Goliath the morning after the plan was written.
 - Corrected above: view numbering (Agents 21, Lunch moves to 22), the rail count, DevCraft's existing network use (Lunch fetches with curl), and secret masking for MCP configs (reuse `nssm::masked_env`).
 - opencode: Goliath is on 2.2.5 (installed 2026-11-07, local scoop buckets out of date); upstream is 2.4.5 (2026-12-04). Release notes 2.2.6 to 2.4.5 show no change to the `/api/session` routes, serve auth, or the `run` flags used here. Relevant behaviour changes: 2.4.2 made a prompt to an archived session unarchive it and 2.4.4 reverted that; 2.4.3 fixed `session.update` ignoring `archived` in the plugin host; 2.2.6 added `opencode run --archived` and `--worktree`, and serve refuses browser requests to `/api/*` from disallowed origins (not an issue for CLI or httpx clients); 2.4.0 deletes stored blobs after a week. Database schema changes are not in release notes, hence Task 0.1b.
 - opencode-cli-mcp: its depot (search, stats, export, RAG index, offline rename, archive and delete) still reads the v1 `session` / `message` / `part` tables, frozen since 2026-11-17. Not fixed yet.
-- Decisions D1 to D5: still open.
+- Decisions D1 to D5: still open on the morning of 2026-12-06; D1, D2, D3, D5 decided later that day (see "Decisions for Sandra").
+- Later on 2026-12-06: opencode upgraded to 2.4.5 and re-verified (Task 0.1b). opencode-cli-mcp's depot fixed for the 2.x tables (`aa99966`); its `depot.iter_entries` and `snapshot_files` are the reference for how 2.x stores text, tools and changed files.
