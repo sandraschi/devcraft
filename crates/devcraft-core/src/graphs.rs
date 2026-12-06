@@ -140,7 +140,10 @@ pub fn measure(root: &Path) -> GraphSnap {
         }
     });
     let pieces = lock(&pieces);
-    let mut snap = assemble(Utc::now().date_naive(), &pieces);
+    // Local, not UTC: git reports commit days in the committer's local time,
+    // so with a UTC "today" the hour after local midnight dropped today's
+    // commits as future days (seen 2026-12-07 00:50 Vienna).
+    let mut snap = assemble(chrono::Local::now().date_naive(), &pieces);
     snap.generated = Utc::now().to_rfc3339();
     snap
 }
