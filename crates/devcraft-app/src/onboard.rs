@@ -344,7 +344,7 @@ mod tests {
     #[test]
     fn steps_advance_only_when_valid() {
         let root = temp_root("steps");
-        let mut state = OnboardState::new(&root, "D:\\Dev\\repos");
+        let mut state = OnboardState::new(&root, "C:\\fleet");
         assert!(!state.try_next());
         state.root_ok = true;
         assert!(state.try_next());
@@ -361,7 +361,7 @@ mod tests {
     #[test]
     fn draft_numbers_gate_the_save() {
         let root = temp_root("draft");
-        let mut state = OnboardState::new(&root, "D:\\Dev\\repos");
+        let mut state = OnboardState::new(&root, "C:\\fleet");
         assert!(state.draft.numbers_ok());
         state.draft.sched_digest_mins = "soon".into();
         assert!(!state.draft.numbers_ok());

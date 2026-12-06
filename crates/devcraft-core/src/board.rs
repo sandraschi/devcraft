@@ -419,15 +419,15 @@ mod tests {
         assert!(!task_key_ok("bc-12"));
         assert!(!task_key_ok("BC-01"));
         let porcelain = "\
-worktree D:/Dev/repos/celcraft
+worktree C:/fleet/celcraft
 HEAD abc
 branch refs/heads/main
 
-worktree D:/Dev/repos/celcraft-fix
+worktree C:/fleet/celcraft-fix
 HEAD def
 branch refs/heads/fix
 ";
-        let children = child_worktrees(porcelain, Path::new("D:/Dev/repos/celcraft"));
+        let children = child_worktrees(porcelain, Path::new("C:/fleet/celcraft"));
         assert_eq!(children.len(), 1);
         assert_eq!(children[0].name, "celcraft-fix");
         assert_eq!(children[0].branch, "fix");

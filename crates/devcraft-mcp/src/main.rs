@@ -36,7 +36,7 @@ struct Cli {
     /// Run as MCP 2026-07-28 stdio server
     #[arg(long)]
     mcp: bool,
-    /// Override the fleet workspace root (default: DEVCRAFT_ROOT, ancestor walk, or D:\Dev\repos)
+    /// Override the fleet workspace root (default: DEVCRAFT_ROOT, ancestor walk, or the working directory)
     #[arg(long, global = true)]
     root: Option<PathBuf>,
 }

@@ -4785,7 +4785,7 @@ mod tests {
     #[test]
     fn report_paths_stay_compact() {
         assert_eq!(
-            short_path("D:\\Dev\\repos\\mcp-central-docs\\operations\\fleet-status.md"),
+            short_path("C:\\fleet\\mcp-central-docs\\operations\\fleet-status.md"),
             "…/operations/fleet-status.md"
         );
         assert_eq!(short_path("a/b"), "a/b");
@@ -4904,7 +4904,7 @@ Repos scanned: 2
             animate_backdrop: false,
             app: "devcraft".to_string(),
         };
-        app.root_label = r"D:\Dev\repos".to_string();
+        app.root_label = r"C:\fleet".to_string();
         app.claude_pace = Some((
             std::time::Instant::now(),
             sample_pace(Some(60.0), 0),
@@ -5066,7 +5066,7 @@ Repos scanned: 2
 
     fn sample_services() -> Vec<devcraft_core::nssm::NssmService> {
         devcraft_core::nssm::parse_list(
-            r#"[{"name":"advanced-memory-mcp-daemon","display_name":"advanced-memory-mcp-daemon","state":"Running","start_mode":"Auto","account":"LocalSystem","pid":6400,"app_pids":[34212,75752,85340],"application":"D:\\Dev\\repos\\advanced-memory-mcp\\.venv\\Scripts\\python.exe","parameters":"-m advanced_memory.cli.main mcp --transport streamable-http --host 127.0.0.1 --port 10732 --rest-port 10705","directory":"D:\\Dev\\repos\\advanced-memory-mcp","stdout":"D:\\Dev\\repos\\advanced-memory-mcp\\logs\\daemon-service-stdout.log","stderr":"","exit_action":"Restart","env_extra":["VIRTUAL_ENV=C:\\dev\\repos\\advanced-memory-mcp\\.venv","INTEL_REPORTS_HUB_PASS=intel"],"listening":[10705,10732]},
+            r#"[{"name":"advanced-memory-mcp-daemon","display_name":"advanced-memory-mcp-daemon","state":"Running","start_mode":"Auto","account":"LocalSystem","pid":6400,"app_pids":[34212,75752,85340],"application":"C:\\fleet\\advanced-memory-mcp\\.venv\\Scripts\\python.exe","parameters":"-m advanced_memory.cli.main mcp --transport streamable-http --host 127.0.0.1 --port 10732 --rest-port 10705","directory":"C:\\fleet\\advanced-memory-mcp","stdout":"C:\\fleet\\advanced-memory-mcp\\logs\\daemon-service-stdout.log","stderr":"","exit_action":"Restart","env_extra":["VIRTUAL_ENV=C:\\dev\\repos\\advanced-memory-mcp\\.venv","INTEL_REPORTS_HUB_PASS=intel"],"listening":[10705,10732]},
             {"name":"advanced-memory-mcp","state":"Stopped","start_mode":"Disabled","pid":0,"app_pids":[],"application":"D:\\Dev\\x\\uvicorn.exe","parameters":"app --port 10705","listening":[]}]"#,
         )
         .unwrap()

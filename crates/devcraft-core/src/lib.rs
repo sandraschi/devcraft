@@ -43,8 +43,9 @@ pub fn clean_display_path(path: &Path) -> String {
     raw.strip_prefix(r"\\?\").unwrap_or(&raw).to_string()
 }
 
-/// Resolve the fleet workspace root (`D:\Dev\repos`) whether called from root,
-/// inside a sibling repo, or launched from an IDE install directory.
+/// Resolve the fleet workspace root (the folder that holds the repos and `mcp-central-docs`).
+/// Order: `DEVCRAFT_ROOT`, then the nearest ancestor of the working directory that holds
+/// `mcp-central-docs`, then the working directory itself. No machine-specific default.
 pub fn resolve_workspace_root() -> PathBuf {
     if let Ok(env_root) = std::env::var("DEVCRAFT_ROOT") {
         let trimmed = env_root.trim();
@@ -61,10 +62,6 @@ pub fn resolve_workspace_root() -> PathBuf {
                 return ancestor.to_path_buf();
             }
         }
-    }
-    let windows_fleet = PathBuf::from(r"D:\Dev\repos");
-    if windows_fleet.join("mcp-central-docs").is_dir() {
-        return windows_fleet;
     }
     std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
 }

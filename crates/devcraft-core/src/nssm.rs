@@ -1159,8 +1159,8 @@ pub fn control(name: &str, action: Control, elevate: bool) -> Result<ActionOutco
 mod tests {
     use super::*;
 
-    const SAMPLE: &str = r#"[{"name":"speech-mcp","display_name":"speech-mcp","description":"","state":"Running","start_mode":"Auto","account":"LocalSystem","pid":63176,"app_pids":[25056],"application":"D:\\Dev\\repos\\speech-mcp\\.venv\\Scripts\\python.exe","parameters":"-m speech_mcp.webapp","directory":"D:\\Dev\\repos\\speech-mcp","stdout":"D:\\Dev\\repos\\speech-mcp\\logs\\service-stdout.log","stderr":"","exit_action":"Restart","env_extra":[],"listening":[10770,10771]},
-    {"name":"advanced-memory-mcp","display_name":"advanced-memory-mcp","description":null,"state":"Stopped","start_mode":"Disabled","account":"LocalSystem","pid":0,"app_pids":[],"application":"D:\\Dev\\repos\\advanced-memory-mcp\\.venv\\Scripts\\uvicorn.exe","parameters":"advanced_memory.server:app --host 127.0.0.1 --port 10705","directory":"D:\\Dev\\repos\\advanced-memory-mcp","stdout":null,"stderr":null,"exit_action":"Restart","env_extra":"PYTHONUTF8=1","listening":[]}]"#;
+    const SAMPLE: &str = r#"[{"name":"speech-mcp","display_name":"speech-mcp","description":"","state":"Running","start_mode":"Auto","account":"LocalSystem","pid":63176,"app_pids":[25056],"application":"C:\\fleet\\speech-mcp\\.venv\\Scripts\\python.exe","parameters":"-m speech_mcp.webapp","directory":"C:\\fleet\\speech-mcp","stdout":"C:\\fleet\\speech-mcp\\logs\\service-stdout.log","stderr":"","exit_action":"Restart","env_extra":[],"listening":[10770,10771]},
+    {"name":"advanced-memory-mcp","display_name":"advanced-memory-mcp","description":null,"state":"Stopped","start_mode":"Disabled","account":"LocalSystem","pid":0,"app_pids":[],"application":"C:\\fleet\\advanced-memory-mcp\\.venv\\Scripts\\uvicorn.exe","parameters":"advanced_memory.server:app --host 127.0.0.1 --port 10705","directory":"C:\\fleet\\advanced-memory-mcp","stdout":null,"stderr":null,"exit_action":"Restart","env_extra":"PYTHONUTF8=1","listening":[]}]"#;
 
     fn running(name: &str) -> NssmService {
         NssmService {
@@ -1327,7 +1327,7 @@ mod tests {
     fn validates_specs() {
         let good = ServiceSpec {
             name: "demo-mcp".into(),
-            application: "D:\\Dev\\repos\\demo\\.venv\\Scripts\\python.exe".into(),
+            application: "C:\\fleet\\demo\\.venv\\Scripts\\python.exe".into(),
             parameters: "-m demo --config \"D:\\a b\\c.yaml\"".into(),
             env_extra: vec!["PYTHONUTF8=1".into()],
             start_mode: "delayed".into(),
@@ -1378,7 +1378,7 @@ mod tests {
             name: "demo-mcp".into(),
             application: "C:\\Program Files\\Demo\\demo.exe".into(),
             parameters: "--config \"D:\\a b\\c.yaml\" --name 'x'".into(),
-            directory: "D:\\Dev\\repos\\demo".into(),
+            directory: "C:\\fleet\\demo".into(),
             description: "Sandra's demo".into(),
             ..ServiceSpec::default()
         };
@@ -1388,7 +1388,7 @@ mod tests {
         assert!(script.contains("Nssm install $name 'C:\\Program Files\\Demo\\demo.exe'"));
         assert!(script
             .contains("-Name AppParameters -Value '--config \"D:\\a b\\c.yaml\" --name ''x'''"));
-        assert!(script.contains("-Name AppDirectory -Value 'D:\\Dev\\repos\\demo'"));
+        assert!(script.contains("-Name AppDirectory -Value 'C:\\fleet\\demo'"));
         assert!(script.contains("Nssm set $name Start SERVICE_AUTO_START"));
         assert!(script.contains("-Description 'Sandra''s demo'"));
         assert!(script.contains("already exists"));
@@ -1451,13 +1451,13 @@ mod tests {
         let env = vec![
             "PORT=10756".to_string(),
             "SPEECH_MCP_PORT=10909".to_string(),
-            "HOME=C:\\Users\\sandr".to_string(),
+            "HOME=C:\\Users\\demo".to_string(),
             "INTEL_REPORTS_HUB_PASS=intel".to_string(),
             "OPENAI_API_KEY=sk-x".to_string(),
         ];
         assert_eq!(env_ports(&env), vec![10756, 10909]);
         let shown = masked_env(&env);
-        assert_eq!(shown[2], "HOME=C:\\Users\\sandr");
+        assert_eq!(shown[2], "HOME=C:\\Users\\demo");
         assert_eq!(shown[3], "INTEL_REPORTS_HUB_PASS=***");
         assert_eq!(shown[4], "OPENAI_API_KEY=***");
         let svc = parse_list(
