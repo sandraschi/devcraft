@@ -40,7 +40,7 @@ DevCraft is organized into three crates:
   - **`setup`**: First-run onboarding answers in `{workspace}/.devcraft/setup.json`: gh account, seven scan flags, digest/HTML timetables, stale threshold. Missing file means not onboarded yet and every reader falls back to compiled defaults.
 - **`devcraft-mcp`**: Universal CLI (`status`, `audit`, `snapshot`, `ports`, `discover`, `skills`, `tool`, `serve`) and MCP 2026-07-28 `stdio` JSON-RPC server (`--mcp`). `tool` accepts `--repo/--holder/--ide/--query/--hours/--limit/--gh-account/--scan-*/--sched-*/--staleness-hours` depending on the tool (dashes, not underscores).
 - **`devcraft-app`**: 22-view `egui` desktop workstation (the Lunch view is optional) built on `craft-biz-ui` (`Today`, `Week`, `Graphs`, `Checkouts`, `Git`, `GitHub`, `Docker`, `Reports`, `Craft apps`, `Upstream`, `Claims`, `Ports`, `Time machine`, `Sandbox`, `Services`, `Tasks`, `Logs`, `Telemetry`, `Workflows`, `Memory`, `LLM & Settings`).
-- **`adn`** (`devcraft-core/src/adn.rs`): Read-only `advanced-memory-mcp` connector. `GET /health` on `127.0.0.1:10732`, streamable-HTTP handshake + `adn_search`, `sc.exe` service probe, workspace file probe. Never opens the SQLite/LanceDB files.
+- **`adn`** (`devcraft-core/src/adn.rs`): Read-only `advanced-memory-mcp` connector. `GET /health` on `127.0.0.1:10732`, streamable-HTTP handshake + `adn_search`, `sc.exe` service probe, workspace file probe. Never opens the SQLite/LanceDB files. Set `DEVCRAFT_ADN_URL` (for example `http://127.0.0.1:11261`) to search WikiCraft's vault instead, served by `wikicraft-mcp --adn-aliases serve`; servers without MCP sessions are supported.
 
 ---
 
@@ -85,6 +85,8 @@ cargo run -p devcraft-mcp -- tool devcraft_doctor
 # Memory / advanced-memory-mcp (read-only, daemon on 127.0.0.1:10732)
 cargo run -p devcraft-mcp -- tool devcraft_adn_status
 cargo run -p devcraft-mcp -- tool devcraft_adn_search --query fleet --limit 2
+# Same against WikiCraft vault spaces (wikicraft-mcp --adn-aliases serve on 11261)
+$env:DEVCRAFT_ADN_URL = 'http://127.0.0.1:11261'; cargo run -p devcraft-mcp -- tool devcraft_adn_status
 
 # Onboarding answers (same file the setup wizard writes)
 cargo run -p devcraft-mcp -- tool devcraft_setup_get

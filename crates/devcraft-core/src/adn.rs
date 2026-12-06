@@ -1,7 +1,9 @@
-//! Read-only connector to advanced-memory-mcp.
+//! Read-only connector to the note store's MCP endpoint: advanced-memory-mcp (memops) by
+//! default, or WikiCraft's vault tools (`wikicraft-mcp --adn-aliases serve`) when
+//! `DEVCRAFT_ADN_URL` points there, e.g. `http://127.0.0.1:11261`.
 //!
-//! The daemon owns SQLite + LanceDB. DevCraft never opens the DB file.
-//! It probes `http://127.0.0.1:10732/health` over a plain TCP socket
+//! The daemon owns its database. DevCraft never opens the DB file.
+//! It probes `<endpoint>/health` over a plain TCP socket
 //! (no new deps) and reports service state + workspace file sizes.
 //! Search does the MCP streamable-HTTP handshake (initialize,
 //! notifications/initialized, tools/call) for `adn_search` and returns
@@ -16,22 +18,76 @@ use std::time::Duration;
 
 pub const ADN_HOST: &str = "127.0.0.1";
 pub const ADN_PORT: u16 = 10732;
+/// Overrides the endpoint: `http://host:port[/path]` or `host:port`.
+pub const ADN_URL_ENV: &str = "DEVCRAFT_ADN_URL";
 const TIMEOUT_MS: u64 = 2500;
 
-fn addr() -> SocketAddr {
-    format!("{ADN_HOST}:{ADN_PORT}")
-        .parse()
-        .unwrap_or_else(|_| SocketAddr::from(([127, 0, 0, 1], 10732)))
+/// Where the note store's MCP server listens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Endpoint {
+    pub host: String,
+    pub port: u16,
 }
 
-fn raw_post(path: &str, session: Option<&str>, body: &str) -> Option<(u16, Vec<String>, String)> {
-    let sock = addr();
+impl Endpoint {
+    fn label(&self) -> String {
+        format!("{}:{}", self.host, self.port)
+    }
+}
+
+fn default_endpoint() -> Endpoint {
+    Endpoint {
+        host: ADN_HOST.to_string(),
+        port: ADN_PORT,
+    }
+}
+
+/// Parse `http://host:port[/path]` or `host:port`; anything unusable gives the default.
+pub fn parse_endpoint(raw: Option<&str>) -> Endpoint {
+    let Some(raw) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return default_endpoint();
+    };
+    let rest = raw
+        .strip_prefix("http://")
+        .or_else(|| raw.strip_prefix("https://"))
+        .unwrap_or(raw);
+    let authority = rest.split('/').next().unwrap_or(rest);
+    match authority.rsplit_once(':') {
+        Some((host, port)) if !host.is_empty() => match port.parse::<u16>() {
+            Ok(port) => Endpoint {
+                host: host.to_string(),
+                port,
+            },
+            Err(_) => default_endpoint(),
+        },
+        _ => default_endpoint(),
+    }
+}
+
+/// The endpoint in use: `DEVCRAFT_ADN_URL` if set, else the memops daemon.
+pub fn endpoint() -> Endpoint {
+    parse_endpoint(std::env::var(ADN_URL_ENV).ok().as_deref())
+}
+
+fn addr(ep: &Endpoint) -> Option<SocketAddr> {
+    use std::net::ToSocketAddrs;
+    (ep.host.as_str(), ep.port).to_socket_addrs().ok()?.next()
+}
+
+fn raw_post(
+    ep: &Endpoint,
+    path: &str,
+    session: Option<&str>,
+    body: &str,
+) -> Option<(u16, Vec<String>, String)> {
+    let sock = addr(ep)?;
     let timeout = Duration::from_millis(TIMEOUT_MS);
     let mut stream = TcpStream::connect_timeout(&sock, timeout).ok()?;
     let _ = stream.set_read_timeout(Some(timeout));
     let _ = stream.set_write_timeout(Some(timeout));
     let mut head = format!(
-        "POST {path} HTTP/1.1\r\nHost: {ADN_HOST}:{ADN_PORT}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nMCP-Protocol-Version: 2025-11-25\r\nContent-Length: {}\r\nConnection: close\r\n",
+        "POST {path} HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nMCP-Protocol-Version: 2025-11-25\r\nContent-Length: {}\r\nConnection: close\r\n",
+        ep.label(),
         body.len()
     );
     if let Some(s) = session {
@@ -61,17 +117,19 @@ fn raw_post(path: &str, session: Option<&str>, body: &str) -> Option<(u16, Vec<S
     Some((status, headers, body_text))
 }
 
-fn probe_tcp(path: &str, method: &str, body: Option<&str>) -> Option<(u16, String)> {
+fn probe_tcp(ep: &Endpoint, path: &str, method: &str, body: Option<&str>) -> Option<(u16, String)> {
     if method == "POST" {
-        return raw_post(path, None, body.unwrap_or("")).map(|(c, _, b)| (c, b));
+        return raw_post(ep, path, None, body.unwrap_or("")).map(|(c, _, b)| (c, b));
     }
-    let sock = addr();
+    let sock = addr(ep)?;
     let timeout = Duration::from_millis(TIMEOUT_MS);
     let mut stream = TcpStream::connect_timeout(&sock, timeout).ok()?;
     let _ = stream.set_read_timeout(Some(timeout));
     let _ = stream.set_write_timeout(Some(timeout));
-    let request =
-        format!("GET {path} HTTP/1.1\r\nHost: {ADN_HOST}:{ADN_PORT}\r\nConnection: close\r\n\r\n");
+    let request = format!(
+        "GET {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+        ep.label()
+    );
     stream.write_all(request.as_bytes()).ok()?;
     let mut raw = String::new();
     stream.read_to_string(&mut raw).ok()?;
@@ -167,9 +225,11 @@ fn workspace_files(root: &Path) -> Value {
 
 /// `devcraft_adn_status` payload. Read-only, never touches the DB.
 pub fn status(root: &Path) -> Value {
+    let ep = endpoint();
     let svc = service_state();
     let files = workspace_files(root);
-    match probe_tcp("/health", "GET", None) {
+    let url = format!("http://{}/mcp", ep.label());
+    match probe_tcp(&ep, "/health", "GET", None) {
         Some((code, body)) => {
             let parsed: Value = serde_json::from_str(&body).unwrap_or(json!({"raw": body}));
             json!({
@@ -178,22 +238,31 @@ pub fn status(root: &Path) -> Value {
                 "health": parsed,
                 "service": svc,
                 "files": files,
-                "endpoint": format!("http://{ADN_HOST}:{ADN_PORT}/mcp"),
+                "endpoint": url,
             })
         }
         None => json!({
             "up": false,
             "http_code": 0,
-            "note": "daemon not reachable on 127.0.0.1:10732. Start the NSSM service advanced-memory-mcp-daemon.",
+            "note": format!(
+                "note store not reachable on {}. For memops start the NSSM service advanced-memory-mcp-daemon; for WikiCraft run wikicraft-mcp --adn-aliases serve and set {ADN_URL_ENV}.",
+                ep.label()
+            ),
             "service": svc,
             "files": files,
-            "endpoint": format!("http://{ADN_HOST}:{ADN_PORT}/mcp"),
+            "endpoint": url,
         }),
     }
 }
 
 /// `devcraft_adn_search` payload. Handshake + `adn_search` tools/call.
 pub fn search(query: &str, limit: usize) -> Value {
+    search_at(&endpoint(), query, limit)
+}
+
+/// `search` against a given endpoint. A server that issues no session id (WikiCraft's
+/// `serve` is stateless) is searched without one.
+pub fn search_at(ep: &Endpoint, query: &str, limit: usize) -> Value {
     let q = query.trim();
     if q.is_empty() {
         return json!({"up": false, "error": "give a search query"});
@@ -209,21 +278,19 @@ pub fn search(query: &str, limit: usize) -> Value {
         }
     })
     .to_string();
-    let (code, headers, body) = match raw_post("/mcp", None, &init) {
+    let (code, headers, body) = match raw_post(ep, "/mcp", None, &init) {
         Some(v) => v,
         None => {
-            return json!({"up": false, "query": q, "note": "daemon not reachable on 127.0.0.1:10732"})
+            return json!({"up": false, "query": q, "note": format!("note store not reachable on {}", ep.label())})
         }
     };
     if !(200..300).contains(&code) {
         return json!({"up": false, "http_code": code, "query": q, "result": sse_json(&body)});
     }
     let sid = session_id(&headers);
-    if sid.is_empty() {
-        return json!({"up": false, "query": q, "error": "daemon gave no session id", "result": sse_json(&body)});
-    }
+    let session = (!sid.is_empty()).then_some(sid.as_str());
     let ack = json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string();
-    let _ = raw_post("/mcp", Some(&sid), &ack);
+    let _ = raw_post(ep, "/mcp", session, &ack);
     let rpc = json!({
         "jsonrpc": "2.0",
         "id": 2,
@@ -231,11 +298,115 @@ pub fn search(query: &str, limit: usize) -> Value {
         "params": {"name": "adn_search", "arguments": {"op": {"operation": "query", "text": q, "page_size": limit}}}
     })
     .to_string();
-    match raw_post("/mcp", Some(&sid), &rpc) {
+    match raw_post(ep, "/mcp", session, &rpc) {
         Some((call_code, _, call_body)) => {
             let parsed = sse_json(&call_body);
             json!({"up": (200..300).contains(&call_code), "http_code": call_code, "query": q, "result": parsed})
         }
         None => json!({"up": false, "query": q, "note": "daemon dropped the search call"}),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    #[test]
+    fn endpoint_defaults_to_the_memops_daemon() {
+        let ep = parse_endpoint(None);
+        assert_eq!((ep.host.as_str(), ep.port), ("127.0.0.1", 10732));
+        assert_eq!(parse_endpoint(Some("  ")).port, 10732);
+    }
+
+    #[test]
+    fn endpoint_accepts_url_or_host_port() {
+        let a = parse_endpoint(Some("http://127.0.0.1:11261/mcp"));
+        assert_eq!((a.host.as_str(), a.port), ("127.0.0.1", 11261));
+        let b = parse_endpoint(Some("localhost:9000"));
+        assert_eq!((b.host.as_str(), b.port), ("localhost", 9000));
+        let bad = parse_endpoint(Some("http://no-port-here"));
+        assert_eq!(
+            bad.port, 10732,
+            "an unusable value falls back to the default"
+        );
+    }
+
+    /// A server that answers every POST with one JSON body and no Mcp-Session-Id header,
+    /// as WikiCraft's `serve` does.
+    fn stateless_server(reply: &'static str) -> (Endpoint, std::thread::JoinHandle<Vec<String>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let handle = std::thread::spawn(move || {
+            let mut seen = Vec::new();
+            // Never wait forever: a client that gives up early must fail the test, not hang it.
+            listener.set_nonblocking(true).unwrap();
+            let deadline = std::time::Instant::now() + Duration::from_secs(20);
+            for _ in 0..3 {
+                let mut s = loop {
+                    match listener.accept() {
+                        Ok((s, _)) => break s,
+                        Err(_) if std::time::Instant::now() < deadline => {
+                            std::thread::sleep(Duration::from_millis(10))
+                        }
+                        Err(_) => return seen,
+                    }
+                };
+                s.set_nonblocking(false).unwrap();
+                s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                // Read the whole request (headers, then Content-Length bytes of body). Closing
+                // with unread bytes makes Windows reset the connection under the client.
+                let mut req = Vec::new();
+                let mut buf = [0u8; 4096];
+                loop {
+                    let n = s.read(&mut buf).unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    req.extend_from_slice(&buf[..n]);
+                    let text = String::from_utf8_lossy(&req);
+                    if let Some((head, body)) = text.split_once("\r\n\r\n") {
+                        let want = head
+                            .lines()
+                            .find_map(|l| {
+                                l.to_lowercase()
+                                    .strip_prefix("content-length:")
+                                    .and_then(|v| v.trim().parse::<usize>().ok())
+                            })
+                            .unwrap_or(0);
+                        if body.len() >= want {
+                            break;
+                        }
+                    }
+                }
+                seen.push(String::from_utf8_lossy(&req).into_owned());
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    reply.len(),
+                    reply
+                );
+                s.write_all(resp.as_bytes()).unwrap();
+            }
+            seen
+        });
+        (
+            Endpoint {
+                host: "127.0.0.1".into(),
+                port,
+            },
+            handle,
+        )
+    }
+
+    #[test]
+    fn search_works_against_a_server_without_sessions() {
+        let (ep, h) = stateless_server(r#"{"jsonrpc":"2.0","id":2,"result":{"ok":true}}"#);
+        let r = search_at(&ep, "wikicraft", 3);
+        let seen = h.join().unwrap();
+        assert_eq!(seen.len(), 3, "initialize, initialized, tools/call: {r}");
+        assert_eq!(r["up"], true, "{r}");
+        assert_eq!(r["result"]["result"]["ok"], true);
+        assert!(seen[2].contains("\"adn_search\""));
+        assert!(!seen[2].to_lowercase().contains("mcp-session-id"));
     }
 }
