@@ -29,3 +29,6 @@ eframe = "0.37"
 egui = "0.37"
 chrono = { version = "0.4", features = ["serde", "clock"] }
 walkdir = "2.5"
+# Agents area: read-only access to OpenCode and Antigravity SQLite stores.
+# `bundled` compiles SQLite in (no system library on a naked PC; FTS5 included).
+rusqlite = { version = "0.43", features = ["bundled"] }

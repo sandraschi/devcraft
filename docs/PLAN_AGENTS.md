@@ -107,17 +107,20 @@ The Window > Chat dock runs read-only tools without asking and waits for Allow o
 
 ### Task 0.2: Dependency and module skeleton
 **Files:** `Cargo.toml` (workspace dep), `crates/devcraft-core/Cargo.toml`, `crates/devcraft-core/src/lib.rs`, new `crates/devcraft-core/src/agents/mod.rs`
-- [ ] Add rusqlite per D1. Confirm FTS5 is compiled in (`select sqlite_compileoption_used('ENABLE_FTS5')` in a test).
-- [ ] `agents::paths`: one struct with every source path above, overridable for tests and by env (`DEVCRAFT_OPENCODE_DB`, `DEVCRAFT_AGY_HOME`, `DEVCRAFT_CLAUDE_HOME`).
-- [ ] `agents::store`: `open_ro(path) -> Result<Connection, String>` with URI read-only mode, busy timeout 2 s, and the credential table deny list.
-- [ ] `devcraft_doctor` reports each agent source as present, missing or unreadable.
-- [ ] Tests: missing files give empty results with a note; deny list rejects the four opencode tables.
+- [x] Add rusqlite per D1 (0.43, bundled). FTS5 is compiled in (test `fts5_is_compiled_in`).
+- [x] `agents::paths`: `AgentPaths::from_env` (pure, tested on Windows and Unix layouts) and `discover()`, with `DEVCRAFT_OPENCODE_DB`, `DEVCRAFT_AGY_HOME`, `DEVCRAFT_CLAUDE_HOME`; home from `USERPROFILE` or `HOME`, Claude Desktop from `APPDATA`, Application Support or the XDG config folder. No drive letters anywhere (test `no_drive_letters_without_a_home`).
+- [x] `agents::store`: `open_ro` uses `SQLITE_OPEN_READ_ONLY` (same guarantee as a `?mode=ro` URI, no URI encoding of Windows paths), busy timeout 2 s. `prepare` refuses the four credential tables and a bare `*` column list; string literals are not mistaken for table names.
+- [x] `devcraft_doctor` gains `agents`: each source with path and present or missing. Unreadable (present but cannot be opened) is reported by the readers in later phases, not by doctor.
+- [x] Tests: 9 in `agents::paths` and `agents::store` (missing file gives a note, writes fail on a read-only handle, deny list).
+- Done 2026-12-06.
 
 ### Task 0.3: Page shell
 **Files:** new `crates/devcraft-app/src/agents_ui.rs`, `crates/devcraft-app/src/main.rs`
-- [ ] `V_AGENTS = 21`, `V_LUNCH = 22`, `VIEWS = 22`, `NavEntry`, dispatch arms, menu item, tab bar with empty tabs and their "not found at <path>" notes.
+- [x] `V_AGENTS = 21`, `V_LUNCH = 22`, `VIEWS = 22`, rail entry (group Agents), View menu item, both dispatch arms, `view_agents`. Tabs Overview, OpenCode, Antigravity, Claude, Cursor, MCP configs; each lists its sources (found or missing, with the path) and says which phase fills it. Re-check button.
 - No migration needed for the renumbering: DevCraft and craft-biz do not persist the selected view id (checked 2026-12-06).
-- [ ] `agents_page_fits` test at 1100, 800, 600 points.
+- [x] Covered by the existing `pages_fit_their_width` (1100, 800, 600; Agents also added to the 450 list) and `nav_entries_carry_exact_view_ids`; `nineteen_pages` pins the new ids. Two unit tests in `agents_ui` (tab filters, every tab names its phase).
+- Not done: looking at the page by eye. The PNG dump needs a GPU device, which the winops session on Goliath does not have.
+- Done 2026-12-06.
 
 ## Phase 1 - OpenCode read-only (1.5 days)
 

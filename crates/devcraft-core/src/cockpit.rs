@@ -1416,6 +1416,7 @@ impl Cockpit {
             "digest_present": self.digest.present,
             "digest_age_hours": self.digest.age_hours,
             "bins": rows,
+            "agents": crate::agents::AgentPaths::discover().sources(),
         })
     }
 

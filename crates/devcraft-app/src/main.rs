@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod agents_ui;
 mod chat_dock;
 mod graphs_ui;
 mod lunch_ui;
@@ -52,8 +53,11 @@ const V_WORKFLOWS: usize = 17;
 const V_LLM: usize = 18;
 const V_MEMORY: usize = 19;
 const V_WEEK: usize = 20;
-const V_LUNCH: usize = 21;
-const VIEWS: usize = 21;
+const V_AGENTS: usize = 21;
+// Lunch is optional and must stay the last id, past VIEWS: nav() counts
+// VIEWS rail entries plus one while Lunch is switched on.
+const V_LUNCH: usize = 22;
+const VIEWS: usize = 22;
 
 fn settings_db() -> PathBuf {
     let base = std::env::var("LOCALAPPDATA")
@@ -85,6 +89,7 @@ struct DevApp {
     service_note: String,
     services: services_ui::ServicesPage,
     lunch: lunch_ui::LunchPage,
+    agents: agents_ui::AgentsPage,
     task_repo: Option<String>,
     task_edit: String,
     todo_input: String,
@@ -162,6 +167,7 @@ impl DevApp {
             service_note: String::new(),
             services: services_ui::ServicesPage::default(),
             lunch,
+            agents: agents_ui::AgentsPage::new(),
             task_repo: None,
             task_edit: String::new(),
             todo_input: String::new(),
@@ -607,6 +613,9 @@ impl DevApp {
             NavEntry::new("\u{25C9}", "Memory")
                 .group("Ops")
                 .view(V_MEMORY),
+            NavEntry::new("\u{2318}", "Agents")
+                .group("Agents")
+                .view(V_AGENTS),
             NavEntry::new("\u{2699}", "LLM & Settings")
                 .group("Chat")
                 .view(V_LLM),
@@ -2067,6 +2076,18 @@ impl DevApp {
             }
         }
         self.lunch.ui(ui, &palette);
+    }
+
+    fn view_agents(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
+        let found = self.agents.found();
+        self.header(
+            ui,
+            "Agents",
+            &format!("OpenCode, Antigravity, Claude and Cursor, read from their own files ({found} of 11 sources found)."),
+            f,
+        );
+        let palette = self.skin.palette();
+        self.agents.ui(ui, &palette);
     }
 
     fn view_ports(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
@@ -4111,6 +4132,7 @@ impl SuiteApp for DevApp {
                 V_MEMORY => self.view_memory(ui, f),
                 V_WEEK => self.view_week(ui, f),
                 V_LUNCH => self.view_lunch(ui, f),
+                V_AGENTS => self.view_agents(ui, f),
                 V_LLM => self.view_llm(ui, f),
                 _ => self.view_today(ui, f),
             });
@@ -4228,6 +4250,7 @@ impl SuiteApp for DevApp {
                     Item::view("Telemetry", V_TELEMETRY),
                     Item::view("Workflows", V_WORKFLOWS),
                     Item::view("Memory", V_MEMORY),
+                    Item::view("Agents", V_AGENTS),
                     Item::view("LLM & Settings", V_LLM),
                     Item::sep(),
                     Item::run("Refresh fleet", "devcraft_refresh", json!({})),
@@ -4636,7 +4659,10 @@ mod tests {
 
     #[test]
     fn nineteen_pages() {
-        assert_eq!(VIEWS, 21);
+        // Agents joined as 21 (2026-12-06); Lunch stays last, past VIEWS.
+        assert_eq!(VIEWS, 22);
+        assert_eq!(V_AGENTS, 21);
+        assert_eq!(V_LUNCH, 22);
         assert_eq!(V_TODAY, 0);
         assert_eq!(V_GRAPHS, 1);
         assert_eq!(V_UPSTREAM, 8);
@@ -4945,6 +4971,7 @@ Repos scanned: 2
                             V_MEMORY => app.view_memory(ui, &mut frame),
                             V_WEEK => app.view_week(ui, &mut frame),
                             V_LUNCH => app.view_lunch(ui, &mut frame),
+                            V_AGENTS => app.view_agents(ui, &mut frame),
                             V_LLM => app.view_llm(ui, &mut frame),
                             _ => app.view_today(ui, &mut frame),
                         }
@@ -4986,7 +5013,7 @@ Repos scanned: 2
         }
         // These three also hold at phone-like widths. GitHub and Settings do
         // not yet: their KPI row and form rows come from the shared kit.
-        for view in [V_TODAY, V_REPORTS, V_WEEK, V_SERVICE, V_LUNCH] {
+        for view in [V_TODAY, V_REPORTS, V_WEEK, V_SERVICE, V_LUNCH, V_AGENTS] {
             let over = page_overflow(view, 450.0);
             if over > 1.0 {
                 wide.push(format!("page {view} at 450: {over:.1} too wide"));
