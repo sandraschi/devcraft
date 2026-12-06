@@ -1,6 +1,6 @@
 # Agents Implementation Plan
 
-Status: plan, 5 December 2026. Nothing below is built. Target version 0.6.0.
+Status: plan, 5 December 2026, reassessed 6 December 2026 (see "Reassessment 2026-12-06" at the end). Nothing below is built. Target version 0.6.0.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Do not start a phase whose decisions (section "Decisions for Sandra") are still open.
 
@@ -16,7 +16,8 @@ Status: plan, 5 December 2026. Nothing below is built. Target version 0.6.0.
 
 - Read-only on every agent store. Open SQLite with `file:...?mode=ro` (URI), never `immutable` (opencode and Antigravity keep WAL files live). Never write an agent's DB, JSON or JSONL.
 - Never read credentials. Explicit deny list, enforced in code and tested: opencode.db tables `account`, `account_state`, `control_account`, `credential`; `~/.claude/.credentials.json`; any `*token*` / `auth.json` file; the Antigravity CSRF token and language-server address. Queries name their columns; no `SELECT *` on any agent table.
-- No network call. No listening port. The Cursor cloud API (spend, cloud agents) is out unless Sandra decides otherwise (D3).
+- No network call from the Agents area. No listening port. (DevCraft itself does fetch: `gh` for GitHub and curl for the Lunch pages. The Agents area adds nothing to that.) The Cursor cloud API (spend, cloud agents) is out unless Sandra decides otherwise (D3).
+- Secrets in MCP configs: `env` entries and headers are shown and returned through the NSSM rule (`nssm::is_secret_env` / `nssm::masked_env`: names containing PASS, SECRET, TOKEN, KEY, CREDENTIAL, PWD or AUTH become `KEY=***`). Bearer tokens inside `headers` and query strings in remote URLs are masked the same way.
 - Heavy reads (opencode.db is about 15 GB, 300k messages) run off the UI thread with a row limit, like the git scan. Smoke must not open any agent store.
 - Missing sources stay empty with a note (PRD rule): no agent installed means an empty tab with the path that was checked, not an error.
 - Clippy denies `unwrap`, `expect`, `panic`, `todo`, `unimplemented` outside tests. ASCII punctuation in code, docs and output. LF line endings. Trunk only (`main`). Docs are added to, never removed.
@@ -26,7 +27,7 @@ Status: plan, 5 December 2026. Nothing below is built. Target version 0.6.0.
 
 | Source | Path | What is there |
 |---|---|---|
-| OpenCode 2.2.5 DB | `~/.local/share/opencode/opencode.db` | v2 tables `session_v2` (3074 rows, cost, tokens, agent, model, directory, time_archived), `session_message` (300k, `type` + JSON `data`), `session_part`, `project`. Indexes on `session_message(session_id, time_created, id)` and `(session_id, type, seq)`. The v1 tables `session`, `message`, `part` stopped updating on 2026-11-17 and must not be used. |
+| OpenCode 2.2.5 DB (Goliath; upstream is 2.4.5, see Reassessment) | `~/.local/share/opencode/opencode.db` | v2 tables `session_v2` (3074 rows, cost, tokens, agent, model, directory, time_archived), `session_message` (300k, `type` + JSON `data`), `session_part`, `project`. Indexes on `session_message(session_id, time_created, id)` and `(session_id, type, seq)`. The v1 tables `session`, `message`, `part` stopped updating on 2026-11-17 and must not be used. |
 | OpenCode CLI | `opencode` (scoop `versions/opencode2`) | `opencode api <op or METHOD path> --param --data` calls the running server with its own auth. `opencode session list/delete/export/import`. `opencode -s <id> <dir>` resumes a session. |
 | Antigravity | `~/.gemini/antigravity/conversation_summaries.db` | `conversation_summaries` (332 rows: title, preview, step_count, last_modified_time, workspace_uris, status, agent_name, parent) and an FTS5 table `conversations_fts` (959 chunks, user and agent bodies). |
 | Antigravity skills | `~/.agents/skills/`, `~/.agents/.skill-lock.json` | Skill folders with SKILL.md; lock file with sources. |
@@ -41,14 +42,14 @@ Rust crates: `rusqlite` 0.43.0 is current on crates.io. Check in Task 0.2 that i
 ## Decisions for Sandra
 
 - **D1 - rusqlite.** devcraft-core has no SQLite dependency today. OpenCode and Antigravity data is only reachable through SQLite. Proposal: add `rusqlite = { version = "0.43", features = ["bundled"] }` to devcraft-core (bundled = no system SQLite needed on a naked PC; adds about a minute to a clean build). Alternative: shell out to `sqlite3.exe` (not on a naked PC, fragile parsing). Recommended: rusqlite bundled.
-- **D2 - Rail shape.** One rail entry "Agents" with tabs (Overview, OpenCode, Antigravity, Claude, Cursor, MCP configs), or one rail entry per agent. The rail already has 22 entries. Recommended: one entry with tabs.
-- **D3 - Cursor cloud.** Cursor spend and cloud agents need an API key and `api.cursor.com`. DevCraft so far reads no credentials and calls only `gh`. Options: (a) leave it out, Cursor tab is local only; (b) read `CURSOR_API_KEY` from the environment, opt-in in Setup, read-only GETs. Recommended: (a) for 0.6.0.
+- **D2 - Rail shape.** One rail entry "Agents" with tabs (Overview, OpenCode, Antigravity, Claude, Cursor, MCP configs), or one rail entry per agent. The rail already has 21 fixed entries plus the optional Lunch page. Recommended: one entry with tabs.
+- **D3 - Cursor cloud.** Cursor spend and cloud agents need an API key and `api.cursor.com`. DevCraft reads no credentials so far; its network use is `gh` and the Lunch page fetches. Options: (a) leave it out, Cursor tab is local only; (b) read `CURSOR_API_KEY` from the environment, opt-in in Setup, read-only GETs. Recommended: (a) for 0.6.0.
 - **D4 - Actions.** Phase 4 adds actions that change agent state (rename, archive, delete an opencode session; install or delete an Antigravity skill; sync MCP configs across clients). All go through confirm dialogs and the agents' own CLIs, and config sync writes a backup first. Approve the phase as a whole, pick items, or leave DevCraft read-only.
 - **D5 - Python servers.** After 0.6.0, do agy-mcp and agy-fleet-mcp stay in the fleet as they are (recommended, they serve other clients), or get marked superseded for DevCraft users?
 
 ## Pages (D2 as recommended)
 
-Rail entry **Agents** (`V_AGENTS = 22`), page module `crates/devcraft-app/src/agents_ui.rs`, tabs:
+Rail entry **Agents**, page module `crates/devcraft-app/src/agents_ui.rs`. View ids: Lunch is optional and must stay past `VIEWS` (the `nav()` assert counts `VIEWS` plus one while Lunch is on), so Agents takes `V_AGENTS = 21`, `V_LUNCH` moves to 22 and `VIEWS` becomes 22. Update `nav_entries_carry_exact_view_ids` and the Lunch page-fit test with it. Tabs:
 
 1. **Overview.** One KPI card per agent: sessions today and this week, last activity, cost this week (OpenCode, from `session_v2.cost`), Claude week verdict (existing `usage::pace`). A 14-day bar chart of sessions per agent per day in the holder colours the board already uses. "Busy now" list: opencode sessions with `time_busy` newer than `time_idle`, Antigravity conversations with `not_fully_idle`.
 2. **OpenCode.** Session table (title, project directory, agent, model, cost, tokens, updated, archived flag) with filter box, project filter and "include archived". Selecting a row opens the drawer with the transcript (user and assistant text, tool calls collapsed to one line each). Search box searches titles and message text (off the UI thread, limit 200 hits, newest first). Stats strip: cost and tokens per day (30 days), top projects, top models. Buttons: Resume in OpenCode (launch `opencode -s <id> <dir>`), Copy session id, Reveal directory. Phase 4: Rename, Archive or Unarchive, Delete (confirm).
@@ -98,6 +99,9 @@ The Window > Chat dock runs read-only tools without asking and waits for Allow o
 ### Task 0.1: Decisions recorded
 - [ ] D1 to D5 answered by Sandra and written into this file under "Decisions for Sandra".
 
+### Task 0.1b: Re-verify opencode facts on the installed version
+- [ ] Goliath runs opencode 2.2.5; upstream is 2.4.5 (scoop `versions/opencode2` has it). If Sandra has upgraded, re-run the schema and index checks behind the "Verified facts" table (table and column names, v1 tables still frozen, `session_message.type` values, `opencode api` and `opencode session` subcommands) and update the table before writing readers.
+
 ### Task 0.2: Dependency and module skeleton
 **Files:** `Cargo.toml` (workspace dep), `crates/devcraft-core/Cargo.toml`, `crates/devcraft-core/src/lib.rs`, new `crates/devcraft-core/src/agents/mod.rs`
 - [ ] Add rusqlite per D1. Confirm FTS5 is compiled in (`select sqlite_compileoption_used('ENABLE_FTS5')` in a test).
@@ -108,7 +112,8 @@ The Window > Chat dock runs read-only tools without asking and waits for Allow o
 
 ### Task 0.3: Page shell
 **Files:** new `crates/devcraft-app/src/agents_ui.rs`, `crates/devcraft-app/src/main.rs`
-- [ ] `V_AGENTS`, `NavEntry`, dispatch arms, menu item, tab bar with empty tabs and their "not found at <path>" notes.
+- [ ] `V_AGENTS = 21`, `V_LUNCH = 22`, `VIEWS = 22`, `NavEntry`, dispatch arms, menu item, tab bar with empty tabs and their "not found at <path>" notes.
+- No migration needed for the renumbering: DevCraft and craft-biz do not persist the selected view id (checked 2026-12-06).
 - [ ] `agents_page_fits` test at 1100, 800, 600 points.
 
 ## Phase 1 - OpenCode read-only (1.5 days)
@@ -180,4 +185,14 @@ About 5 working days with agents, Phase 4 included (Phase 0: 0.5, 1: 1.5, 2: 1, 
 - Semantic (RAG) search over transcripts.
 - Cursor chat history (Cursor keeps it in per-workspace `state.vscdb`; undocumented format).
 - Antigravity live conversation control (needs the language-server CSRF token).
-- Any change to the Python MCP servers. Separate finding for opencode-cli-mcp: its depot still reads the frozen v1 tables (see the handover of this plan).
+- Any change to the Python MCP servers. Separate finding for opencode-cli-mcp: its depot still reads the frozen v1 tables (see Reassessment and the handover of 2026-12-06).
+
+## Reassessment 2026-12-06
+
+Checked against the repo and Goliath the morning after the plan was written.
+
+- Repo: unchanged since the plan; `main` = origin, CI green on both 2026-12-05 commits (the plan, and agy's lint/dependency commit `a70571c`). 70 tools in `mcpb/manifest.json`.
+- Corrected above: view numbering (Agents 21, Lunch moves to 22), the rail count, DevCraft's existing network use (Lunch fetches with curl), and secret masking for MCP configs (reuse `nssm::masked_env`).
+- opencode: Goliath is on 2.2.5 (installed 2026-11-07, local scoop buckets out of date); upstream is 2.4.5 (2026-12-04). Release notes 2.2.6 to 2.4.5 show no change to the `/api/session` routes, serve auth, or the `run` flags used here. Relevant behaviour changes: 2.4.2 made a prompt to an archived session unarchive it and 2.4.4 reverted that; 2.4.3 fixed `session.update` ignoring `archived` in the plugin host; 2.2.6 added `opencode run --archived` and `--worktree`, and serve refuses browser requests to `/api/*` from disallowed origins (not an issue for CLI or httpx clients); 2.4.0 deletes stored blobs after a week. Database schema changes are not in release notes, hence Task 0.1b.
+- opencode-cli-mcp: its depot (search, stats, export, RAG index, offline rename, archive and delete) still reads the v1 `session` / `message` / `part` tables, frozen since 2026-11-17. Not fixed yet.
+- Decisions D1 to D5: still open.
