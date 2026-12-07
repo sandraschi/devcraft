@@ -3,6 +3,8 @@
 Cargo.lock
 .devcraft/snapshots
 *.bak
+*.bak-*
+*.bak_*
 .DS_Store
 Thumbs.db
 /dist
