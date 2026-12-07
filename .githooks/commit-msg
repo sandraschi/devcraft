@@ -1,5 +1,16 @@
 #!/bin/sh
-# commit-msg: refuse a commit that deletes documentation content without approval.
+# commit-msg runs two checks, attribution first, then the documentation guard.
+#
+# 1. Agent attribution (Sandra, 2026-12-07). Every commit carries Sandra's git identity,
+#    so the message has to say which agent made it. Required trailer lines:
+#      Agent: <claude|opencode|agy|cursor|windsurf|muse|fritz|...>
+#      Model: <exact model id, or unknown>
+#      Surface: <claude.ai chat, Claude Code, OpenCode, Antigravity, Cursor, ...>
+#    Sandra committing by hand writes "Agent: sandra" and nothing else is needed.
+#    Merge, Revert, fixup!, squash! and amend! messages git writes itself are let through.
+#    Standard: mcp-central-docs/standards/AGENT_PROTOCOLS.md
+#
+# 2. Documentation guard: refuse a commit that deletes documentation content without approval.
 # Born from the 2026-11-20 README sweep, which "standardized" 11 READMEs and silently
 # deleted their project descriptions, status sections and warnings.
 #
@@ -14,6 +25,40 @@
 # Pure sh + git + awk. Do not bypass with --no-verify.
 
 msgfile="$1"
+
+# --- 1. Agent attribution ---------------------------------------------------
+# Comment lines are not part of the message; CR is dropped for CRLF editors.
+msgtext=$(grep -v '^#' "$msgfile" 2>/dev/null | tr -d '\r')
+first=$(printf '%s\n' "$msgtext" | sed -n '/[^[:space:]]/{p;q;}')
+case "$first" in
+  Merge\ *|Revert\ *|fixup!*|squash!*|amend!*) attribution_ok=1 ;;
+  *) attribution_ok=0 ;;
+esac
+if [ "$attribution_ok" -eq 0 ]; then
+  # A value must be real text, not empty and not a <placeholder> copied from the docs.
+  agent=$(printf '%s\n' "$msgtext" | sed -n 's/^[Aa]gent:[[:space:]]*\([^[:space:]<][^[:space:]]*\)[[:space:]]*$/\1/p' | head -n 1)
+  has_model=$(printf '%s\n' "$msgtext" | grep -ciE '^Model:[[:space:]]*[^[:space:]<]')
+  has_surface=$(printf '%s\n' "$msgtext" | grep -ciE '^Surface:[[:space:]]*[^[:space:]<]')
+  missing=""
+  [ -z "$agent" ] && missing="$missing Agent"
+  agent_lc=$(printf '%s' "$agent" | tr 'A-Z' 'a-z')
+  if [ "$agent_lc" != "sandra" ]; then
+    [ "$has_model" -eq 0 ] && missing="$missing Model"
+    [ "$has_surface" -eq 0 ] && missing="$missing Surface"
+  fi
+  if [ -n "$missing" ]; then
+    echo "commit-msg: commit blocked. Missing attribution trailer(s):$missing"
+    echo "  End the message with who made the commit, for example:"
+    echo "    Agent: claude"
+    echo "    Model: claude-opus-5-5"
+    echo "    Surface: Claude Code"
+    echo "  Unknown model: write 'Model: unknown', never a guess. Sandra by hand: 'Agent: sandra'."
+    echo "  See mcp-central-docs/standards/AGENT_PROTOCOLS.md. Do not use --no-verify."
+    exit 1
+  fi
+fi
+
+# --- 2. Documentation guard ---------------------------------------------------
 if grep -qiE '^Docs-Removal-Approved:[[:space:]]*[^[:space:]]' "$msgfile" 2>/dev/null; then
   exit 0
 fi
