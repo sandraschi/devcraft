@@ -3,7 +3,7 @@
   "name": "devcraft",
   "display_name": "DevCraft",
   "version": "__VERSION__",
-  "description": "DevCraft MCP server (70 tools).",
+  "description": "DevCraft MCP server (74 tools).",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi"
@@ -308,6 +308,22 @@
     {
       "name": "devcraft_setup_set",
       "description": "Save onboarding answers. Validates the gh account via gh."
+    },
+    {
+      "name": "devcraft_opencode_sessions",
+      "description": "OpenCode sessions newest first, read-only from the local OpenCode 2.x database: title, directory, agent, model, cost, tokens, archived"
+    },
+    {
+      "name": "devcraft_opencode_session",
+      "description": "One OpenCode session with its transcript (user and assistant text, tool calls as one line each), read-only"
+    },
+    {
+      "name": "devcraft_opencode_search",
+      "description": "Full-text search over OpenCode user and assistant text (not tool calls), newest first, read-only. Without days it widens 30 days, 180 days, all time."
+    },
+    {
+      "name": "devcraft_opencode_stats",
+      "description": "OpenCode cost and tokens per day, top projects and models over the last N days, read-only"
     }
   ]
 }

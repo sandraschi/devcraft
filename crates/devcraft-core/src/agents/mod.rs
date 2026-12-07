@@ -6,7 +6,10 @@
 //! - Credentials are never read (see `store::DENIED_TABLES`).
 //! - Paths come from the home folder or an env override, never a drive letter.
 
+pub mod oc_index;
+pub mod opencode;
 pub mod paths;
 pub mod store;
+pub mod tools;
 
 pub use paths::{AgentPaths, Source, SourceKind};

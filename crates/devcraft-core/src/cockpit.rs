@@ -704,6 +704,9 @@ impl Cockpit {
                 value["line"] = json!(crate::usage::summary_line(&pace));
                 Ok(value)
             }
+            name if crate::agents::tools::handles(name) => {
+                crate::agents::tools::call(name, args, &crate::agents::AgentPaths::discover())
+            }
             other => Err(format!("unknown tool: {other}")),
         }
     }
@@ -1592,11 +1595,11 @@ pub fn tool_read_only(name: &str) -> bool {
             | "devcraft_nssm_list"
             | "devcraft_nssm_health"
             | "devcraft_lunch"
-    )
+    ) || crate::agents::tools::is_read_only(name)
 }
 
 pub fn tool_specs() -> Vec<Value> {
-    vec![
+    let mut specs = vec![
         spec(
             "devcraft_status",
             "Cockpit version, root, and whether a scan is loaded",
@@ -1977,7 +1980,11 @@ pub fn tool_specs() -> Vec<Value> {
                 ("ci_watch", "Comma-separated owner/repo list for CI failures"),
             ],
         ),
-    ]
+    ];
+    for (name, description, fields) in crate::agents::tools::specs() {
+        specs.push(spec(name, description, &fields));
+    }
+    specs
 }
 
 fn spec(name: &str, description: &str, fields: &[(&str, &str)]) -> Value {

@@ -45,6 +45,8 @@ pub struct AgentPaths {
     pub cursor_mcp: PathBuf,
     /// cursor-mcp inter-agent inbox.
     pub cursor_inbox: PathBuf,
+    /// DevCraft's own cache (search indexes). Never inside an agent store.
+    pub cache_dir: PathBuf,
 }
 
 impl AgentPaths {
@@ -56,7 +58,7 @@ impl AgentPaths {
     /// Paths from an environment lookup. Pure, so tests pass their own map.
     ///
     /// Overrides: `DEVCRAFT_OPENCODE_DB`, `DEVCRAFT_AGY_HOME`,
-    /// `DEVCRAFT_CLAUDE_HOME`. Home: `USERPROFILE`, then `HOME`. With no home
+    /// `DEVCRAFT_CLAUDE_HOME`, `DEVCRAFT_CACHE_DIR`. Home: `USERPROFILE`, then `HOME`. With no home
     /// at all every path is relative and reported missing.
     pub fn from_env(get: impl Fn(&str) -> Option<String>) -> Self {
         let home = get("USERPROFILE")
@@ -100,6 +102,23 @@ impl AgentPaths {
             config_home.join("Claude")
         };
 
+        // Cache: %LOCALAPPDATA% on Windows, Library/Caches on macOS, the XDG
+        // cache folder elsewhere.
+        let cache_dir = get("DEVCRAFT_CACHE_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                if let Some(local) = get("LOCALAPPDATA") {
+                    PathBuf::from(local).join("DevCraft").join("cache")
+                } else if cfg!(target_os = "macos") {
+                    home.join("Library").join("Caches").join("DevCraft")
+                } else {
+                    get("XDG_CACHE_HOME")
+                        .map(PathBuf::from)
+                        .unwrap_or_else(|| home.join(".cache"))
+                        .join("devcraft")
+                }
+            });
+
         Self {
             opencode_db,
             opencode_config,
@@ -110,7 +129,13 @@ impl AgentPaths {
             claude_desktop_config: claude_desktop_dir.join("claude_desktop_config.json"),
             cursor_mcp: home.join(".cursor").join("mcp.json"),
             cursor_inbox: home.join(".cursor-mcp").join("inbox"),
+            cache_dir,
         }
+    }
+
+    /// DevCraft's search index over OpenCode prose (`oc_index`).
+    pub fn opencode_index(&self) -> PathBuf {
+        self.cache_dir.join("opencode_search.db")
     }
 
     pub fn agy_summaries_db(&self) -> PathBuf {
@@ -290,6 +315,30 @@ mod tests {
             PathBuf::from("/tmp/agy/mcp_config.json")
         );
         assert_eq!(p.claude_projects(), PathBuf::from("/tmp/claude/projects"));
+    }
+
+    #[test]
+    fn cache_dir_per_platform() {
+        let win = AgentPaths::from_env(env(&[
+            ("USERPROFILE", r"C:\Users\joe"),
+            ("LOCALAPPDATA", r"C:\Users\joe\AppData\Local"),
+        ]));
+        assert_eq!(
+            win.opencode_index(),
+            PathBuf::from(r"C:\Users\joe\AppData\Local")
+                .join("DevCraft")
+                .join("cache")
+                .join("opencode_search.db")
+        );
+        let over = AgentPaths::from_env(env(&[
+            ("HOME", "/home/joe"),
+            ("DEVCRAFT_CACHE_DIR", "/tmp/dc"),
+        ]));
+        assert_eq!(over.cache_dir, PathBuf::from("/tmp/dc"));
+        if !cfg!(target_os = "macos") {
+            let xdg = AgentPaths::from_env(env(&[("HOME", "/home/joe")]));
+            assert_eq!(xdg.cache_dir, PathBuf::from("/home/joe/.cache/devcraft"));
+        }
     }
 
     #[test]
