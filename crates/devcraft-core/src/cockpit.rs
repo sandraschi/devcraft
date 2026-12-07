@@ -16,6 +16,7 @@ use crate::sandbox::ContainerSandbox;
 use crate::services::ServiceSentinel;
 use crate::setup;
 use crate::skills;
+use crate::stig;
 use crate::todos::{self, Todo};
 use crate::workflows;
 use crate::{clean_display_path, resolve_workspace_root};
@@ -944,6 +945,7 @@ impl Cockpit {
                 self.root.display()
             ));
         }
+        let stig_id = self.stig_claim(repo, holder)?;
         self.claims.insert(
             repo.to_string(),
             Claim {
@@ -953,18 +955,63 @@ impl Cockpit {
         );
         self.write_state()?;
         self.apply_claims_to_repos();
-        Ok(json!({ "claimed": repo, "holder": holder }))
+        Ok(json!({ "claimed": repo, "holder": holder, "stig_claim": stig_id }))
+    }
+
+    /// Take the repo's `.stig` whole-repo claim for `holder`, so agents using
+    /// stig.ps1 see the checkout as held and a live stig claim by another agent
+    /// refuses this one. A devcraft claim by a different holder is handed over:
+    /// devcraft made it, so devcraft releases it first.
+    fn stig_claim(&self, repo: &str, holder: &str) -> Result<String, String> {
+        let dir = self.root.join(repo);
+        if let Some(prev) = self.claims.get(repo) {
+            if prev.holder != holder {
+                stig::release_repo(
+                    &dir,
+                    &prev.holder,
+                    &format!("devcraft: {repo} handed to {holder}"),
+                )?;
+            }
+        }
+        stig::claim_repo(
+            &dir,
+            holder,
+            &format!("devcraft checkout claim on {repo}"),
+            STALE_CLAIM_HOURS as f64,
+        )
+    }
+
+    /// Drop the stig claim devcraft made for this repo, if any. Best effort: a
+    /// failure here must not keep the devcraft claim alive.
+    fn stig_release(&self, repo: &str, holder: &str) -> bool {
+        stig::release_repo(
+            &self.root.join(repo),
+            holder,
+            &format!("devcraft: released {repo}"),
+        )
+        .unwrap_or(false)
     }
 
     fn release(&mut self, repo: &str) -> Result<Value, String> {
-        let removed = self.claims.remove(repo).is_some();
+        let removed = self.claims.remove(repo);
+        let stig_released = removed
+            .as_ref()
+            .is_some_and(|c| self.stig_release(repo, &c.holder));
         self.write_state()?;
         self.apply_claims_to_repos();
-        Ok(json!({ "released": removed, "repo": repo }))
+        Ok(json!({ "released": removed.is_some(), "repo": repo, "stig_released": stig_released }))
     }
 
     fn release_all(&mut self) -> Result<Value, String> {
         let released = self.claims.len();
+        let held: Vec<(String, String)> = self
+            .claims
+            .iter()
+            .map(|(r, c)| (r.clone(), c.holder.clone()))
+            .collect();
+        for (repo, holder) in &held {
+            self.stig_release(repo, holder);
+        }
         self.claims.clear();
         self.write_state()?;
         self.apply_claims_to_repos();
@@ -979,7 +1026,9 @@ impl Cockpit {
             .map(|(repo, _)| repo.clone())
             .collect();
         for repo in &stale_repos {
-            self.claims.remove(repo);
+            if let Some(c) = self.claims.remove(repo) {
+                self.stig_release(repo, &c.holder);
+            }
         }
         if !stale_repos.is_empty() {
             self.write_state()?;
@@ -1318,6 +1367,7 @@ impl Cockpit {
                 self.root.display()
             ));
         }
+        self.stig_claim(repo, holder)?;
         self.claims.insert(
             repo.to_string(),
             Claim {
@@ -2864,6 +2914,56 @@ mod tests {
             )
             .unwrap_err();
         assert!(err.contains("holder"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn devcraft_claims_are_stig_claims_and_respect_other_agents() {
+        let root = scratch("stig-claims");
+        fs::create_dir_all(root.join("celcraft")).unwrap();
+        let mut pit = Cockpit::open(&root).unwrap();
+        let claimed = pit
+            .call(
+                "devcraft_claim",
+                &json!({"repo": "celcraft", "holder": "cursor"}),
+            )
+            .unwrap();
+        assert!(claimed["stig_claim"]
+            .as_str()
+            .unwrap()
+            .contains("-cursor-claim-"));
+        let live = stig::live_claims(&root.join("celcraft"));
+        assert_eq!(live.len(), 1);
+        assert_eq!(live[0].author, "cursor");
+        // Handing the card to claude moves the stig claim with it.
+        pit.call(
+            "devcraft_claim",
+            &json!({"repo": "celcraft", "holder": "claude"}),
+        )
+        .unwrap();
+        let live = stig::live_claims(&root.join("celcraft"));
+        assert_eq!(live.len(), 1);
+        assert_eq!(live[0].author, "claude");
+        let out = pit
+            .call("devcraft_release", &json!({"repo": "celcraft"}))
+            .unwrap();
+        assert_eq!(out["stig_released"], true);
+        assert!(stig::live_claims(&root.join("celcraft")).is_empty());
+        // A claim agy took with stig.ps1 refuses a devcraft claim on the repo.
+        stig::claim_repo(&root.join("celcraft"), "agy", "manual", 4.0).unwrap();
+        let sticky = root.join("celcraft/.stig/claims/_.json");
+        let text = fs::read_to_string(&sticky)
+            .unwrap()
+            .replace("\"devcraft\"", "null");
+        fs::write(&sticky, text).unwrap();
+        let err = pit
+            .call(
+                "devcraft_claim",
+                &json!({"repo": "celcraft", "holder": "claude"}),
+            )
+            .unwrap_err();
+        assert!(err.contains("agy"), "{err}");
+        assert!(pit.call("devcraft_status", &json!({})).unwrap()["claims"] == 0);
         let _ = fs::remove_dir_all(&root);
     }
 
