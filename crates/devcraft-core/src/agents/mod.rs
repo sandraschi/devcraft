@@ -8,6 +8,7 @@
 
 pub mod oc_index;
 pub mod opencode;
+pub mod opencode_plugins;
 pub mod paths;
 pub mod store;
 pub mod tools;

@@ -1461,6 +1461,7 @@ impl Cockpit {
                 json!({ "bin": bin, "found": found })
             })
             .collect();
+        let agent_paths = crate::agents::AgentPaths::discover();
         json!({
             "root": clean_display_path(&self.root),
             "root_present": self.root.join("mcp-central-docs").is_dir(),
@@ -1469,7 +1470,8 @@ impl Cockpit {
             "digest_present": self.digest.present,
             "digest_age_hours": self.digest.age_hours,
             "bins": rows,
-            "agents": crate::agents::AgentPaths::discover().sources(),
+            "agents": agent_paths.sources(),
+            "opencode_plugins": crate::agents::opencode_plugins::check(&agent_paths),
         })
     }
 

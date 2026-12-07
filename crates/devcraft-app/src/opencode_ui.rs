@@ -10,6 +10,7 @@ use craft_biz_ui::theme::Tone;
 use craft_biz_ui::widgets;
 use devcraft_core::agents::oc_index::{self, SyncReport};
 use devcraft_core::agents::opencode::{self, Filter, Hit, Line, SessionRow, Stats};
+use devcraft_core::agents::opencode_plugins::{self, PluginHealth};
 use devcraft_core::agents::{store, AgentPaths};
 use eframe::egui::{self, RichText, ScrollArea};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -82,6 +83,7 @@ pub struct OpenCodeView {
     scope: String,
     search_rx: Option<Receiver<SearchMsg>>,
     progress: Option<SyncReport>,
+    plugins: Option<PluginHealth>,
     note: String,
 }
 
@@ -108,6 +110,7 @@ impl OpenCodeView {
             scope: String::new(),
             search_rx: None,
             progress: None,
+            plugins: None,
             note: String::new(),
         }
     }
@@ -122,6 +125,7 @@ impl OpenCodeView {
             return;
         }
         self.started = true;
+        self.plugins = Some(opencode_plugins::check(&self.paths));
         self.load_sessions();
         self.load_stats();
     }
@@ -314,6 +318,7 @@ impl OpenCodeView {
                 }
             });
         }
+        self.plugins_strip(ui, palette);
         self.stats_strip(ui, palette);
         ui.add_space(6.0);
         self.search_box(ui, palette);
@@ -324,6 +329,58 @@ impl OpenCodeView {
         }
         self.session_list(ui, palette);
         action
+    }
+
+    fn plugins_strip(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
+        let Some(health) = self.plugins.clone() else {
+            return;
+        };
+        if health.plugins.is_empty() {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            if health.ok {
+                widgets::pill(
+                    ui,
+                    &format!("{} plugins ok", health.ok_count),
+                    Tone::Ok,
+                );
+            } else {
+                widgets::pill(
+                    ui,
+                    &format!(
+                        "{} plugin{} broken",
+                        health.failed_count,
+                        if health.failed_count == 1 { "" } else { "s" }
+                    ),
+                    Tone::Danger,
+                );
+                let broken: Vec<String> = health
+                    .plugins
+                    .iter()
+                    .filter(|p| !p.ok)
+                    .map(|p| {
+                        if let Some(err) = &p.last_log_error {
+                            format!("{} ({err})", p.name)
+                        } else if p.legacy_import {
+                            format!("{} (v1 @opencode-ai/plugin)", p.name)
+                        } else {
+                            format!("{} (missing export default)", p.name)
+                        }
+                    })
+                    .collect();
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(broken.join("; ")).color(palette.text_primary),
+                    )
+                    .wrap(),
+                );
+            }
+            if ui.small_button("Recheck").clicked() {
+                self.plugins = Some(opencode_plugins::check(&self.paths));
+            }
+        });
+        ui.add_space(4.0);
     }
 
     fn stats_strip(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
