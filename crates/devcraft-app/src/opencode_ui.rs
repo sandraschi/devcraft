@@ -1,0 +1,681 @@
+//! The OpenCode tab of the Agents page: sessions, a transcript drawer,
+//! search over all history and a 30-day cost strip; Today shows the week.
+//!
+//! Every read runs on a worker thread against a read-only connection, so the
+//! frame never waits on the multi-GB OpenCode database. Search uses
+//! DevCraft's own prose index (`oc_index`), built on first use.
+
+use craft_biz_ui::skins::SkinPalette;
+use craft_biz_ui::theme::Tone;
+use craft_biz_ui::widgets;
+use devcraft_core::agents::oc_index::{self, SyncReport};
+use devcraft_core::agents::opencode::{self, Filter, Hit, Line, SessionRow, Stats};
+use devcraft_core::agents::{store, AgentPaths};
+use eframe::egui::{self, RichText, ScrollArea};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::time::Duration;
+
+/// Something the page cannot do itself and hands to the app.
+pub enum Action {
+    /// Open a folder in the file manager (goes through `devcraft_reveal`).
+    Reveal(String),
+}
+
+enum SearchMsg {
+    Progress(SyncReport),
+    Done(Result<(Vec<Hit>, String), String>),
+}
+
+fn spawn<T: Send + 'static>(job: impl FnOnce() -> T + Send + 'static) -> Receiver<T> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(job());
+    });
+    rx
+}
+
+/// Poll a one-shot job. `Some` once it answered (or died).
+fn take<T>(rx: &mut Option<Receiver<Result<T, String>>>) -> Option<Result<T, String>> {
+    let got = match rx.as_ref()?.try_recv() {
+        Ok(v) => v,
+        Err(TryRecvError::Empty) => return None,
+        Err(TryRecvError::Disconnected) => Err("the worker stopped without an answer".into()),
+    };
+    *rx = None;
+    Some(got)
+}
+
+pub fn local_time(ms: i64, fmt: &str) -> String {
+    use chrono::TimeZone;
+    chrono::Local
+        .timestamp_millis_opt(ms)
+        .single()
+        .map(|t| t.format(fmt).to_string())
+        .unwrap_or_default()
+}
+
+/// Days in the tab's stats strip.
+const STRIP_DAYS: u32 = 30;
+
+fn money(cost: f64) -> String {
+    format!("${cost:.2}")
+}
+
+pub struct OpenCodeView {
+    paths: AgentPaths,
+    started: bool,
+    sessions: Vec<SessionRow>,
+    sessions_rx: Option<Receiver<Result<Vec<SessionRow>, String>>>,
+    title_filter: String,
+    project_filter: String,
+    include_archived: bool,
+    stats: Option<Stats>,
+    stats_rx: Option<Receiver<Result<Stats, String>>>,
+    week: Option<Stats>,
+    week_rx: Option<Receiver<Result<Stats, String>>>,
+    selected: Option<SessionRow>,
+    transcript: Vec<Line>,
+    transcript_rx: Option<Receiver<Result<Vec<Line>, String>>>,
+    lookup_rx: Option<Receiver<Result<Option<SessionRow>, String>>>,
+    query: String,
+    hits: Vec<Hit>,
+    scope: String,
+    search_rx: Option<Receiver<SearchMsg>>,
+    progress: Option<SyncReport>,
+    note: String,
+}
+
+impl OpenCodeView {
+    pub fn new(paths: AgentPaths) -> Self {
+        Self {
+            paths,
+            started: false,
+            sessions: Vec::new(),
+            sessions_rx: None,
+            title_filter: String::new(),
+            project_filter: String::new(),
+            include_archived: false,
+            stats: None,
+            stats_rx: None,
+            week: None,
+            week_rx: None,
+            selected: None,
+            transcript: Vec::new(),
+            transcript_rx: None,
+            lookup_rx: None,
+            query: String::new(),
+            hits: Vec::new(),
+            scope: String::new(),
+            search_rx: None,
+            progress: None,
+            note: String::new(),
+        }
+    }
+
+    fn present(&self) -> bool {
+        self.paths.opencode_db.is_file()
+    }
+
+    /// First use: load sessions and the 7-day stats in the background.
+    pub fn start(&mut self) {
+        if self.started || !self.present() {
+            return;
+        }
+        self.started = true;
+        self.load_sessions();
+        self.load_stats();
+    }
+
+    /// Sessions and cost over the last 7 days, once loaded (Today's KPI).
+    pub fn week(&self) -> Option<(i64, f64)> {
+        self.week.as_ref().map(|s| (s.sessions, s.cost))
+    }
+
+    pub fn has_database(&self) -> bool {
+        self.present()
+    }
+
+    fn load_sessions(&mut self) {
+        let db = self.paths.opencode_db.clone();
+        let text = |s: &str| Some(s.trim().to_string()).filter(|s| !s.is_empty());
+        let filter = Filter {
+            query: text(&self.title_filter),
+            project: text(&self.project_filter),
+            include_archived: self.include_archived,
+            limit: 500,
+            offset: 0,
+        };
+        self.sessions_rx = Some(spawn(move || {
+            let conn = store::open_ro(&db)?;
+            opencode::list_sessions(&conn, &filter)
+        }));
+    }
+
+    fn load_stats(&mut self) {
+        let now = chrono::Utc::now().timestamp_millis();
+        let stats_for = |days: u32| {
+            let db = self.paths.opencode_db.clone();
+            spawn(move || {
+                let conn = store::open_ro(&db)?;
+                opencode::stats(&conn, days, now)
+            })
+        };
+        self.stats_rx = Some(stats_for(STRIP_DAYS));
+        self.week_rx = Some(stats_for(7));
+    }
+
+    fn open_session(&mut self, row: SessionRow) {
+        let db = self.paths.opencode_db.clone();
+        let id = row.id.clone();
+        self.selected = Some(row);
+        self.transcript.clear();
+        self.transcript_rx = Some(spawn(move || {
+            let conn = store::open_ro(&db)?;
+            opencode::transcript(&conn, &id, 2000)
+        }));
+    }
+
+    fn open_session_id(&mut self, id: &str) {
+        let db = self.paths.opencode_db.clone();
+        let id = id.to_string();
+        self.lookup_rx = Some(spawn(move || {
+            let conn = store::open_ro(&db)?;
+            opencode::session(&conn, &id)
+        }));
+    }
+
+    fn search(&mut self) {
+        let q = self.query.trim().to_string();
+        if q.chars().count() < 2 || self.search_rx.is_some() {
+            return;
+        }
+        let db = self.paths.opencode_db.clone();
+        let index = self.paths.opencode_index();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let run = || -> Result<(Vec<Hit>, String), String> {
+                let conn = store::open_ro(&db)?;
+                if q.chars().count() < 3 {
+                    let now = chrono::Utc::now().timestamp_millis();
+                    let hits = opencode::search(&conn, &q, 100, None, now)?;
+                    return Ok((
+                        hits,
+                        "last 180 days (scan; 3+ characters use the index)".into(),
+                    ));
+                }
+                let mut idx = oc_index::open_index(&index)?;
+                loop {
+                    let report = oc_index::sync(&conn, &mut idx, Some(Duration::from_secs(2)))?;
+                    let done = report.complete;
+                    let _ = tx.send(SearchMsg::Progress(report));
+                    if done {
+                        break;
+                    }
+                }
+                let hits = oc_index::search(&idx, &conn, &q, 100, None)?;
+                Ok((hits, "all history".into()))
+            };
+            let _ = tx.send(SearchMsg::Done(run()));
+        });
+        self.search_rx = Some(rx);
+        self.progress = None;
+    }
+
+    /// Collect finished jobs. True while any job is still running.
+    pub fn poll(&mut self) -> bool {
+        if let Some(got) = take(&mut self.sessions_rx) {
+            match got {
+                Ok(rows) => self.sessions = rows,
+                Err(e) => self.note = e,
+            }
+        }
+        if let Some(got) = take(&mut self.stats_rx) {
+            match got {
+                Ok(stats) => self.stats = Some(stats),
+                Err(e) => self.note = e,
+            }
+        }
+        if let Some(got) = take(&mut self.week_rx) {
+            match got {
+                Ok(stats) => self.week = Some(stats),
+                Err(e) => self.note = e,
+            }
+        }
+        if let Some(got) = take(&mut self.transcript_rx) {
+            match got {
+                Ok(lines) => self.transcript = lines,
+                Err(e) => self.note = e,
+            }
+        }
+        if let Some(got) = take(&mut self.lookup_rx) {
+            match got {
+                Ok(Some(row)) => self.open_session(row),
+                Ok(None) => self.note = "that session is gone".into(),
+                Err(e) => self.note = e,
+            }
+        }
+        if let Some(rx) = &self.search_rx {
+            loop {
+                match rx.try_recv() {
+                    Ok(SearchMsg::Progress(report)) => self.progress = Some(report),
+                    Ok(SearchMsg::Done(result)) => {
+                        match result {
+                            Ok((hits, scope)) => {
+                                self.hits = hits;
+                                self.scope = scope;
+                            }
+                            Err(e) => self.note = e,
+                        }
+                        self.search_rx = None;
+                        break;
+                    }
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => {
+                        self.note = "search stopped without an answer".into();
+                        self.search_rx = None;
+                        break;
+                    }
+                }
+            }
+        }
+        self.sessions_rx.is_some()
+            || self.stats_rx.is_some()
+            || self.week_rx.is_some()
+            || self.transcript_rx.is_some()
+            || self.lookup_rx.is_some()
+            || self.search_rx.is_some()
+    }
+
+    pub fn ui(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) -> Option<Action> {
+        if !self.present() {
+            widgets::empty_state(
+                ui,
+                "No OpenCode database",
+                &format!(
+                    "Looked for {}. Set DEVCRAFT_OPENCODE_DB if it lives elsewhere.",
+                    devcraft_core::clean_display_path(&self.paths.opencode_db)
+                ),
+            );
+            return None;
+        }
+        self.start();
+        if self.poll() {
+            ui.ctx().request_repaint_after(Duration::from_millis(200));
+        }
+        let mut action = None;
+        if !self.note.is_empty() {
+            ui.horizontal_wrapped(|ui| {
+                widgets::pill(ui, "note", Tone::Warn);
+                ui.add(
+                    egui::Label::new(RichText::new(&self.note).color(palette.text_primary)).wrap(),
+                );
+                if ui.small_button("Dismiss").clicked() {
+                    self.note.clear();
+                }
+            });
+        }
+        self.stats_strip(ui, palette);
+        ui.add_space(6.0);
+        self.search_box(ui, palette);
+        ui.add_space(6.0);
+        if self.selected.is_some() {
+            action = self.drawer(ui, palette);
+            ui.add_space(6.0);
+        }
+        self.session_list(ui, palette);
+        action
+    }
+
+    fn stats_strip(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
+        widgets::section(ui, &format!("Last {STRIP_DAYS} days"), None);
+        let Some(stats) = &self.stats else {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(RichText::new("Reading cost and tokens").color(palette.text_secondary));
+            });
+            return;
+        };
+        let messages: i64 = stats.days.iter().map(|d| d.messages).sum();
+        let tokens_in: i64 = stats.days.iter().map(|d| d.tokens_input).sum();
+        let tokens_out: i64 = stats.days.iter().map(|d| d.tokens_output).sum();
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(format!(
+                    "{} sessions, {} assistant messages, {}, {:.1}M tokens in, {:.1}M out",
+                    stats.sessions,
+                    messages,
+                    money(stats.cost),
+                    tokens_in as f64 / 1e6,
+                    tokens_out as f64 / 1e6
+                ))
+                .strong()
+                .color(palette.text_primary),
+            );
+            let costs: Vec<f32> = stats.days.iter().map(|d| d.cost as f32).collect();
+            widgets::sparkline(ui, &costs, egui::vec2(140.0, 22.0), Tone::Info)
+                .on_hover_text("Cost per day");
+        });
+        let top = |buckets: &[opencode::Bucket]| -> String {
+            buckets
+                .iter()
+                .take(3)
+                .map(|b| format!("{} {}", b.key, money(b.cost)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        for (label, list) in [("Projects", &stats.by_project), ("Models", &stats.by_model)] {
+            if !list.is_empty() {
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!("{label}: {}", top(list)))
+                            .color(palette.text_secondary),
+                    )
+                    .wrap(),
+                );
+            }
+        }
+    }
+
+    fn search_box(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
+        widgets::section(
+            ui,
+            "Search",
+            (!self.hits.is_empty()).then_some(self.hits.len()),
+        );
+        let mut go = false;
+        ui.horizontal_wrapped(|ui| {
+            let edit = ui.add(
+                egui::TextEdit::singleline(&mut self.query)
+                    .hint_text("Words from what you or the agent wrote")
+                    .desired_width(320.0),
+            );
+            go |= edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            go |= ui
+                .add_enabled(self.search_rx.is_none(), egui::Button::new("Search"))
+                .clicked();
+            if !self.hits.is_empty() && ui.button("Clear").clicked() {
+                self.hits.clear();
+                self.scope.clear();
+            }
+        });
+        if go {
+            self.search();
+        }
+        if self.search_rx.is_some() {
+            ui.horizontal_wrapped(|ui| {
+                ui.spinner();
+                let text = match &self.progress {
+                    Some(p) if !p.complete => format!(
+                        "Building the search index (first time only, a few minutes): through {}",
+                        local_time(p.indexed_through, "%Y-%m-%d")
+                    ),
+                    _ => "Searching".to_string(),
+                };
+                ui.label(RichText::new(text).color(palette.text_secondary));
+            });
+        } else if !self.scope.is_empty() {
+            ui.label(
+                RichText::new(format!("{} hits, {}", self.hits.len(), self.scope))
+                    .color(palette.text_secondary),
+            );
+        }
+        let mut open = None;
+        if !self.hits.is_empty() {
+            ScrollArea::vertical()
+                .id_salt("oc_hits")
+                .max_height(260.0)
+                .show(ui, |ui| {
+                    for hit in &self.hits {
+                        let head = format!(
+                            "{}  {}  ({})",
+                            local_time(hit.ts, "%Y-%m-%d %H:%M"),
+                            if hit.title.is_empty() {
+                                &hit.session_id
+                            } else {
+                                &hit.title
+                            },
+                            hit.role
+                        );
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new(head).color(palette.text_primary))
+                                    .frame(false),
+                            )
+                            .on_hover_text("Open this session")
+                            .clicked()
+                        {
+                            open = Some(hit.session_id.clone());
+                        }
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(&hit.snippet).color(palette.text_secondary),
+                            )
+                            .wrap(),
+                        );
+                        ui.add_space(4.0);
+                    }
+                });
+        }
+        if let Some(id) = open {
+            self.open_session_id(&id);
+        }
+    }
+
+    fn drawer(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) -> Option<Action> {
+        let row = self.selected.clone()?;
+        let mut action = None;
+        let mut close = false;
+        widgets::card(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(&row.title)
+                        .strong()
+                        .color(palette.text_primary),
+                );
+                if row.archived {
+                    widgets::pill(ui, "archived", Tone::Neutral);
+                }
+                ui.label(RichText::new(money(row.cost)).color(palette.text_secondary));
+            });
+            ui.add(
+                egui::Label::new(
+                    RichText::new(format!(
+                        "{}  {}  {}",
+                        row.directory,
+                        row.model.as_deref().unwrap_or(""),
+                        local_time(row.time_updated, "%Y-%m-%d %H:%M")
+                    ))
+                    .monospace()
+                    .color(palette.text_secondary),
+                )
+                .wrap(),
+            );
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .button("Resume")
+                    .on_hover_text("Open this session in OpenCode in a new console")
+                    .clicked()
+                {
+                    self.note = resume(&row.id, &row.directory);
+                }
+                if ui.button("Copy id").clicked() {
+                    ui.ctx().copy_text(row.id.clone());
+                }
+                if !row.directory.is_empty() && ui.button("Reveal").clicked() {
+                    action = Some(Action::Reveal(row.directory.clone()));
+                }
+                if ui.button("Close").clicked() {
+                    close = true;
+                }
+            });
+            ui.separator();
+            if self.transcript_rx.is_some() {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(RichText::new("Reading the transcript").color(palette.text_secondary));
+                });
+            }
+            ScrollArea::vertical()
+                .id_salt("oc_transcript")
+                .max_height(360.0)
+                .show(ui, |ui| {
+                    for line in &self.transcript {
+                        let who = match (line.role.as_str(), line.kind.as_str()) {
+                            (_, "tool") => "tool",
+                            ("user", _) => "you",
+                            _ => "agent",
+                        };
+                        let colour = if who == "you" {
+                            palette.text_primary
+                        } else {
+                            palette.text_secondary
+                        };
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!(
+                                    "{} {}: {}",
+                                    local_time(line.ts, "%H:%M"),
+                                    who,
+                                    line.text
+                                ))
+                                .color(colour),
+                            )
+                            .wrap(),
+                        );
+                    }
+                });
+        });
+        if close {
+            self.selected = None;
+            self.transcript.clear();
+        }
+        action
+    }
+
+    fn session_list(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
+        widgets::section(ui, "Sessions", Some(self.sessions.len()));
+        let mut reload = false;
+        ui.horizontal_wrapped(|ui| {
+            let a = ui.add(
+                egui::TextEdit::singleline(&mut self.title_filter)
+                    .hint_text("Title")
+                    .desired_width(180.0),
+            );
+            let b = ui.add(
+                egui::TextEdit::singleline(&mut self.project_filter)
+                    .hint_text("Folder or project")
+                    .desired_width(180.0),
+            );
+            let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+            reload |= (a.lost_focus() || b.lost_focus()) && enter;
+            reload |= ui
+                .checkbox(&mut self.include_archived, "Archived")
+                .changed();
+            reload |= ui.button("Reload").clicked();
+            if self.sessions_rx.is_some() {
+                ui.spinner();
+            }
+        });
+        if reload {
+            self.load_sessions();
+            self.load_stats();
+        }
+        let mut open = None;
+        ScrollArea::vertical()
+            .id_salt("oc_sessions")
+            .max_height(480.0)
+            .show(ui, |ui| {
+                for row in &self.sessions {
+                    let picked = self.selected.as_ref().is_some_and(|s| s.id == row.id);
+                    let title = if row.title.is_empty() {
+                        &row.id
+                    } else {
+                        &row.title
+                    };
+                    let head = format!(
+                        "{}  {}",
+                        local_time(row.time_updated, "%Y-%m-%d %H:%M"),
+                        title
+                    );
+                    if ui
+                        .selectable_label(picked, RichText::new(head).color(palette.text_primary))
+                        .clicked()
+                    {
+                        open = Some(row.clone());
+                    }
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(format!(
+                                "{}  {}  {}{}",
+                                row.directory,
+                                row.model.as_deref().unwrap_or(""),
+                                money(row.cost),
+                                if row.archived { "  archived" } else { "" }
+                            ))
+                            .size(11.5)
+                            .color(palette.text_secondary),
+                        )
+                        .wrap(),
+                    );
+                }
+            });
+        if let Some(row) = open {
+            self.open_session(row);
+        }
+    }
+}
+
+/// Start `opencode -s <id> <dir>` in a console of its own. Returns a note.
+fn resume(id: &str, directory: &str) -> String {
+    let args = match opencode::resume_args(id, directory) {
+        Ok(a) => a,
+        Err(e) => return e,
+    };
+    let line = format!("opencode {}", args.join(" "));
+    let mut cmd = std::process::Command::new("opencode");
+    cmd.args(&args);
+    if !directory.is_empty() && std::path::Path::new(directory).is_dir() {
+        cmd.current_dir(directory);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+        cmd.creation_flags(CREATE_NEW_CONSOLE);
+        match cmd.spawn() {
+            Ok(_) => format!("Started: {line}"),
+            Err(e) => format!("OpenCode did not start ({e}). Run: {line}"),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        // No portable way to open a terminal window: say what to run.
+        let _ = cmd;
+        format!("Run in a terminal: {line}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_database_is_reported_not_loaded() {
+        let paths = AgentPaths::from_env(|k: &str| match k {
+            "HOME" => Some("/nonexistent-home".to_string()),
+            _ => None,
+        });
+        let mut view = OpenCodeView::new(paths);
+        view.start();
+        assert!(!view.has_database());
+        assert!(!view.poll(), "nothing is started without a database");
+        assert_eq!(view.week(), None);
+    }
+
+    #[test]
+    fn local_time_formats_and_tolerates_nonsense() {
+        assert_eq!(local_time(i64::MAX, "%Y").len(), 0);
+        assert_eq!(local_time(1_796_000_000_000, "%Y").len(), 4);
+    }
+}

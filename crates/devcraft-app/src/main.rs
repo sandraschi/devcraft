@@ -7,6 +7,7 @@ mod chat_dock;
 mod graphs_ui;
 mod lunch_ui;
 mod onboard;
+mod opencode_ui;
 mod services_ui;
 use craft_biz_ui::skins;
 mod welcome;
@@ -707,6 +708,43 @@ impl DevApp {
         let (pace, offset) = self.claude_pace();
         claude_week_card(ui, &palette, &pace, offset);
         ui.add_space(6.0);
+        if self.agents.opencode.has_database() {
+            self.agents.opencode.start();
+            if self.agents.opencode.poll() {
+                ui.ctx().request_repaint_after(Duration::from_millis(300));
+            }
+            skins::skin_card(ui, &palette, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    skins::status_led(ui, palette.accent_a);
+                    ui.label(
+                        RichText::new("OpenCode this week")
+                            .strong()
+                            .color(palette.text_primary),
+                    );
+                    ui.separator();
+                    match self.agents.opencode.week() {
+                        Some((sessions, cost)) => {
+                            ui.label(
+                                RichText::new(format!("{sessions} sessions, ${cost:.2}"))
+                                    .strong()
+                                    .color(palette.text_primary),
+                            );
+                        }
+                        None => {
+                            ui.spinner();
+                        }
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button("Sessions").clicked() {
+                            self.agents.tab = agents_ui::Tab::OpenCode;
+                            f.goto(V_AGENTS);
+                        }
+                    });
+                });
+            });
+            ui.add_space(6.0);
+        }
         self.todo_section(ui);
         let note = if !d.present {
             d.note.clone()
@@ -2087,7 +2125,12 @@ impl DevApp {
             f,
         );
         let palette = self.skin.palette();
-        self.agents.ui(ui, &palette);
+        match self.agents.ui(ui, &palette) {
+            Some(agents_ui::Action::Reveal(path)) => {
+                f.run("Revealed", "devcraft_reveal", json!({ "path": path }));
+            }
+            None => {}
+        }
     }
 
     fn view_ports(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
@@ -4020,6 +4063,19 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_adn_search", "Memory page"),
     ("devcraft_ci_failures", "GitHub page, failed runs"),
     ("devcraft_claude_usage", "Today, Claude week"),
+    (
+        "devcraft_opencode_sessions",
+        "Agents page, OpenCode sessions",
+    ),
+    (
+        "devcraft_opencode_session",
+        "Agents page, OpenCode transcript drawer",
+    ),
+    ("devcraft_opencode_search", "Agents page, OpenCode search"),
+    (
+        "devcraft_opencode_stats",
+        "Agents page, OpenCode last 7 days; Today, OpenCode this week",
+    ),
     ("devcraft_lunch", "Lunch page (QoL)"),
     ("devcraft_nssm_list", "Services page, NSSM services"),
     ("devcraft_nssm_health", "Services page, Test and Test all"),

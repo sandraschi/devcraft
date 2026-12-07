@@ -126,19 +126,21 @@ The Window > Chat dock runs read-only tools without asking and waits for Allow o
 
 ### Task 1.1: Core reader
 **Files:** new `crates/devcraft-core/src/agents/opencode.rs`, fixture builder in its tests
-- [ ] Interfaces: `SessionRow`, `list_sessions(conn, filter) -> Vec<SessionRow>`, `transcript(conn, id, max) -> Transcript`, `search(conn, query, limit, days) -> Vec<Hit>`, `stats(conn, days) -> Stats`.
-- [ ] Fixture DB built in the test from the real column lists above, including stale v1 rows and credential tables.
-- [ ] Tests first, then implementation: archived filter, project filter, cost sums, transcript order oldest-first, tool-call lines collapsed, search snippet around the hit, empty query rejected.
+- [x] Interfaces: `SessionRow`, `list_sessions(conn, filter) -> Vec<SessionRow>`, `transcript(conn, id, max) -> Vec<Line>`, `search(conn, query, limit, days, now) -> Vec<Hit>`, `stats(conn, days, now) -> Stats`, plus `resume_args(id, dir)`.
+- [x] Fixture DB built in the test from the real column lists above, including stale v1 rows and credential tables.
+- [x] Tests: archived filter, project filter, cost sums, transcript order oldest-first, tool-call lines collapsed, search snippet around the hit, empty query rejected.
+- [x] Added (2026-12-07): `agents/oc_index.rs`, DevCraft's own FTS5 trigram index of user and assistant prose, in the cache folder (`%LOCALAPPDATA%\DevCraft\cache`, Library/Caches, XDG cache, or `DEVCRAFT_CACHE_DIR`) rather than `.devcraft`, since it is a rebuildable cache. Synced incrementally by `time_created` with a 6 h rewrite tail for messages that were still streaming. Reason: on the real DB a rare term scans most of 15 GB (100 s and more, I/O bound on the P3); the windowed scan alone could not meet the 3 s target. Measured on Goliath: first build about 2 minutes, index 184 MB, all-history searches 0.15 to 0.25 s. The scan stays as fallback for 2-character queries and while the index builds (30 days then).
 
 ### Task 1.2: Tools
 **Files:** `crates/devcraft-core/src/cockpit.rs`, `mcpb/manifest.json`
-- [ ] `devcraft_opencode_sessions`, `_session`, `_search`, `_stats` in dispatch, `tool_read_only`, `tool_specs`, manifest.
-- [ ] Cockpit tests on a temp root with the fixture DB.
-- [ ] Manual: `devcraft-mcp tool devcraft_opencode_search --args query=splat` against the real DB on Goliath, time it.
+- [x] `devcraft_opencode_sessions`, `_session`, `_search`, `_stats` in dispatch, `tool_read_only`, `tool_specs`, manifest (74 tools). The handlers live in `agents/tools.rs`; `cockpit.rs` carries three one-line hooks.
+- [x] Tests in `agents/tools.rs` call the handlers on a fixture DB and a temp cache (index build, all-history hit, 2-character fallback, missing DB). Cockpit dispatch is covered by the manifest and window-coverage tests.
+- [x] Manual on Goliath (debug build, warm): list 0.31 s, stats 0.15 s, session 0.10 s; search through the index 0.15 to 0.25 s for `devcraft`, `wordstat`, `gaussian splat`, `egui`.
 
 ### Task 1.3: OpenCode tab
-- [ ] Table, filter, drawer transcript, search box, stats strip, Resume / Copy id / Reveal buttons. Background loads with a spinner, like the git scan.
-- [ ] Today: one KPI "OpenCode this week: N sessions, cost" next to the Claude week card.
+- [x] Session list (rows rather than a grid so it fits narrow widths), title and folder filters, Archived, drawer with transcript, search box with index-build progress, 30-day stats strip with a cost sparkline, Resume (`opencode -s <id> <dir>` in a new console on Windows; elsewhere it shows the command) / Copy id / Reveal (through `devcraft_reveal`, so only folders inside the workspace). All loads on worker threads with spinners. `crates/devcraft-app/src/opencode_ui.rs`.
+- [x] Today: "OpenCode this week: N sessions, cost" card under the Claude week card, with a Sessions button.
+- [ ] Look at the tab and the Today card on screen (not done: the agent session has no GPU for kittest snapshots).
 
 ## Phase 2 - Antigravity and Claude read-only (1 day)
 

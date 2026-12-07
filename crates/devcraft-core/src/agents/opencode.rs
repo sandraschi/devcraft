@@ -458,6 +458,25 @@ pub fn search(
     Ok(hits)
 }
 
+/// Arguments for `opencode` that reopen session `id` in `directory`
+/// (`opencode -s <id> <directory>`). The id must look like an OpenCode id,
+/// so nothing odd ever reaches the command line.
+pub fn resume_args(id: &str, directory: &str) -> Result<Vec<String>, String> {
+    let ok = !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    if !ok {
+        return Err(format!("not an OpenCode session id: {id}"));
+    }
+    let mut args = vec!["-s".to_string(), id.to_string()];
+    if !directory.trim().is_empty() {
+        args.push(directory.to_string());
+    }
+    Ok(args)
+}
+
 fn local_day(ms: i64) -> String {
     Local
         .timestamp_millis_opt(ms)
@@ -878,6 +897,17 @@ mod tests {
         assert_eq!(search(&conn, "100%_done", 10, None, NOW).unwrap().len(), 1);
         assert!(search(&conn, "100%x", 10, None, NOW).unwrap().is_empty());
         assert!(search(&conn, "x", 10, None, NOW).is_err());
+    }
+
+    #[test]
+    fn resume_args_refuse_odd_ids() {
+        assert_eq!(
+            resume_args("ses_4b2Xa-9", r"C:\repos\devcraft").unwrap(),
+            vec!["-s", "ses_4b2Xa-9", r"C:\repos\devcraft"]
+        );
+        assert_eq!(resume_args("ses_a", "").unwrap(), vec!["-s", "ses_a"]);
+        assert!(resume_args("ses_a & calc", "").is_err());
+        assert!(resume_args("", "/x").is_err());
     }
 
     #[test]

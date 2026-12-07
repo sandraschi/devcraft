@@ -1,9 +1,12 @@
 //! Agents page: what OpenCode, Antigravity, Claude and Cursor keep on disk.
 //!
-//! Phase 0 (this file): the tab shell and, per tab, the sources that tab
-//! will read, each found or missing with its path. The readers come in
-//! later phases (docs/PLAN_AGENTS.md); each tab says which one.
+//! The tab shell and, per tab, the sources that tab reads, each found or
+//! missing with its path. OpenCode is built (`opencode_ui`); the other
+//! readers come in later phases (docs/PLAN_AGENTS.md) and each tab says
+//! which one.
 
+pub use crate::opencode_ui::Action;
+use crate::opencode_ui::OpenCodeView;
 use craft_biz_ui::skins::SkinPalette;
 use craft_biz_ui::theme::Tone;
 use craft_biz_ui::widgets;
@@ -53,15 +56,14 @@ impl Tab {
         }
     }
 
-    /// What this tab will show, and when. Honest about the shell state.
-    fn coming(self) -> &'static str {
-        match self {
+    /// What this tab will show, and when, for tabs not built yet. Honest
+    /// about the shell state.
+    fn coming(self) -> Option<&'static str> {
+        Some(match self {
             Tab::Overview => {
                 "Per-agent activity, OpenCode cost this week, the Claude week and what is busy now arrive in Phase 3."
             }
-            Tab::OpenCode => {
-                "Sessions, transcripts, search and cost stats from the OpenCode database arrive in Phase 1."
-            }
+            Tab::OpenCode => return None,
             Tab::Antigravity => "Conversations with full-text search, skills and the MCP tool budget arrive in Phase 2.",
             Tab::Claude => "Claude Code sessions and Claude Desktop's MCP servers arrive in Phase 2.",
             Tab::Cursor => {
@@ -70,7 +72,7 @@ impl Tab {
             Tab::McpConfigs => {
                 "One grid of every MCP server against the five client configs, with drift findings, arrives in Phase 3."
             }
-        }
+        })
     }
 
     /// Only the config files are MCP sources.
@@ -86,6 +88,7 @@ impl Tab {
 pub struct AgentsPage {
     pub tab: Tab,
     sources: Vec<Source>,
+    pub opencode: OpenCodeView,
 }
 
 impl Default for AgentsPage {
@@ -104,6 +107,7 @@ impl AgentsPage {
         Self {
             tab: Tab::Overview,
             sources: paths.sources(),
+            opencode: OpenCodeView::new(paths.clone()),
         }
     }
 
@@ -116,7 +120,7 @@ impl AgentsPage {
         self.sources.iter().filter(|s| s.present).count()
     }
 
-    pub fn ui(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
+    pub fn ui(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) -> Option<Action> {
         ui.horizontal_wrapped(|ui| {
             for tab in Tab::ALL {
                 ui.selectable_value(&mut self.tab, tab, tab.label());
@@ -129,6 +133,31 @@ impl AgentsPage {
         ui.add_space(6.0);
 
         let tab = self.tab;
+        if tab == Tab::OpenCode {
+            let action = self.opencode.ui(ui, palette);
+            ui.add_space(8.0);
+            self.sources_list(ui, palette, tab);
+            return action;
+        }
+        self.sources_list(ui, palette, tab);
+        if let Some(coming) = tab.coming() {
+            ui.add_space(8.0);
+            widgets::section(ui, "Not built yet", None);
+            ui.add(egui::Label::new(RichText::new(coming).color(palette.text_primary)).wrap());
+        }
+        ui.add(
+            egui::Label::new(
+                RichText::new(
+                    "Everything here is read-only: DevCraft opens the agents' files without writing them and never reads their credentials.",
+                )
+                .color(palette.text_secondary),
+            )
+            .wrap(),
+        );
+        None
+    }
+
+    fn sources_list(&self, ui: &mut egui::Ui, palette: &SkinPalette, tab: Tab) {
         let rows: Vec<&Source> = self.sources.iter().filter(|s| tab.keeps(s)).collect();
         let found = rows.iter().filter(|s| s.present).count();
         widgets::section(ui, "Sources", Some(rows.len()));
@@ -162,19 +191,6 @@ impl AgentsPage {
             );
             ui.add_space(4.0);
         }
-
-        ui.add_space(8.0);
-        widgets::section(ui, "Not built yet", None);
-        ui.add(egui::Label::new(RichText::new(tab.coming()).color(palette.text_primary)).wrap());
-        ui.add(
-            egui::Label::new(
-                RichText::new(
-                    "Everything here is read-only: DevCraft opens the agents' files without writing them and never reads their credentials.",
-                )
-                .color(palette.text_secondary),
-            )
-            .wrap(),
-        );
     }
 }
 
@@ -204,9 +220,12 @@ mod tests {
     }
 
     #[test]
-    fn every_tab_says_what_is_coming() {
+    fn every_unbuilt_tab_says_what_is_coming() {
         for tab in Tab::ALL {
-            assert!(tab.coming().contains("Phase"), "{}", tab.label());
+            match tab.coming() {
+                Some(text) => assert!(text.contains("Phase"), "{}", tab.label()),
+                None => assert_eq!(tab, Tab::OpenCode),
+            }
         }
     }
 }

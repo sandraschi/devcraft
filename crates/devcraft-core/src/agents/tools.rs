@@ -215,6 +215,55 @@ mod tests {
     }
 
     #[test]
+    fn search_builds_the_index_then_uses_it() {
+        let dir =
+            std::env::temp_dir().join(format!("devcraft-agents-tools-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("opencode.db");
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE session_v2 (id text PRIMARY KEY, title text, directory text);
+             CREATE TABLE session_message (id text PRIMARY KEY, session_id text, type text,
+                 seq integer, time_created integer, data text);
+             CREATE TABLE session_part (message_id text, session_id text, ordinal integer,
+                 type text, time_created integer, data text);
+             INSERT INTO session_v2 VALUES ('ses_a', 'Old work', '/repos/old');",
+        )
+        .unwrap();
+        // Two years old: outside any scan window, found only through the index.
+        let old = now_ms() - 700 * DAY_MS;
+        conn.execute(
+            "INSERT INTO session_message VALUES ('m1', 'ses_a', 'user', 0, ?1, ?2)",
+            rusqlite::params![old, json!({"text": "remember the quokka plan"}).to_string()],
+        )
+        .unwrap();
+        drop(conn);
+        let db_s = db.display().to_string();
+        let cache_s = dir.join("cache").display().to_string();
+        let paths = AgentPaths::from_env(|k: &str| match k {
+            "HOME" => Some("/nonexistent-home".to_string()),
+            "DEVCRAFT_OPENCODE_DB" => Some(db_s.clone()),
+            "DEVCRAFT_CACHE_DIR" => Some(cache_s.clone()),
+            _ => None,
+        });
+        let out = call(
+            "devcraft_opencode_search",
+            &json!({"query": "quokka"}),
+            &paths,
+        )
+        .unwrap();
+        assert_eq!(out["count"], 1, "{out}");
+        assert_eq!(out["scope"], "all history (index)");
+        assert_eq!(out["hits"][0]["title"], "Old work");
+        assert!(paths.opencode_index().is_file());
+        // Two characters cannot use the trigram index: bounded scan, no hit.
+        let short = call("devcraft_opencode_search", &json!({"query": "qu"}), &paths).unwrap();
+        assert_eq!(short["count"], 0, "{short}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn specs_cover_every_tool() {
         let names: Vec<&str> = specs().iter().map(|s| s.0).collect();
         assert_eq!(names, TOOLS);
