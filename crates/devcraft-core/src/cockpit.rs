@@ -707,6 +707,32 @@ impl Cockpit {
                     "today": crate::lunch::today_menus(&menus, today),
                 }))
             }
+            "devcraft_blogs" => {
+                let conn = crate::blogs::open_db(&self.root)?;
+                crate::blogs::ensure_seeded(&conn)?;
+                let fresh = flag(args, "refresh")
+                    || crate::blogs::needs_refresh(&conn, chrono::Utc::now());
+                let mut errors: std::collections::BTreeMap<String, String> =
+                    std::collections::BTreeMap::new();
+                if fresh {
+                    for (id, result) in crate::blogs::refresh_enabled(&self.root, &conn) {
+                        if let Err(e) = result {
+                            errors.insert(id, e);
+                        }
+                    }
+                }
+                let mut rows = crate::blogs::latest_per_source(&conn)?;
+                for row in rows.iter_mut() {
+                    row.error = errors.remove(&row.source.id);
+                }
+                let enabled = rows.iter().filter(|r| r.source.enabled).count();
+                Ok(json!({
+                    "fetched_now": fresh,
+                    "sources": rows.len(),
+                    "enabled": enabled,
+                    "rows": rows,
+                }))
+            }
             "devcraft_claude_usage" => {
                 let pace = crate::usage::pace_now(&self.root);
                 let mut value = serde_json::to_value(&pace).map_err(|e| e.to_string())?;
@@ -1746,6 +1772,7 @@ pub fn tool_read_only(name: &str) -> bool {
             | "devcraft_nssm_list"
             | "devcraft_nssm_health"
             | "devcraft_lunch"
+            | "devcraft_blogs"
             | "devcraft_inventory"
     ) || crate::agents::tools::is_read_only(name)
 }
@@ -2064,6 +2091,11 @@ pub fn tool_specs() -> Vec<Value> {
             "devcraft_lunch",
             "Today's set lunch menus from the configured restaurants (.devcraft/lunch.json): dishes and prices for text pages, the cached picture for image sheets. Fetches when the cache is older than three hours or refresh=true.",
             &[("refresh", "true fetches every source now")],
+        ),
+        spec(
+            "devcraft_blogs",
+            "Morning reading: latest posts per enabled AI-blogger source from the SQLite cache (three-month history on the Blogs page). Fetches when the cache is older than three hours or refresh=true.",
+            &[("refresh", "true fetches every enabled feed now")],
         ),
         spec(
             "devcraft_nssm_list",
@@ -2899,6 +2931,52 @@ mod tests {
         assert_eq!(value["today"].as_array().unwrap().len(), 2);
         assert_eq!(value["today"][0]["name"], "Gasthaus Orlik");
         assert!(tool_read_only("devcraft_lunch"));
+    }
+
+    #[test]
+    fn blogs_tool_answers_from_the_cache() {
+        let root = scratch("blogs");
+        let mut pit = Cockpit::open(&root).unwrap();
+        // Seed one source with a fresh post so nothing is fetched.
+        let conn = crate::blogs::open_db(&root).unwrap();
+        crate::blogs::upsert_source(
+            &conn,
+            &crate::blogs::BlogSource {
+                id: "demo".into(),
+                name: "Demo".into(),
+                feed_url: "https://example.com/feed".into(),
+                page_url: "https://example.com/".into(),
+                enabled: true,
+            },
+        )
+        .unwrap();
+        crate::blogs::upsert_posts(
+            &conn,
+            "demo",
+            &[crate::blogs::BlogPost {
+                source_id: "demo".into(),
+                guid: "https://example.com/a".into(),
+                title: "First post".into(),
+                url: "https://example.com/a".into(),
+                published: "2026-12-09".into(),
+                summary: "Hello".into(),
+            }],
+        )
+        .unwrap();
+        let value = pit.call("devcraft_blogs", &json!({})).unwrap();
+        assert_eq!(value["fetched_now"], false);
+        assert!(!value["rows"].as_array().unwrap().is_empty());
+        let demo = value["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["source"]["id"] == "demo")
+            .unwrap();
+        assert_eq!(demo["latest"]["title"], "First post");
+        assert!(tool_read_only("devcraft_blogs"));
+        assert!(tool_specs()
+            .iter()
+            .any(|spec| spec["name"] == "devcraft_blogs"));
     }
 
     #[test]

@@ -1,8 +1,10 @@
 # Spec: Blogs morning briefing (SQLite-backed)
 
-Status: core store landed on `main` (this spec); UI + MCP wiring next.
+Status: store, UI and MCP wiring landed on `main` (this spec).
 Ask: Sandra 2026-12-09 ("devcraft is becoming my go-to morning app" +
-"dont hardcode, give it a proper table in the db").
+"dont hardcode, give it a proper table in the db"). Built 2026-12-09:
+Blogs page (`blogs_ui.rs`, optional, off by default), Today "Morning
+reading" card, `devcraft_blogs` tool.
 
 ## Intent
 
@@ -48,24 +50,25 @@ validation rejects, upsert + prune + cascade, latest-per-source).
 `cargo test -p devcraft-core blogs`, `cargo clippy -p devcraft-core
 --all-targets -- -D warnings` clean.
 
-## UI plan (next block, not built yet)
+## UI plan (built 2026-12-09, `blogs_ui.rs`)
 
 Modelled on the Lunch page (`lunch_ui.rs`): optional Blogs page, off by
 default, sidebar group QoL, same enable switch in LLM & Settings.
 
 - Blogs page: per-source cards (name, page link, latest post title + date +
-  summary, error line when the fetch failed), `Fetch now`, `Show the week`
-  style history expander, `Sources` editor (enable checkbox, name/feed/page
-  fields, add/remove, `Defaults` restores the 8 suggestions), and
+  summary, error line when the fetch failed), `Fetch now`, `Show history`
+  expanders, `Sources` editor (enable checkbox, name/feed/page fields,
+  add/remove, `Defaults` restores the 8 suggestions), and
   suggestion cards for seeds not in the table ("Simon Willison - Add").
 - Today "Morning reading" card: latest post per enabled source (title,
-  blogger, date, link), collapsed under `cards::section` like the other
+  blogger, date, link), collapsed under `cards::section` with the other
   dashboard cards, with a dropdown to filter to one blogger or All.
-  History expander per blogger covers the 3-month window.
-- Settings: same dropdown plus suggestion cards, so another user picks
+  History expander per blogger covers the 3-month window. The card reads
+  the cache only and never fetches.
+- Settings: LLM & Settings has the same enable switch, so another user picks
   their own set without touching code or JSON.
 
-## MCP plan (next block)
+## MCP plan (built 2026-12-09)
 
 - `devcraft_blogs` (read-only): latest posts per enabled source plus
   counts, `refresh=true` to force fetch. Follows the `devcraft_lunch`

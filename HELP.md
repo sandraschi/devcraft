@@ -136,6 +136,13 @@ cargo run -p devcraft-mcp -- tool devcraft_claude_usage
 - Two kinds: **text page** (the week as text under German weekday headings; today's soups, dishes and prices are shown, "Show the week" shows the rest) and **picture** (a weekly sheet published as an image; DevCraft shows it as published and does not read its text).
 - Menus are fetched with curl, cached in `.devcraft/lunch/`, and fetched again after three hours or on a new day. Nothing is fetched while the page is off. `devcraft-mcp tool devcraft_lunch` answers from the cache; `--args refresh=true` fetches now.
 
+### Blogs (QoL)
+
+- Off by default. Turn it on in LLM & Settings ("Blogs page (QoL): morning reading") or on the page; it then appears in the sidebar under QoL.
+- Sources live in SQLite (`{workspace}/.devcraft/devcraft.db`, tables `blog_sources` and `blog_posts`) and are edited on the page (Sources): enable checkbox, name, feed URL and page, add, remove, `Defaults` restores the 8 verified AI-blogger suggestions. Removed bloggers can be re-added from the suggestion cards.
+- Feeds are fetched with curl, cached as XML in `.devcraft/blogs/`, parsed as RSS/Atom by hand (HTML links as fallback), and fetched again after three hours. Nothing is fetched while the page is off; history is capped at three months per source. `devcraft-mcp tool devcraft_blogs` answers from the cache; `--args refresh=true` fetches now.
+- The Today "Morning reading" card shows the latest post per enabled source with a blogger dropdown and per-blogger history. It reads the cache only and never fetches.
+
 ### Claude week (`devcraft-mcp statusline`)
 
 The Today card "Claude week" and `devcraft_claude_usage` compare how much of the weekly Claude limit is used with how much of the week has passed.

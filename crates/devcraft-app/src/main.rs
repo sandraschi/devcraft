@@ -3,6 +3,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod agents_ui;
+mod blogs_ui;
 mod cards;
 mod chat_dock;
 mod graphs_ui;
@@ -57,10 +58,11 @@ const V_LLM: usize = 18;
 const V_MEMORY: usize = 19;
 const V_WEEK: usize = 20;
 const V_AGENTS: usize = 21;
-// Lunch is optional and must stay the last id, past VIEWS: nav() counts
-// VIEWS rail entries plus one while Lunch is switched on.
+// Lunch and Blogs are optional and must stay the last ids, past VIEWS: nav()
+// counts VIEWS rail entries plus one while each is switched on.
 const V_INVENTORY: usize = 22;
 const V_LUNCH: usize = 23;
+const V_BLOGS: usize = 24;
 const VIEWS: usize = 23;
 
 fn settings_db() -> PathBuf {
@@ -88,7 +90,7 @@ fn fit_bytes(size: u64) -> String {
 }
 
 /// Ids of the dashboard cards that can be folded (see `cards::section`).
-const DASH_CARDS: &[&str] = &["todos", "morning", "columns", "age", "holders", "fortnight"];
+const DASH_CARDS: &[&str] = &["todos", "reading", "morning", "columns", "age", "holders", "fortnight"];
 
 /// The day choice on the Todos card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,6 +121,7 @@ struct DevApp {
     service_note: String,
     services: services_ui::ServicesPage,
     lunch: lunch_ui::LunchPage,
+    blogs: blogs_ui::BlogsPage,
     agents: agents_ui::AgentsPage,
     inventory: inventory_ui::InventoryPage,
     /// Which dashboard cards are folded (persisted in `.devcraft/ui.json`).
@@ -193,6 +196,7 @@ impl DevApp {
         let auto_mins = setup.sched_digest_mins as u64;
         let setup_draft = onboard::SetupDraft::from_setup(&setup);
         let lunch = lunch_ui::LunchPage::new(&pit.root);
+        let blogs = blogs_ui::BlogsPage::new(&pit.root);
         let inventory = inventory_ui::InventoryPage::new(&pit.root);
         let folded = cards::Collapsed::load(&pit.root);
         Ok(DevApp {
@@ -209,6 +213,7 @@ impl DevApp {
             service_note: String::new(),
             services: services_ui::ServicesPage::default(),
             lunch,
+            blogs,
             agents: agents_ui::AgentsPage::new(),
             inventory,
             folded,
@@ -722,6 +727,13 @@ impl DevApp {
                     .view(V_LUNCH),
             );
         }
+        if self.blogs.enabled() {
+            entries.push(
+                NavEntry::new("\u{25C7}", "Blogs")
+                    .group("QoL")
+                    .view(V_BLOGS),
+            );
+        }
         entries
     }
 
@@ -840,6 +852,33 @@ impl DevApp {
             ui.add_space(6.0);
         }
         self.todo_section(ui);
+        cards::section(
+            ui,
+            &palette,
+            &mut self.folded,
+            "reading",
+            "Morning reading",
+            None,
+            |ui| {
+                skins::skin_card(ui, &palette, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    self.blogs.today_body(ui, &palette);
+                    ui.add_space(2.0);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            RichText::new("The full three-month history lives on the Blogs page.")
+                                .color(palette.text_secondary),
+                        );
+                        if ui.small_button("Open Blogs").clicked() {
+                            if !self.blogs.enabled() {
+                                let _ = self.blogs.set_enabled(true);
+                            }
+                            f.goto(V_BLOGS);
+                        }
+                    });
+                });
+            },
+        );
         let note = if !d.present {
             d.note.clone()
         } else if stale {
@@ -2394,6 +2433,25 @@ impl DevApp {
         self.lunch.ui(ui, &palette);
     }
 
+    fn view_blogs(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
+        self.header(
+            ui,
+            "Blogs",
+            "Morning reading from configurable AI-blogger feeds. Sources live in .devcraft/devcraft.db.",
+            f,
+        );
+        let palette = self.skin.palette();
+        if !self.blogs.enabled() {
+            ui.label("The Blogs page is off; it is not in the sidebar.");
+            if widgets::primary(ui, "Turn it on").clicked() {
+                if let Err(e) = self.blogs.set_enabled(true) {
+                    ui.label(e);
+                }
+            }
+        }
+        self.blogs.ui(ui, &palette);
+    }
+
     fn view_agents(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
         let found = self.agents.found();
         self.header(
@@ -3049,6 +3107,15 @@ impl DevApp {
             .changed()
         {
             if let Err(e) = self.lunch.set_enabled(lunch_on) {
+                self.setup_draft.note = e;
+            }
+        }
+        let mut blogs_on = self.blogs.enabled();
+        if ui
+            .checkbox(&mut blogs_on, "Blogs page (QoL): morning reading")
+            .changed()
+        {
+            if let Err(e) = self.blogs.set_enabled(blogs_on) {
                 self.setup_draft.note = e;
             }
         }
@@ -4535,6 +4602,7 @@ const COVERAGE: &[(&str, &str)] = &[
         "Agents page, OpenCode last 7 days; Today, OpenCode this week",
     ),
     ("devcraft_lunch", "Lunch page (QoL)"),
+    ("devcraft_blogs", "Blogs page (QoL), Today morning reading"),
     ("devcraft_inventory", "Inventory page"),
     ("devcraft_nssm_list", "Services page, NSSM services"),
     ("devcraft_nssm_health", "Services page, Test and Test all"),
@@ -4599,9 +4667,12 @@ impl SuiteApp for DevApp {
     }
     fn nav(&self, _f: &Frame) -> Vec<NavEntry> {
         let entries = self.nav_entries();
-        // Lunch is an optional page (V_LUNCH sits past VIEWS), so it adds one
+        // Lunch and Blogs are optional pages (past VIEWS), so each adds one
         // rail entry only while it is switched on.
-        debug_assert_eq!(entries.len(), VIEWS + usize::from(self.lunch.enabled()));
+        debug_assert_eq!(
+            entries.len(),
+            VIEWS + usize::from(self.lunch.enabled()) + usize::from(self.blogs.enabled())
+        );
         debug_assert_eq!(V_TODAY, 0);
         entries
     }
@@ -4664,6 +4735,7 @@ impl SuiteApp for DevApp {
                 V_MEMORY => self.view_memory(ui, f),
                 V_WEEK => self.view_week(ui, f),
                 V_LUNCH => self.view_lunch(ui, f),
+                V_BLOGS => self.view_blogs(ui, f),
                 V_AGENTS => self.view_agents(ui, f),
                 V_INVENTORY => self.view_inventory(ui, f),
                 V_LLM => self.view_llm(ui, f),
@@ -5193,12 +5265,13 @@ mod tests {
 
     #[test]
     fn nineteen_pages() {
-        // Agents joined as 21 (2026-12-06); Lunch stays last, past VIEWS.
-        // Inventory joined as 22 (2026-12-09).
+        // Agents joined as 21 (2026-12-06). Lunch and Blogs stay last, past
+        // VIEWS. Inventory joined as 22 (2026-12-09), Blogs as 24 (2026-12-09).
         assert_eq!(VIEWS, 23);
         assert_eq!(V_AGENTS, 21);
         assert_eq!(V_INVENTORY, 22);
         assert_eq!(V_LUNCH, 23);
+        assert_eq!(V_BLOGS, 24);
         assert_eq!(V_TODAY, 0);
         assert_eq!(V_GRAPHS, 1);
         assert_eq!(V_UPSTREAM, 8);
@@ -5507,6 +5580,7 @@ Repos scanned: 2
                             V_MEMORY => app.view_memory(ui, &mut frame),
                             V_WEEK => app.view_week(ui, &mut frame),
                             V_LUNCH => app.view_lunch(ui, &mut frame),
+                            V_BLOGS => app.view_blogs(ui, &mut frame),
                             V_AGENTS => app.view_agents(ui, &mut frame),
                             V_INVENTORY => app.view_inventory(ui, &mut frame),
                             V_LLM => app.view_llm(ui, &mut frame),
@@ -5537,7 +5611,7 @@ Repos scanned: 2
     #[test]
     fn pages_fit_their_width() {
         let mut wide = Vec::new();
-        for view in 0..=V_LUNCH {
+        for view in 0..=V_BLOGS {
             if view == V_BOARD {
                 continue;
             }
@@ -5556,6 +5630,7 @@ Repos scanned: 2
             V_WEEK,
             V_SERVICE,
             V_LUNCH,
+            V_BLOGS,
             V_AGENTS,
             V_INVENTORY,
         ] {
@@ -5694,6 +5769,52 @@ Repos scanned: 2
             let mut page = lunch_ui::LunchPage::with_menus(&root, menus.clone(), today);
             let over = body_overflow("lunch", width, move |ui, palette| page.ui(ui, palette));
             assert!(over <= 1.0, "lunch at {width}: {over:.1} too wide");
+        }
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn blogs_page_fits() {
+        use devcraft_core::blogs::{BlogPost, BlogSource, SourceWithLatest};
+        use std::collections::HashMap;
+        let root = std::env::temp_dir().join(format!("devcraft-blogs-ui-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let source = BlogSource {
+            id: "simon-willison".into(),
+            name: "Simon Willison".into(),
+            feed_url: "https://simonwillison.net/atom/everything/".into(),
+            page_url: "https://simonwillison.net/".into(),
+            enabled: true,
+        };
+        let post = |title: &str| BlogPost {
+            source_id: "simon-willison".into(),
+            guid: title.into(),
+            title: title.into(),
+            url: "https://simonwillison.net/2026/example/".into(),
+            published: "2026-12-09".into(),
+            summary: "A short summary of the example post.".into(),
+        };
+        let rows = vec![SourceWithLatest {
+            source,
+            post_count: 3,
+            latest: Some(post("Latest post with a fairly long title")),
+            error: None,
+        }];
+        let mut history = HashMap::new();
+        history.insert(
+            "simon-willison".to_string(),
+            vec![
+                post("Latest post with a fairly long title"),
+                post("Second post"),
+                post("Third post"),
+            ],
+        );
+        for width in [1100.0_f32, 800.0, 600.0] {
+            let mut page = blogs_ui::BlogsPage::with_rows(&root, rows.clone(), history.clone());
+            let over = body_overflow("blogs", width, move |ui, palette| {
+                page.ui(ui, palette);
+            });
+            assert!(over <= 1.0, "blogs at {width}: {over:.1} too wide");
         }
         std::fs::remove_dir_all(&root).ok();
     }

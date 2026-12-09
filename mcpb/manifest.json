@@ -3,7 +3,7 @@
   "name": "devcraft",
   "display_name": "DevCraft",
   "version": "__VERSION__",
-  "description": "DevCraft MCP server (77 tools).",
+  "description": "DevCraft MCP server (78 tools).",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi"
@@ -288,6 +288,10 @@
     {
       "name": "devcraft_lunch",
       "description": "Today's set lunch menus from the configured restaurants (.devcraft/lunch.json): dishes and prices for text pages, the cached picture for image sheets. Fetches when the cache is older than three hours or refresh=true."
+    },
+    {
+      "name": "devcraft_blogs",
+      "description": "Morning reading: latest posts per enabled AI-blogger source from the SQLite cache (three-month history on the Blogs page). Fetches when the cache is older than three hours or refresh=true."
     },
     {
       "name": "devcraft_nssm_list",

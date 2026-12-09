@@ -174,6 +174,57 @@ fn now_iso() -> String {
     chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
+// ---------------------------------------------------------------- page flag
+
+/// The Blogs page is optional (sidebar group QoL, off by default), like Lunch.
+/// The flag lives in `{workspace}/.devcraft/blogs.json`; the feeds themselves
+/// live in SQLite. A missing or broken file reads as "off".
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct BlogsPageConfig {
+    #[serde(default)]
+    pub enabled: bool,
+}
+
+pub fn page_config_path(root: &Path) -> PathBuf {
+    root.join(".devcraft").join("blogs.json")
+}
+
+pub fn page_enabled(root: &Path) -> bool {
+    std::fs::read_to_string(page_config_path(root))
+        .ok()
+        .and_then(|text| serde_json::from_str::<BlogsPageConfig>(&text).ok())
+        .map(|config| config.enabled)
+        .unwrap_or(false)
+}
+
+pub fn set_page_enabled(root: &Path, on: bool) -> Result<(), String> {
+    let path = page_config_path(root);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let text = serde_json::to_string_pretty(&BlogsPageConfig { enabled: on })
+        .map_err(|e| e.to_string())?;
+    std::fs::write(&path, text).map_err(|e| e.to_string())
+}
+
+/// True when the cache is empty or the newest stored fetch is older than the
+/// staleness threshold. The Blogs page and `devcraft_blogs` fetch then;
+/// the Today card only reads and never fetches.
+pub fn needs_refresh(conn: &Connection, now: chrono::DateTime<chrono::Utc>) -> bool {
+    let newest: Option<String> = conn
+        .query_row("SELECT MAX(fetched_at) FROM blog_posts", [], |row| {
+            row.get(0)
+        })
+        .unwrap_or(None);
+    let Some(stamp) = newest else {
+        return true;
+    };
+    let Ok(when) = chrono::DateTime::parse_from_rfc3339(&stamp) else {
+        return true;
+    };
+    now.signed_duration_since(when).num_minutes() >= REFRESH_AFTER_MINUTES
+}
+
 // ---------------------------------------------------------------- sources
 
 pub fn check_source(source: &BlogSource) -> Result<(), String> {
@@ -948,6 +999,52 @@ mod tests {
         assert!(posts_for_source(&conn, "simon-willison", 10)
             .unwrap()
             .is_empty());
+    }
+
+    #[test]
+    fn page_flag_defaults_off_and_round_trips() {
+        let dir = std::env::temp_dir().join(format!(
+            "devcraft-blogs-page-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!super::page_enabled(&dir));
+        super::set_page_enabled(&dir, true).unwrap();
+        assert!(super::page_enabled(&dir));
+        super::set_page_enabled(&dir, false).unwrap();
+        assert!(!super::page_enabled(&dir));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn staleness_follows_the_newest_fetch() {
+        use chrono::TimeZone;
+        let conn = mem_db();
+        let utc = chrono::Utc.with_ymd_and_hms(2026, 12, 9, 12, 0, 0).unwrap();
+        // Empty cache is stale.
+        assert!(super::needs_refresh(&conn, utc));
+        // A fresh fetch is not.
+        conn.execute(
+            "INSERT INTO blog_sources (id, name, feed_url, page_url, enabled, created_at, updated_at)
+             VALUES ('demo', 'Demo', 'https://example.com/feed', '', 1, 'x', 'x')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO blog_posts (source_id, guid, title, fetched_at)
+             VALUES ('demo', 'g', 'T', '2026-12-09T11:00:00Z')",
+            [],
+        )
+        .unwrap();
+        assert!(!super::needs_refresh(&conn, utc));
+        // A fetch from yesterday is.
+        conn.execute(
+            "UPDATE blog_posts SET fetched_at='2026-12-08T11:00:00Z' WHERE guid='g'",
+            [],
+        )
+        .unwrap();
+        assert!(super::needs_refresh(&conn, utc));
     }
 
     #[test]
