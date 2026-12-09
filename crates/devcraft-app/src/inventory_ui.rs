@@ -175,6 +175,23 @@ impl InventoryPage {
             });
             ui.add_space(8.0);
         }
+
+        egui::CollapsingHeader::new(format!(
+            "Where DevCraft looked ({} folders)",
+            inv.searched.len()
+        ))
+        .id_salt("inv_searched")
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(
+                    "A tool listed as not installed was in none of these, and in none of the known install files. Add its folder to DEVCRAFT_INVENTORY_DIRS.",
+                )
+                .color(palette.text_secondary),
+            );
+            for dir in &inv.searched {
+                ui.label(RichText::new(dir).monospace().color(palette.text_primary));
+            }
+        });
         go
     }
 }

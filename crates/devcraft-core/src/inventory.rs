@@ -150,7 +150,11 @@ const TOOLS: &[Spec] = &[
         name: "Zed",
         category: Category::Ide,
         exes: &["zed"],
-        files: &[Loc(Base::LocalAppData, "Programs/Zed/zed.exe")],
+        files: &[
+            Loc(Base::LocalAppData, "Programs/Zed/zed.exe"),
+            Loc(Base::LocalAppData, "Programs/Zed/bin/zed.exe"),
+            Loc(Base::LocalAppData, "Programs/Zed Preview/bin/zed.exe"),
+        ],
         version: false,
         note: "First-class Ollama and LM Studio provider",
     },
@@ -284,8 +288,10 @@ const TOOLS: &[Spec] = &[
         id: "agy",
         name: "Antigravity CLI (agy)",
         category: Category::CodingAgent,
-        exes: &["agy"],
-        files: &[],
+        // The Antigravity installer ships the CLI as `agy-node.cmd` in
+        // %APPDATA%\Antigravity\bin (it runs Antigravity.exe as node).
+        exes: &["agy", "agy-node"],
+        files: &[Loc(Base::AppData, "Antigravity/bin/agy-node.cmd")],
         version: false,
         note: "",
     },
@@ -443,6 +449,10 @@ pub fn search_dirs(get: EnvGet) -> Vec<PathBuf> {
         Loc(Base::Home, "scoop/shims"),
         Loc(Base::LocalAppData, "hermes/bin"),
         Loc(Base::LocalAppData, "Microsoft/WindowsApps"),
+        // Installers that keep their command line shims off PATH.
+        Loc(Base::AppData, "Antigravity/bin"),
+        Loc(Base::LocalAppData, "Programs/Zed/bin"),
+        Loc(Base::LocalAppData, "Programs/Zed Preview/bin"),
     ] {
         if let Some(dir) = resolve(loc, get) {
             dirs.push(dir);
@@ -610,6 +620,8 @@ pub struct Inventory {
     pub summary: Vec<CategoryCount>,
     pub probed: bool,
     pub versions: bool,
+    /// Every folder the scan looked in, in order (PATH first), so a miss can be explained.
+    pub searched: Vec<String>,
 }
 
 impl Inventory {
@@ -1026,6 +1038,10 @@ pub fn scan_with(
         summary,
         probed: opts.probe,
         versions: opts.versions,
+        searched: dirs
+            .iter()
+            .map(|dir| crate::clean_display_path(dir))
+            .collect(),
     }
 }
 
@@ -1203,9 +1219,7 @@ so the symptom looks like a frozen agent and not like a missing server."
             ));
             steps.push(step(
                 "Stop that program, or move llama-server",
-                &format!(
-                    "Either stop the other program, or start llama-server on a free port with --port and update the harnesses' base URL. Set DEVCRAFT_LLAMA_SERVER=127.0.0.1:<port> so this page follows it."
-                ),
+                "Either stop the other program, or start llama-server on a free port with --port and update the harnesses' base URL. Set DEVCRAFT_LLAMA_SERVER=127.0.0.1:<port> so this page follows it.",
                 None,
             ));
         }
@@ -1232,9 +1246,9 @@ so the symptom looks like a frozen agent and not like a missing server."
         RuntimeState::Stopped | RuntimeState::NotAnswering | RuntimeState::Foreign
     ) {
         let exe = if binary.is_empty() {
-            "llama-server"
+            "llama-server".to_string()
         } else {
-            "llama-server"
+            format!("\"{binary}\"")
         };
         steps.push(step(
             "Start it in a visible terminal first",
@@ -1485,6 +1499,41 @@ mod tests {
         assert!(inv.tools.iter().any(|t| t.id == "goose" && t.present));
         // hermes.exe sits in a folder both searched and a known file; either way it is found.
         assert!(inv.tools.iter().any(|t| t.id == "hermes" && t.present));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn installer_folders_off_path_are_still_found() {
+        let roaming = temp_dir("roaming");
+        let local = temp_dir("local2");
+        let agy_bin = roaming.join("Antigravity").join("bin");
+        std::fs::create_dir_all(&agy_bin).unwrap();
+        std::fs::write(agy_bin.join("agy-node.cmd"), b"@echo off").unwrap();
+        let zed_bin = local.join("Programs").join("Zed").join("bin");
+        std::fs::create_dir_all(&zed_bin).unwrap();
+        std::fs::write(zed_bin.join("zed.exe"), b"x").unwrap();
+        let roaming_text = roaming.to_string_lossy().to_string();
+        let local_text = local.to_string_lossy().to_string();
+        // No PATH at all: only the known folders can find anything.
+        let get = move |key: &str| match key {
+            "APPDATA" => Some(roaming_text.clone()),
+            "LOCALAPPDATA" => Some(local_text.clone()),
+            _ => None,
+        };
+        let inv = scan_with(
+            None,
+            Options {
+                versions: false,
+                probe: false,
+            },
+            &get,
+            &|_| Vec::new(),
+            &|_, _| Probe::NoListener,
+            &|_| None,
+        );
+        assert!(inv.tools.iter().any(|t| t.id == "agy" && t.present));
+        assert!(inv.tools.iter().any(|t| t.id == "zed" && t.present));
+        assert!(inv.searched.iter().any(|d| d.contains("Antigravity")));
     }
 
     #[test]

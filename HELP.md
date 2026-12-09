@@ -107,7 +107,7 @@ cargo run -p devcraft-mcp -- tool devcraft_todo_set_due --id t1a2b3 --due tomorr
 
 # What is installed, and are the local LLM servers up (read only)
 cargo run -p devcraft-mcp -- tool devcraft_inventory
-cargo run -p devcraft-mcp -- tool devcraft_inventory --category coding_agent
+cargo run -p devcraft-mcp -- tool devcraft_inventory --args category=coding_agent
 
 # GitHub activity, this week vs last week (cached snapshot unless refresh)
 cargo run -p devcraft-mcp -- tool devcraft_github_activity
