@@ -205,3 +205,53 @@ Checked against the repo and Goliath the morning after the plan was written.
 - opencode-cli-mcp: its depot (search, stats, export, RAG index, offline rename, archive and delete) still reads the v1 `session` / `message` / `part` tables, frozen since 2026-11-17. Not fixed yet.
 - Decisions D1 to D5: still open on the morning of 2026-12-06; D1, D2, D3, D5 decided later that day (see "Decisions for Sandra").
 - Later on 2026-12-06: opencode upgraded to 2.4.5 and re-verified (Task 0.1b). opencode-cli-mcp's depot fixed for the 2.x tables (`aa99966`); its `depot.iter_entries` and `snapshot_files` are the reference for how 2.x stores text, tools and changed files.
+
+## Runway - token and quota supervision across agents (added 2026-12-08, PARKED)
+
+Status: plan only, nothing built. Slots after Phase 3 (needs the Overview tab). About 1 day.
+
+**Why.** On 2026-12-08 the Claude Max week was at 91 percent with 49 percent of the week elapsed, and devcraft showed "no usage reading": the statusline feed only refreshes while a Claude Code session runs, and the week had been spent in Claude Desktop. A pace view that is blind in exactly the case that matters is not a runway view. Goal: one table that says, per tool, how much is left, when it resets and when it runs out at the current pace, and says "unknown" where it cannot know.
+
+### Per-tool sources (what is readable locally)
+
+| Tool | Limit type | Source | State |
+|---|---|---|---|
+| Claude (Code) | weekly + 5 h | statusline feed `.devcraft/claude_usage.json` | Built, refreshes only while Claude Code runs |
+| Claude (Desktop, claude.ai) | same weekly limit | no local feed | Needs manual entry (R1) |
+| OpenCode (DeepSeek etc.) | money, no quota | `session_v2.cost`, tokens | Built (Phase 1) |
+| Antigravity CLI (agy) | weekly + 5 h per model group | `agy usage --json` | Researched, see below, not tested on Goliath |
+| Antigravity IDE/App | same quota pool as CLI | same as above | Same |
+| Cursor | plan spend | `api.cursor.com` with key | Out of scope per D3a; revisit only if D3 is reopened |
+
+### Antigravity CLI research (2026-12-08, from Google docs and third-party pages, NOT verified on Goliath)
+
+- `agy usage` shows the model quota without starting the TUI, from v1.5.22 on. `--json` or `--output-format text|json|stream-json` for scripts. The same data is behind `/usage` (alias `/quota`) in the TUI, and `agy -p "/usage" --output-format json` also works.
+- Output is per model group (Gemini Flash and Pro, Claude and GPT models) with Weekly Limit Remaining and, on Pro and Ultra plans, Five Hour Limit Remaining, as percentages plus time to next refresh. Accounts without Pro or Ultra get a weekly baseline quota.
+- Quota is by agent workload, not by message count. If the weekly limit is hit, the 5 h quota does not recover by waiting.
+- A third-party measurement (CLI 1.5.17, ACP mode) reports that `agy acp --agent <name>` burns 4.00x the quota per token compared with the default agent. Single source, treat as a hint to watch, not a fact.
+- Pin the version while testing: `AGY_CLI_DISABLE_AUTO_UPDATE=1`.
+- The CLI has a `/statusline` command (CLI only). Unexplored: it may let agy push quota to a file the way Claude Code's statusline does, which would fit the existing feed pattern and avoid polling.
+- Goliath check on 2026-12-08: no `agy` on PATH, no `agy*.exe` in the usual per-user locations, `~/.gemini/antigravity-cli` empty. `AppData\Local\Programs\Antigravity` is the desktop app only. So the CLI may not be installed, or sits somewhere unusual. First task is to find or install it.
+- Third-party `antigravity-usage` (npm) exists and reads quota from a running IDE. Not adopted: it adds a dependency and a credential path. Only `agy usage` itself should be used.
+
+### Decision for Sandra
+
+- **D6 - Shelling out to `agy usage`.** The Agents area promises no network call and no credential reads. `agy usage` makes a backend call using agy's own sign-in. DevCraft would not touch the credentials or the network itself; it would run a CLI and parse its JSON, the same way it runs `gh`. Options: (a) allow it as an opt-in Setup toggle, off by default, polled at most every 10 minutes and never during smoke; (b) no polling, only a manual "Refresh quota" button; (c) leave Antigravity out of Runway. Recommended: (a) with the manual button too.
+
+### Tasks
+
+**R0. Find or install agy on Goliath.** [ ] Locate or install the CLI, run `agy --version`, `agy usage --json` and save one real output as a test fixture (with account details removed). If the JSON shape differs from the docs, the fixture wins. Check whether `/statusline` can write quota to a file.
+
+**R1. Manual Claude reading.** [ ] A "Set from usage page" field on the Claude week card: percent used plus the time it was read. Stored in the same snapshot file with a `source: manual` marker, shown as "manual, 3 h old" and treated as a lower bound after 60 minutes like any stale reading. A statusline feed reading newer than the manual one wins. No credentials, no network.
+
+**R2. Core module `agents/runway.rs`.** [ ] One struct per tool: `used_pct: Option<f64>`, `resets_at`, `elapsed_pct`, `runs_out_at`, `source` (feed, manual, agy_cli, local_cost), `age_minutes`, `stale`, `verdict`. Missing data gives `unknown`, never a guessed number. Reuse `usage::pace` for the Claude maths. Antigravity parser reads the fixture from R0.
+
+**R3. Pace warning.** [ ] Verdict `ahead` when used percent exceeds 1.3 times the elapsed percent, `critical` when the projected run-out is more than 24 hours before reset. On Monday 2026-12-07 this would have fired at roughly 60 percent used with 30 percent of the week gone. Shown on the Today card and in the fleet morning digest.
+
+**R4. Tool and page.** [ ] `devcraft_runway` (read-only, no arguments), listed in `tool_read_only` and `mcpb/manifest.json`. A Runway block at the top of the Agents Overview tab: one row per tool with used, resets, runs out at, source and age. OpenCode and other pay-per-token tools show money this week instead of a percent.
+
+**R5. Tests.** [ ] Pace maths with stale, manual and feed readings; `unknown` when no source; agy JSON fixture parse; the 1.3 threshold boundary; manifest and page-fit tests as usual.
+
+**Out of scope here:** Cursor spend (D3a), model-specific Claude weekly bar (not in the statusline feed), any credential read.
+
+**Prompt hygiene for this section:** no em dashes, LF only, trunk only, no `.bak` files committed.

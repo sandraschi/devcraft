@@ -3,8 +3,10 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod agents_ui;
+mod cards;
 mod chat_dock;
 mod graphs_ui;
+mod inventory_ui;
 mod lunch_ui;
 mod onboard;
 mod opencode_ui;
@@ -57,8 +59,9 @@ const V_WEEK: usize = 20;
 const V_AGENTS: usize = 21;
 // Lunch is optional and must stay the last id, past VIEWS: nav() counts
 // VIEWS rail entries plus one while Lunch is switched on.
-const V_LUNCH: usize = 22;
-const VIEWS: usize = 22;
+const V_INVENTORY: usize = 22;
+const V_LUNCH: usize = 23;
+const VIEWS: usize = 23;
 
 fn settings_db() -> PathBuf {
     let base = std::env::var("LOCALAPPDATA")
@@ -69,6 +72,19 @@ fn settings_db() -> PathBuf {
 
 fn num(value: Option<u32>) -> String {
     value.map(|n| n.to_string()).unwrap_or_else(|| "n/a".into())
+}
+
+/// Ids of the dashboard cards that can be folded (see `cards::section`).
+const DASH_CARDS: &[&str] = &["todos", "morning", "columns", "age", "holders", "fortnight"];
+
+/// The day choice on the Todos card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TodoDue {
+    Today,
+    Tomorrow,
+    NextWeek,
+    Date,
+    None,
 }
 
 enum Live {
@@ -91,6 +107,14 @@ struct DevApp {
     services: services_ui::ServicesPage,
     lunch: lunch_ui::LunchPage,
     agents: agents_ui::AgentsPage,
+    inventory: inventory_ui::InventoryPage,
+    /// Which dashboard cards are folded (persisted in `.devcraft/ui.json`).
+    folded: cards::Collapsed,
+    /// Todos card: the new todo's due choice, date, note, and last error.
+    todo_due: TodoDue,
+    todo_date: String,
+    todo_detail: String,
+    todo_note: String,
     task_repo: Option<String>,
     task_edit: String,
     todo_input: String,
@@ -154,6 +178,8 @@ impl DevApp {
         let auto_mins = setup.sched_digest_mins as u64;
         let setup_draft = onboard::SetupDraft::from_setup(&setup);
         let lunch = lunch_ui::LunchPage::new(&pit.root);
+        let inventory = inventory_ui::InventoryPage::new(&pit.root);
+        let folded = cards::Collapsed::load(&pit.root);
         Ok(DevApp {
             pit,
             bus,
@@ -169,6 +195,12 @@ impl DevApp {
             services: services_ui::ServicesPage::default(),
             lunch,
             agents: agents_ui::AgentsPage::new(),
+            inventory,
+            folded,
+            todo_due: TodoDue::Today,
+            todo_date: String::new(),
+            todo_detail: String::new(),
+            todo_note: String::new(),
             task_repo: None,
             task_edit: String::new(),
             todo_input: String::new(),
@@ -617,6 +649,9 @@ impl DevApp {
             NavEntry::new("\u{2318}", "Agents")
                 .group("Agents")
                 .view(V_AGENTS),
+            NavEntry::new("\u{25A4}", "Inventory")
+                .badge(self.inventory.attention(), Tone::Danger)
+                .view(V_INVENTORY),
             NavEntry::new("\u{2699}", "LLM & Settings")
                 .group("Chat")
                 .view(V_LLM),
@@ -854,52 +889,108 @@ impl DevApp {
             f.goto(view);
         }
         ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("Cards").color(palette.text_secondary));
+            if ui.small_button("Collapse all").clicked() {
+                self.folded.set_all(DASH_CARDS, true);
+            }
+            if ui.small_button("Expand all").clicked() {
+                self.folded.set_all(DASH_CARDS, false);
+            }
+        });
+        ui.add_space(4.0);
+        let repo_count = self.pit.repos().len();
         ui.columns(2, |cols| {
             cols[0].vertical(|ui| {
-                widgets::section(ui, "This morning", None);
-                skins::skin_card(ui, &palette, |ui| {
-                    bars(
-                        ui,
-                        &[
-                            ("PRs", opt_f(d.open_prs), Tone::Info),
-                            ("Issues", opt_f(d.open_issues), Tone::Neutral),
-                            ("Dirty", opt_f(d.dirty_worktrees), Tone::Warn),
-                            ("Drift", opt_f(d.sync_drift), Tone::Danger),
-                            ("Stale PRs", opt_f(d.stale_pr_count), Tone::Warn),
-                            ("Stale issues", opt_f(d.stale_issue_count), Tone::Warn),
-                            ("Needs reply", d.needs_reply.len() as f32, Tone::Danger),
-                            ("Discussions", opt_f(d.discussion_count), Tone::Info),
-                        ],
-                    );
-                });
+                cards::section(
+                    ui,
+                    &palette,
+                    &mut self.folded,
+                    "morning",
+                    "This morning",
+                    None,
+                    |ui| {
+                        skins::skin_card(ui, &palette, |ui| {
+                            bars(
+                                ui,
+                                &[
+                                    ("PRs", opt_f(d.open_prs), Tone::Info),
+                                    ("Issues", opt_f(d.open_issues), Tone::Neutral),
+                                    ("Dirty", opt_f(d.dirty_worktrees), Tone::Warn),
+                                    ("Drift", opt_f(d.sync_drift), Tone::Danger),
+                                    ("Stale PRs", opt_f(d.stale_pr_count), Tone::Warn),
+                                    ("Stale issues", opt_f(d.stale_issue_count), Tone::Warn),
+                                    ("Needs reply", d.needs_reply.len() as f32, Tone::Danger),
+                                    ("Discussions", opt_f(d.discussion_count), Tone::Info),
+                                ],
+                            );
+                        });
+                    },
+                );
             });
             cols[1].vertical(|ui| {
-                widgets::section(ui, "Checkout columns", Some(self.pit.repos().len()));
-                skins::skin_card(ui, &palette, |ui| {
-                    if self.pit.repos().is_empty() {
-                        ui.label(
-                            "Git status is still arriving. The bars fill as each checkout is read.",
-                        );
-                    } else {
-                        column_bars(ui, self.pit.repos());
-                    }
-                });
+                cards::section(
+                    ui,
+                    &palette,
+                    &mut self.folded,
+                    "columns",
+                    "Checkout columns",
+                    Some(repo_count),
+                    |ui| {
+                        skins::skin_card(ui, &palette, |ui| {
+                            if self.pit.repos().is_empty() {
+                                ui.label(
+                                    "Git status is still arriving. The bars fill as each checkout is read.",
+                                );
+                            } else {
+                                column_bars(ui, self.pit.repos());
+                            }
+                        });
+                    },
+                );
             });
         });
         ui.add_space(8.0);
         ui.columns(2, |cols| {
             cols[0].vertical(|ui| {
-                widgets::section(ui, "Commit age", Some(self.pit.repos().len()));
-                skins::skin_card(ui, &palette, |ui| age_bars(ui, self.pit.repos()));
+                cards::section(
+                    ui,
+                    &palette,
+                    &mut self.folded,
+                    "age",
+                    "Commit age",
+                    Some(repo_count),
+                    |ui| {
+                        skins::skin_card(ui, &palette, |ui| age_bars(ui, self.pit.repos()));
+                    },
+                );
             });
             cols[1].vertical(|ui| {
-                widgets::section(ui, "Holders", None);
-                skins::skin_card(ui, &palette, |ui| holder_bars(ui, self.pit.repos()));
+                cards::section(
+                    ui,
+                    &palette,
+                    &mut self.folded,
+                    "holders",
+                    "Holders",
+                    None,
+                    |ui| {
+                        skins::skin_card(ui, &palette, |ui| holder_bars(ui, self.pit.repos()));
+                    },
+                );
             });
         });
         ui.add_space(8.0);
-        widgets::section(ui, "14 days", None);
-        skins::skin_card(ui, &palette, |ui| activity_bars(ui, self.pit.repos()));
+        cards::section(
+            ui,
+            &palette,
+            &mut self.folded,
+            "fortnight",
+            "14 days",
+            None,
+            |ui| {
+                skins::skin_card(ui, &palette, |ui| activity_bars(ui, self.pit.repos()));
+            },
+        );
         ui.add_space(8.0);
         self.gh_section(ui, f, "Needs a first reply", "reply", &d.needs_reply);
         self.dirty_section(ui, f, &d);
@@ -922,64 +1013,177 @@ impl DevApp {
         (pace, offset)
     }
 
+    /// The Todos card: add with an optional day and note, move or finish what is
+    /// open. This is a plain list. There are no notes pages and no calendar
+    /// entries here; a todo is a title, an optional day and an optional note.
     fn todo_section(&mut self, ui: &mut egui::Ui) {
-        use devcraft_core::todos::{due_label, sorted, today_local};
-        widgets::section(ui, "You", None);
-        widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.text_edit_singleline(&mut self.todo_input);
-                if widgets::primary(ui, "Add today").clicked() {
-                    let title = self.todo_input.clone();
-                    match self.pit.call(
-                        "devcraft_todo_add",
-                        &json!({"title": title, "due": "today", "source": "desktop"}),
-                    ) {
-                        Ok(_) => self.todo_input.clear(),
-                        Err(err) => {
-                            ui.label(err);
+        use devcraft_core::todos::{date_for_offset, due_label, sorted, today_local};
+        let palette = self.skin.palette();
+        let today = today_local();
+        let open: Vec<_> = sorted(self.pit.todos())
+            .into_iter()
+            .filter(|t| !t.done)
+            .collect();
+        let finished = self.pit.todos().iter().filter(|t| t.done).count();
+
+        let mut add: Option<(String, String, String)> = None;
+        let mut done_id: Option<String> = None;
+        let mut move_due: Option<(String, String)> = None;
+        let mut clear = false;
+
+        cards::section(
+            ui,
+            &palette,
+            &mut self.folded,
+            "todos",
+            "Todos",
+            Some(open.len()),
+            |ui| {
+                skins::skin_card(ui, &palette, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    let mut enter = false;
+                    ui.horizontal(|ui| {
+                        let edit = ui.add(
+                            egui::TextEdit::singleline(&mut self.todo_input)
+                                .hint_text("What needs doing")
+                                .desired_width(ui.available_width() - 90.0),
+                        );
+                        enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        if widgets::primary(ui, "Add").clicked() {
+                            enter = true;
+                        }
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new("Due").color(palette.text_secondary));
+                        for (choice, label) in [
+                            (TodoDue::Today, "Today"),
+                            (TodoDue::Tomorrow, "Tomorrow"),
+                            (TodoDue::NextWeek, "In a week"),
+                            (TodoDue::Date, "Date"),
+                            (TodoDue::None, "No day"),
+                        ] {
+                            ui.selectable_value(&mut self.todo_due, choice, label);
+                        }
+                        if self.todo_due == TodoDue::Date {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.todo_date)
+                                    .hint_text("YYYY-MM-DD")
+                                    .desired_width(100.0),
+                            );
+                        }
+                    });
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.todo_detail)
+                            .hint_text("Note (optional)")
+                            .desired_width(ui.available_width()),
+                    );
+                    if enter {
+                        let due = match self.todo_due {
+                            TodoDue::Today => "today".to_string(),
+                            TodoDue::Tomorrow => "tomorrow".to_string(),
+                            TodoDue::NextWeek => date_for_offset(7),
+                            TodoDue::Date => self.todo_date.trim().to_string(),
+                            TodoDue::None => String::new(),
+                        };
+                        add = Some((self.todo_input.clone(), due, self.todo_detail.clone()));
+                    }
+                    if !self.todo_note.is_empty() {
+                        ui.label(RichText::new(&self.todo_note).color(palette.accent_b));
+                    }
+                    ui.separator();
+                    if open.is_empty() {
+                        ui.label(
+                            "Nothing open. A todo is a title, an optional day and an optional note. There is no calendar or notes page here.",
+                        );
+                    }
+                    for todo in &open {
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.button("Done").clicked() {
+                                done_id = Some(todo.id.clone());
+                            }
+                            ui.label(
+                                RichText::new(&todo.title)
+                                    .strong()
+                                    .color(palette.text_primary),
+                            );
+                            let due = due_label(todo, &today);
+                            let overdue =
+                                todo.due.len() == 10 && todo.due.as_str() < today.as_str();
+                            if !due.is_empty() {
+                                let color = if overdue {
+                                    palette.accent_b
+                                } else {
+                                    palette.text_secondary
+                                };
+                                let text = if overdue {
+                                    format!("overdue, {due}")
+                                } else {
+                                    due
+                                };
+                                ui.label(RichText::new(text).color(color));
+                            }
+                            ui.menu_button("Move", |ui| {
+                                for (label, value) in [
+                                    ("Today", "today".to_string()),
+                                    ("Tomorrow", "tomorrow".to_string()),
+                                    ("In a week", date_for_offset(7)),
+                                    ("No day", String::new()),
+                                ] {
+                                    if ui.button(label).clicked() {
+                                        move_due = Some((todo.id.clone(), value));
+                                        ui.close();
+                                    }
+                                }
+                            });
+                        });
+                        if !todo.detail.is_empty() {
+                            ui.label(RichText::new(&todo.detail).color(palette.text_secondary));
                         }
                     }
-                }
-            });
-            let today = today_local();
-            let open: Vec<_> = sorted(self.pit.todos())
-                .into_iter()
-                .filter(|t| !t.done)
-                .collect();
-            let mut done_id: Option<String> = None;
-            for todo in &open {
-                ui.horizontal(|ui| {
-                    if ui.button("Done").clicked() {
-                        done_id = Some(todo.id.clone());
-                    }
-                    let due = due_label(todo, &today);
-                    if due.is_empty() {
-                        ui.label(&todo.title);
-                    } else {
-                        ui.label(format!("{}  ·  {due}", todo.title));
+                    if finished > 0 {
+                        ui.separator();
+                        ui.horizontal(|ui| {
+                            ui.label(format!("{finished} finished"));
+                            if ui.button("Clear finished").clicked() {
+                                clear = true;
+                            }
+                        });
                     }
                 });
-            }
-            if open.is_empty() {
-                ui.label("No open todos. Add the first one above.");
-            }
-            if let Some(id) = done_id {
-                if let Err(err) = self.pit.call("devcraft_todo_done", &json!({"id": id})) {
-                    ui.label(err);
+            },
+        );
+
+        if let Some((title, due, detail)) = add {
+            match self.pit.call(
+                "devcraft_todo_add",
+                &json!({"title": title, "due": due, "detail": detail, "source": "desktop"}),
+            ) {
+                Ok(_) => {
+                    self.todo_input.clear();
+                    self.todo_detail.clear();
+                    self.todo_note.clear();
                 }
+                Err(err) => self.todo_note = err,
             }
-            let finished = self.pit.todos().iter().filter(|t| t.done).count();
-            if finished > 0 {
-                ui.horizontal(|ui| {
-                    ui.label(format!("{finished} finished"));
-                    if ui.button("Clear finished").clicked() {
-                        if let Err(err) = self.pit.call("devcraft_todo_clear", &json!({})) {
-                            ui.label(err);
-                        }
-                    }
-                });
+        }
+        if let Some(id) = done_id {
+            if let Err(err) = self.pit.call("devcraft_todo_done", &json!({"id": id})) {
+                self.todo_note = err;
             }
-        });
+        }
+        if let Some((id, due)) = move_due {
+            if let Err(err) = self
+                .pit
+                .call("devcraft_todo_set_due", &json!({"id": id, "due": due}))
+            {
+                self.todo_note = err;
+            }
+        }
+        if clear {
+            if let Err(err) = self.pit.call("devcraft_todo_clear", &json!({})) {
+                self.todo_note = err;
+            }
+        }
         ui.add_space(8.0);
     }
 
@@ -2130,6 +2334,19 @@ impl DevApp {
                 f.run("Revealed", "devcraft_reveal", json!({ "path": path }));
             }
             None => {}
+        }
+    }
+
+    fn view_inventory(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
+        self.header(
+            ui,
+            "Inventory",
+            "IDEs, terminal clients, coding-agent CLIs and LLM harnesses installed here, and whether the local LLM servers are up.",
+            f,
+        );
+        let palette = self.skin.palette();
+        if let Some(inventory_ui::Go::Services) = self.inventory.ui(ui, &palette) {
+            f.goto(V_SERVICE);
         }
     }
 
@@ -4161,6 +4378,13 @@ impl SuiteApp for DevApp {
                 .request_repaint_after(std::time::Duration::from_millis(120));
         }
         self.pump(ui.ctx());
+        // One background scan at start so the rail badge is right before the
+        // Inventory page is ever opened.
+        self.inventory.warm_up();
+        if self.inventory.poll() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(250));
+        }
         if self.chat.want_settings {
             self.chat.want_settings = false;
             f.goto(V_LLM);
@@ -4189,6 +4413,7 @@ impl SuiteApp for DevApp {
                 V_WEEK => self.view_week(ui, f),
                 V_LUNCH => self.view_lunch(ui, f),
                 V_AGENTS => self.view_agents(ui, f),
+                V_INVENTORY => self.view_inventory(ui, f),
                 V_LLM => self.view_llm(ui, f),
                 _ => self.view_today(ui, f),
             });
@@ -4307,6 +4532,7 @@ impl SuiteApp for DevApp {
                     Item::view("Workflows", V_WORKFLOWS),
                     Item::view("Memory", V_MEMORY),
                     Item::view("Agents", V_AGENTS),
+                    Item::view("Inventory", V_INVENTORY),
                     Item::view("LLM & Settings", V_LLM),
                     Item::sep(),
                     Item::run("Refresh fleet", "devcraft_refresh", json!({})),
@@ -4716,9 +4942,11 @@ mod tests {
     #[test]
     fn nineteen_pages() {
         // Agents joined as 21 (2026-12-06); Lunch stays last, past VIEWS.
-        assert_eq!(VIEWS, 22);
+        // Inventory joined as 22 (2026-12-09).
+        assert_eq!(VIEWS, 23);
         assert_eq!(V_AGENTS, 21);
-        assert_eq!(V_LUNCH, 22);
+        assert_eq!(V_INVENTORY, 22);
+        assert_eq!(V_LUNCH, 23);
         assert_eq!(V_TODAY, 0);
         assert_eq!(V_GRAPHS, 1);
         assert_eq!(V_UPSTREAM, 8);
@@ -5028,6 +5256,7 @@ Repos scanned: 2
                             V_WEEK => app.view_week(ui, &mut frame),
                             V_LUNCH => app.view_lunch(ui, &mut frame),
                             V_AGENTS => app.view_agents(ui, &mut frame),
+                            V_INVENTORY => app.view_inventory(ui, &mut frame),
                             V_LLM => app.view_llm(ui, &mut frame),
                             _ => app.view_today(ui, &mut frame),
                         }
@@ -5069,7 +5298,15 @@ Repos scanned: 2
         }
         // These three also hold at phone-like widths. GitHub and Settings do
         // not yet: their KPI row and form rows come from the shared kit.
-        for view in [V_TODAY, V_REPORTS, V_WEEK, V_SERVICE, V_LUNCH, V_AGENTS] {
+        for view in [
+            V_TODAY,
+            V_REPORTS,
+            V_WEEK,
+            V_SERVICE,
+            V_LUNCH,
+            V_AGENTS,
+            V_INVENTORY,
+        ] {
             let over = page_overflow(view, 450.0);
             if over > 1.0 {
                 wide.push(format!("page {view} at 450: {over:.1} too wide"));

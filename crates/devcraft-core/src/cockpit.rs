@@ -705,6 +705,7 @@ impl Cockpit {
                 value["line"] = json!(crate::usage::summary_line(&pace));
                 Ok(value)
             }
+            crate::inventory::TOOL_NAME => crate::inventory::call(&self.root, args),
             name if crate::agents::tools::handles(name) => {
                 crate::agents::tools::call(name, args, &crate::agents::AgentPaths::discover())
             }
@@ -1647,6 +1648,7 @@ pub fn tool_read_only(name: &str) -> bool {
             | "devcraft_nssm_list"
             | "devcraft_nssm_health"
             | "devcraft_lunch"
+            | "devcraft_inventory"
     ) || crate::agents::tools::is_read_only(name)
 }
 
@@ -1748,6 +1750,15 @@ pub fn tool_specs() -> Vec<Value> {
             &[("id", "Todo id")],
         ),
         spec("devcraft_todo_clear", "Drop finished personal todos", &[]),
+        spec(
+            "devcraft_inventory",
+            "Installed IDEs, terminal clients, coding-agent CLIs and LLM harnesses, plus local runtime health (Ollama, llama-server, LM Studio) with a recovery workflow when one has gone missing. Read only.",
+            &[
+                ("versions", "true to run --version on tools that allow it (slower)"),
+                ("probe", "false to skip the loopback runtime probes (default true)"),
+                ("category", "ide, terminal, coding_agent or harness"),
+            ],
+        ),
         spec(
             "devcraft_todo_set_due",
             "Move a personal todo to another day (drag a Gantt diamond)",
