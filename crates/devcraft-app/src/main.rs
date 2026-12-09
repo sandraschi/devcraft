@@ -3920,14 +3920,14 @@ const GUIDE: &str = "\
 DevCraft is the fleet cockpit.
 
 The menu bar is File, Edit, View, Fleet, Window, Help.
-View and Fleet both open the twenty-one pages. Help holds the command palette, shortcuts, these docs, licenses, and About.
+View and Fleet both open the twenty-three pages. Help holds the command palette, shortcuts, these docs, licenses, and About.
 Graphs draws commit weather, the code tide, languages, the heaviest checkouts, and a release spine. Measure reads git. It does not edit a checkout.
 Window > Chat (Ctrl+J) opens the right-hand chat. Its prompt is the bundled skills plus the live status.
 Workflows scans craft-app freshness and queues SOP requests. Memory probes the advanced-memory daemon (read-only) and hosts the dev-focus tools. LLM & Settings picks an Ollama model.
 Tasks lists the scheduled fleet jobs. Selecting a row shows the report in the drawer.
 Logs lists fleet, NSSM, and IDE MCP logs. The drawer shows the tail and the failure lines.
 Telemetry probes Grafana and the rest of the monitoring stack on 12000-12008.
-Upstream reads the Storytold clones under _upstream: commits and the diff from the last 24 hours, the newest tag, and the top of CHANGELOG.md. It does not fetch.
+Inventory lists the IDEs, terminal clients, coding-agent CLIs, and LLM harnesses installed on this machine, and shows whether Ollama, llama-server, and LM Studio are up. It looks along PATH and the usual installer folders; \"Where DevCraft looked\" at the bottom lists them, and DEVCRAFT_INVENTORY_DIRS adds more. It starts nothing. A runtime that was answering and has vanished gets a red rail badge and a recovery workflow with copyable commands.\nOn the dashboard, the Todos card takes a title, a day (Today, Tomorrow, In a week, a date, or none), and a note. Every dashboard card folds from its header; Collapse all and Expand all sit above them.\nUpstream reads the Storytold clones under _upstream: commits and the diff from the last 24 hours, the newest tag, and the top of CHANGELOG.md. It does not fetch.
 Refresh in the top bar reads every sibling checkout. The morning digest tables are already filled.
 Drag a checkout card only where the column allows it. Blocked, Review, and Quiet are computed.
 Open in the detail drawer starts Cursor, OpenCode, Antigravity, or Claude and claims the checkout.
