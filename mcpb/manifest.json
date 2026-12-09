@@ -3,7 +3,7 @@
   "name": "devcraft",
   "display_name": "DevCraft",
   "version": "__VERSION__",
-  "description": "DevCraft MCP server (74 tools).",
+  "description": "DevCraft MCP server (75 tools).",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi"
@@ -132,6 +132,10 @@
     {
       "name": "devcraft_todo_clear",
       "description": "Drop finished personal todos"
+    },
+    {
+      "name": "devcraft_inventory",
+      "description": "Installed IDEs, terminal clients, coding-agent CLIs and LLM harnesses, plus local runtime health (Ollama, llama-server, LM Studio) with a recovery workflow when one has gone missing. Read only."
     },
     {
       "name": "devcraft_todo_set_due",
