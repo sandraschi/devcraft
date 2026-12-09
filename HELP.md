@@ -27,6 +27,7 @@ DevCraft is organized into three crates:
   - **`cockpit`**: Unified state and tool dispatcher (`devcraft_status`, `devcraft_refresh`, `devcraft_board`, `devcraft_git`, `devcraft_digest`, `devcraft_reports`, `devcraft_crafts`, `devcraft_upstream`, `devcraft_brief`, `devcraft_claim`, `devcraft_release`, `devcraft_release_all`, `devcraft_release_stale_claims`, `devcraft_processes`, `devcraft_kill_stale_processes`, `devcraft_task`, `devcraft_todo_add`, `devcraft_todo_list`, `devcraft_todo_done`, `devcraft_todo_clear`, `devcraft_todo_set_due`, `devcraft_snapshots`, `devcraft_checkpoint`, `devcraft_checkpoint_repo`, `devcraft_sandbox`, `devcraft_sandbox_run`, `devcraft_tasks`, `devcraft_logs`, `devcraft_telemetry`, `devcraft_analyze`, `devcraft_lock`, `devcraft_skill_read`, `devcraft_freshness`, `devcraft_graphs`, `devcraft_workflow`, `devcraft_craft_build`, `devcraft_craft_smoke`, `devcraft_service`, `devcraft_restart`, `devcraft_pin`, `devcraft_move`, `devcraft_docker`, `devcraft_ports`, `devcraft_open`, `devcraft_reveal`, `devcraft_focus`, `devcraft_find`, `devcraft_recent`, `devcraft_reveal_repo`, `devcraft_doctor`, `devcraft_adn_status`, `devcraft_adn_search`, `devcraft_github_activity`, `devcraft_ci_failures`, `devcraft_claude_usage`, `devcraft_setup_get`, `devcraft_setup_set`).
   - **`processes`**: Detects running DevCraft processes and terminates duplicate or >=12h stale `devcraft-mcp` workers while protecting the current PID.
   - **`todos`**: Personal todo storage in `.devcraft/todos.json` with due-date sorting and prefix completion.
+  - **`inventory`**: `devcraft_inventory` (read only). Finds installed IDEs, terminal clients, coding-agent CLIs and LLM harnesses by name along PATH and known folders, optionally reads `--version`, probes Ollama, llama-server and LM Studio over loopback, and remembers when each last answered in `.devcraft/inventory_seen.json`. Arguments: `versions`, `probe`, `category` (`ide`, `terminal`, `coding_agent`, `harness`).
   - **`board`**: Computes Kanban columns (`inbox`, `ready`, `active`, `review`, `blocked`, `done`, `quiet`) from working-tree facts and enforces drag/move rules. Lanes split claimed checkouts by holder (`cursor`, `opencode`, `agy`, `claude`) plus `unclaimed`; column WIP caps are Inbox 20, Active 3, Review 10.
   - **`fleet` & `graphs`**: Scans workspace checkouts, counts 26-week commit activity, source lines, languages, tags, authors, and weekday distributions.
   - **`ports`**: Reconciles `mcp-central-docs/operations/WEBAPP_PORTS.md` and `fleet-start.config.ps1` files against live TCP listeners (`127.0.0.1`).
@@ -102,6 +103,11 @@ cargo run -p devcraft-mcp -- tool devcraft_todo_list
 cargo run -p devcraft-mcp -- tool devcraft_todo_done --id t1a2b3
 cargo run -p devcraft-mcp -- tool devcraft_todo_clear
 cargo run -p devcraft-mcp -- tool devcraft_todo_set_due --id t1a2b3 --due tomorrow
+# (The desktop section is now the Todos card: due picker, optional note, Move menu per item.)
+
+# What is installed, and are the local LLM servers up (read only)
+cargo run -p devcraft-mcp -- tool devcraft_inventory
+cargo run -p devcraft-mcp -- tool devcraft_inventory --category coding_agent
 
 # GitHub activity, this week vs last week (cached snapshot unless refresh)
 cargo run -p devcraft-mcp -- tool devcraft_github_activity
@@ -198,6 +204,9 @@ Configure your IDE (`Cursor`, `Antigravity`, `Claude`, `OpenCode`) to launch `de
   - `Ctrl+,`: Open **LLM & Settings** (Preferences)
   - `Esc`: Close any open modal or Help Center window
 - **Log & Task Triage**: In **Tasks** or **Logs**, select any entry and run `devcraft_analyze` (using its `task:` or `log:` id) to extract failure lines and stack traces without opening huge log files manually.
+- **Fold the dashboard**: click any card title on Today to collapse it; Collapse all and Expand all sit above the charts. DevCraft remembers the folded cards in `.devcraft/ui.json`.
+- **Todos, not a calendar**: the Todos card holds a title, an optional day and an optional note. Use Move to change the day. There are no notes pages and no calendar entries; the Week page plots todos that have a day.
+- **Inventory first when an agent will not start**: the Inventory page shows whether the agent's CLI is installed where DevCraft looks, and whether its model server is answering. Tools in an unusual folder: set `DEVCRAFT_INVENTORY_DIRS` (separated like PATH).
 - **Non-Destructive SOP Queueing**: `devcraft_workflow` writes a markdown request to `.devcraft/workflows/` and never edits the target repository directly.
 
 ---
@@ -206,6 +215,7 @@ Configure your IDE (`Cursor`, `Antigravity`, `Claude`, `OpenCode`) to launch `de
 
 - **Port Conflicts (`WEBAPP_PORTS.md`)**: Never hardcode a port. Always check the **Ports** page (`devcraft_ports`) and claim ports via `mcp-central-docs/fleet-gate/claim_ports.py`, which cross-checks `WEBAPP_PORTS.md` and every `fleet-start.config.ps1`.
 - **NSSM Service Restarts**: Never restart an NSSM-managed Windows service by killing its child process (`taskkill` / `Stop-Process`) — NSSM will respawn or orphan state. Use `Services` (`devcraft_restart`) or `sc.exe stop <name>` followed by `sc.exe start <name>`, then verify a **new PID** owns the expected port.
+- **llama-server went missing (the Inventory page calls it "went missing")**: DevCraft itself does not need llama-server, but any agent or harness whose model provider points at it does (default `127.0.0.1:8080`). When the server is gone those clients fail with "connection refused", ECONNREFUSED or "fetch failed", or sit on "thinking" because they retry a dead endpoint quietly. The Inventory page probes `/health` and tells the cases apart: **stopped** (nothing listens, no process), **not answering** (a process or an open port without a valid answer: wedged, or on another port), **loading** (HTTP 503 while the model loads; normal for minutes with a large GGUF) and **port taken** (something else answers there). Recovery, in order: (1) confirm with `curl.exe -s http://127.0.0.1:8080/health`, a healthy server returns `{"status":"ok"}`; (2) look for a leftover process, it holds GPU memory and makes the next start fail with out of memory; (3) start it in a visible terminal first so the errors are readable, for example `llama-server -m <model.gguf> --host 127.0.0.1 --port 8080 -c 65536 -ngl 99 --jinja` (`--jinja` is needed for tool calls; if VRAM is short lower `-c` or `-ngl`, or use a smaller quant); (4) if it runs as an NSSM service, restart it from Services and never kill its child process; for a plain process wedged after waiting about ten minutes with no GPU activity, kill the whole tree (`taskkill /PID <pid> /T /F`); (5) make it stay up by running it as an NSSM service with restart on exit; (6) while it is down, point the harnesses at Ollama (`ollama launch <agent> --model <model>`). If llama-server runs on another port, set `DEVCRAFT_LLAMA_SERVER=127.0.0.1:<port>`; if its binary is off PATH, `DEVCRAFT_LLAMA_SERVER_BIN`. A runtime counts as gone only if DevCraft saw it answering before; one that was never started is simply shown as stopped.
 - **Worktree & Git Hygiene**:
   - Linked git worktrees appear as child cards (`<repo>#<worktree>`). They follow their parent checkout's column and intentionally refuse independent Kanban drags.
   - Columns `Review`, `Blocked`, and `Quiet` are computed from working-tree state (dirty files, unpushed commits, `.git/index.lock`, unmerged paths) and cannot be overridden by dragging.

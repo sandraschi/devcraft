@@ -47,6 +47,10 @@ Upstream is the Storytold clones in `_upstream`: commits and the diff from the l
 
 Today draws the morning digest (`mcp-central-docs/operations/fleet-status.md`) as a luminous DJCraft-inspired KPI deck, hero console strip, charts, and tables as soon as the window opens. Git status and Docker fill in behind that. Claims, pins, snoozes, and personal todos are stored in `{workspace}/.devcraft`.
 
+Today's dashboard cards fold: click a card title to collapse it, or use Collapse all and Expand all. What is folded is remembered in `{workspace}/.devcraft/ui.json`. The Todos card (formerly "You") is a plain todo list: a title, an optional day (today, tomorrow, in a week, a date or none) and an optional note, with Done and Move per item. It has no calendar and no notes page.
+
+Inventory (rail group Agents) lists every IDE and editor, terminal client, coding-agent CLI and LLM harness found on this machine (Cursor, VS Code, Windsurf, Antigravity, Zed, Claude Code, OpenCode, Codex, Copilot CLI, Droid, Cline, Qwen Code, Gemini CLI, Aider, Goose, dsh, Pi, Oh My Pi, Hermes Agent, OpenClaw and more), with path and, on request, version. It also probes the local LLM runtimes (Ollama, llama-server, LM Studio) over loopback. A runtime that was answering and has gone missing gets a red rail badge, a plain explanation and a recovery workflow; see HELP.md, "llama-server went missing". Detection looks along PATH and the usual npm, Bun, uv, cargo, scoop and installer folders; set `DEVCRAFT_INVENTORY_DIRS` for anything elsewhere. Read only: nothing is started or changed.
+
 ## Skins & Visuals
 
 DevCraft includes a DJCraft-inspired skin engine (`crates/devcraft-app/src/skins.rs`) with 9 curated palettes (**Battle Console**, **Cockpit Dark**, **Club Midnight**, **Carbon Deck**, **Shocking Pink Club**, **Synthwave Outrun**, **Star Trek LCARS**, **Baroque Velvet & Gold**, and high-contrast **Daylight Studio**), 5 card frame decorations (**Bold Drop Shadow**, **Neon Outer Glow**, **LCARS Starfleet Bracket**, **Baroque Double Frame**, **Clean Flat**), and 6 animated background backdrops (**Sparkle Club**, **Starfield Warp**, **Baroque Damask**, **Carbon Weave**, **Brushed Metal**, **Solid**). Switch live from the top bar (`Skin` cycler + Sun/Moon toggle) or **LLM & Settings** (palette, frame, backdrop, intensity).
@@ -59,6 +63,8 @@ DevCraft includes a DJCraft-inspired skin engine (`crates/devcraft-app/src/skins
 | GitHub activity, this week vs last week (KPIs, daily bars, repos, releases, follower trend) | Implemented | GitHub page; `gh api graphql`, read only; Refresh button or once a day; `devcraft_github_activity` tool |
 | NSSM services: list, test, start/stop/restart, create, edit, remove | Implemented | Services page + six `devcraft_nssm_*` tools; reading needs no admin, changes show one UAC prompt each; list and test verified on Goliath, the elevated changes not yet run live |
 | Lunch page (QoL, optional): today's set lunch menus | Implemented | `devcraft_lunch`; Gasthaus Orlik parsed from its text page, The Golden Harp sheet shown as a picture; off by default |
+| Inventory page: installed IDEs, terminal clients, coding-agent CLIs, LLM harnesses; local runtime health (Ollama, llama-server, LM Studio) with a recovery workflow when one goes missing | Implemented | `devcraft_inventory` (read only); detection and loopback probes unit-tested; not yet looked at on screen |
+| Collapsible dashboard cards and the Todos card (due picker, note, Move) | Implemented | State in `.devcraft/ui.json`; not yet looked at on screen |
 | Claude week: weekly limit used against week elapsed, pace verdict | Implemented | Today card + `devcraft_claude_usage`; reading fed by `devcraft-mcp statusline` (Claude Code status line command) into `.devcraft/claude_usage.json`; refreshes only while a Claude Code session runs; no credentials, no network |
 | CI watchlist: failed runs, red badges, Today KPI | Implemented | GitHub page section + `devcraft_ci_failures`; setup-configured `owner/repo` list, cached snapshot, `ci-red` card tags |
 | Live checkouts kanban (lanes, WIP, batch release, rich cards) | Implemented | Holder swimlanes; Inbox 20 / Active 3 / Review 10; lane drag claims/releases; age + dirty on cards |
@@ -113,6 +119,8 @@ devcraft/
   crates/devcraft-core/   board, digest, claims, setup, processes, todos, ports, docker, adn
   crates/devcraft-mcp/    CLI, MCP 2026-07-28 over stdio, and Tailnet serve companion
   crates/devcraft-app/    egui window on craft-biz-ui + DJCraft skin engine + onboarding wizard
+                          (inventory_ui: Inventory page; cards: foldable dashboard cards)
+  crates/devcraft-core/src/inventory.rs   installed-tool catalog and local runtime probes
   docs/                   PRD and tier plan
 ```
 
