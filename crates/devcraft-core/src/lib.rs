@@ -5,6 +5,7 @@ pub mod activity;
 pub mod adn;
 pub mod agents;
 pub mod backup;
+pub mod blogs;
 pub mod board;
 pub mod ci;
 pub mod cockpit;
