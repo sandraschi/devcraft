@@ -9,7 +9,7 @@ description: Use when checking craft-app freshness or queueing assfix, gapfind, 
 
 `devcraft_freshness` is read-only. For each craft checkout it reports whether a release exe, a debug exe, `CHANGELOG.md`, a help doc, and File/Help menu strings are present. It does not build.
 
-`devcraft_craft_build` with `profile` `debug` or `release` runs `cargo build` in that checkout. It needs `confirm: true`. `devcraft_craft_smoke` runs `start.ps1 -Smoke`.
+`devcraft_craft_build` with `profile` `debug` or `release` runs `cargo build` in that checkout. It needs `confirm: true`. `devcraft_craft_smoke` is the headless health check: it builds, then runs `start.ps1 -Smoke` (the AppSmoke/CliSmoke commands on a throwaway DB, no window) and keeps the exit plus the last lines. `devcraft_craft_stats` reads one checkout without building: binary files with sizes, git branch and last commit, handover next step, docs presence. `devcraft_craft_start` launches the app with its own `start.ps1` and returns at once.
 
 ## Queued SOPs
 

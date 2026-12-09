@@ -3,7 +3,7 @@
   "name": "devcraft",
   "display_name": "DevCraft",
   "version": "__VERSION__",
-  "description": "DevCraft MCP server (75 tools).",
+  "description": "DevCraft MCP server (77 tools).",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi"
@@ -163,7 +163,15 @@
     },
     {
       "name": "devcraft_craft_smoke",
-      "description": "Run start.ps1 -Smoke for one craft checkout"
+      "description": "Headless health check for one craft checkout: builds, then runs start.ps1 -Smoke (AppSmoke/CliSmoke on a throwaway DB). No window."
+    },
+    {
+      "name": "devcraft_craft_stats",
+      "description": "Read-only stats for one craft checkout: binaries with sizes, git branch and last commit, handover next step, docs presence."
+    },
+    {
+      "name": "devcraft_craft_start",
+      "description": "Launch one craft app with its own start.ps1 (default path, no flags). Returns at once; the app window opens on its own."
     },
     {
       "name": "devcraft_tasks",

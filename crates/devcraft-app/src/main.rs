@@ -74,6 +74,19 @@ fn num(value: Option<u32>) -> String {
     value.map(|n| n.to_string()).unwrap_or_else(|| "n/a".into())
 }
 
+/// Short byte size for the craft detail drawer (12.4 MB, 900 KB, 12 B).
+fn fit_bytes(size: u64) -> String {
+    const MB: u64 = 1_048_576;
+    const KB: u64 = 1_024;
+    if size >= MB {
+        format!("{:.1} MB", size as f64 / MB as f64)
+    } else if size >= KB {
+        format!("{} KB", size / KB)
+    } else {
+        format!("{size} B")
+    }
+}
+
 /// Ids of the dashboard cards that can be folded (see `cards::section`).
 const DASH_CARDS: &[&str] = &["todos", "morning", "columns", "age", "holders", "fortnight"];
 
@@ -122,6 +135,8 @@ struct DevApp {
     column_filter: Option<String>,
     smoke_notes: std::collections::HashMap<String, String>,
     smoke_rx: Option<Receiver<(String, String)>>,
+    craft_stats: Option<(String, Value)>,
+    craft_stats_rx: Option<Receiver<(String, Value)>>,
     repo_snap: String,
     sandbox_repo: String,
     sandbox_cmd: String,
@@ -208,6 +223,8 @@ impl DevApp {
             column_filter: None,
             smoke_notes: std::collections::HashMap::new(),
             smoke_rx: None,
+            craft_stats: None,
+            craft_stats_rx: None,
             repo_snap: String::new(),
             sandbox_repo: String::new(),
             sandbox_cmd: String::new(),
@@ -279,6 +296,37 @@ impl DevApp {
         });
         self.smoke_rx = Some(rx);
         Ok(json!({ "started": "smoke" }))
+    }
+
+    fn kick_craft_start(&mut self, args: &Value) -> Result<Value, String> {
+        let repo = args
+            .get("repo")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        Cockpit::craft_start_at(&self.pit.root, &repo)
+    }
+
+    fn kick_craft_stats(&mut self, repo: &str) {
+        if self.craft_stats_rx.is_some() {
+            return;
+        }
+        if self
+            .craft_stats
+            .as_ref()
+            .is_some_and(|(name, _)| name == repo)
+        {
+            return;
+        }
+        let owned = repo.to_string();
+        let root = self.pit.root.clone();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let value = Cockpit::craft_stats_at(&root, &owned)
+                .unwrap_or_else(|err| json!({ "repo": owned, "error": err }));
+            let _ = tx.send((owned, value));
+        });
+        self.craft_stats_rx = Some(rx);
     }
 
     fn kick_sandbox(&mut self, args: &Value) -> Result<Value, String> {
@@ -516,6 +564,16 @@ impl DevApp {
                 self.smoke_rx = None;
             }
         }
+        if let Some(rx) = &self.craft_stats_rx {
+            match rx.try_recv() {
+                Ok((repo, value)) => {
+                    self.craft_stats = Some((repo, value));
+                    self.craft_stats_rx = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => self.craft_stats_rx = None,
+            }
+        }
         if let Some(rx) = &self.sandbox_rx {
             if let Ok(note) = rx.try_recv() {
                 self.sandbox_note = note;
@@ -549,6 +607,7 @@ impl DevApp {
             || self.docker_rx.is_some()
             || self.ops_rx.is_some()
             || self.smoke_rx.is_some()
+            || self.craft_stats_rx.is_some()
             || self.sandbox_rx.is_some()
             || self.fresh_rx.is_some()
             || self.build_rx.is_some()
@@ -1885,41 +1944,56 @@ impl DevApp {
             (crafts.len(), crafts.iter().filter(|c| c.has_binary).count())
         };
         let total = craft_count.max(1) as f32;
-        widgets::kpi_row(
-            ui,
-            &[
-                Kpi::new("Apps", craft_count.to_string()),
-                Kpi::new("Release binary", built.to_string()),
-                Kpi::new("Source only", (craft_count - built).to_string()),
-            ],
-        );
-        widgets::card(ui, |ui| {
-            ui.label("Share of apps with a release binary");
-            widgets::meter(ui, built as f32 / total, ui.available_width(), Tone::Ok);
-            ui.label("Freshness, debug and release builds, and SOP requests live on Workflows.");
-            if ui.button("Open workflows").clicked() {
-                f.goto(V_WORKFLOWS);
-            }
-        });
-        ui.add_space(6.0);
+        let pct = (built * 100 / craft_count.max(1)) as u32;
         let smoke_name = self
             .selected
             .clone()
             .filter(|name| self.pit.crafts().iter().any(|craft| &craft.name == name));
-        if let Some(name) = smoke_name {
-            ui.horizontal(|ui| {
-                if ui.button("Smoke selected").clicked() {
-                    f.run(
-                        "Smoke",
-                        "devcraft_craft_smoke",
-                        json!({ "repo": name.clone() }),
-                    );
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(format!(
+                    "{} apps - {} release binary ({}%) - {} source-only",
+                    craft_count,
+                    built,
+                    pct,
+                    craft_count.saturating_sub(built)
+                ))
+                .small(),
+            );
+            widgets::meter(ui, built as f32 / total, 110.0, Tone::Ok);
+            if let Some(name) = &smoke_name {
+                if let Some(note) = self.smoke_notes.get(name) {
+                    ui.label(RichText::new(note).small().weak());
                 }
-                if let Some(note) = self.smoke_notes.get(&name) {
-                    ui.label(note);
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .button("Open workflows")
+                    .on_hover_text(
+                        "Freshness, debug and release builds, and SOP requests live on Workflows.",
+                    )
+                    .clicked()
+                {
+                    f.goto(V_WORKFLOWS);
+                }
+                if let Some(name) = smoke_name.clone() {
+                    if ui
+                        .button("Run smoke check")
+                        .on_hover_text(
+                            "Headless health check: builds, then runs start.ps1 -Smoke (AppSmoke/CliSmoke on a throwaway DB). No window.",
+                        )
+                        .clicked()
+                    {
+                        f.run(
+                            "Smoke",
+                            "devcraft_craft_smoke",
+                            json!({ "repo": name.clone() }),
+                        );
+                    }
                 }
             });
-        }
+        });
+        ui.add_space(2.0);
         let cols = [
             Col::new("App", 1.0),
             Col::new("Version", 0.5),
@@ -3401,10 +3475,72 @@ impl DevApp {
                 return true;
             }
             if let Some(craft) = self.pit.crafts().iter().find(|c| c.name == id).cloned() {
-                ui.heading(&craft.name);
-                ui.label(&craft.tagline);
-                ui.label(&craft.path);
-                self.ide_row(ui, &craft.name, f);
+                let name = craft.name.clone();
+                ui.heading(&name);
+                if craft.tagline.is_empty() {
+                    ui.label(
+                        RichText::new(format!("v{} - {}", craft.version, craft.path))
+                            .small()
+                            .weak(),
+                    );
+                } else {
+                    ui.label(&craft.tagline);
+                    ui.label(
+                        RichText::new(format!("v{} - {}", craft.version, craft.path))
+                            .small()
+                            .weak(),
+                    );
+                }
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    if widgets::primary(ui, "Start app")
+                        .on_hover_text("Launch with its own start.ps1 (default path). Refuses a second window when the running build is already current.")
+                        .clicked()
+                    {
+                        f.run(
+                            "Starting",
+                            "devcraft_craft_start",
+                            json!({ "repo": name.clone() }),
+                        );
+                    }
+                    if ui
+                        .button("Run smoke check")
+                        .on_hover_text("Headless health check: builds, then runs start.ps1 -Smoke on a throwaway DB. No window.")
+                        .clicked()
+                    {
+                        f.run(
+                            "Smoke",
+                            "devcraft_craft_smoke",
+                            json!({ "repo": name.clone() }),
+                        );
+                    }
+                    if ui.button("Reveal folder").clicked() {
+                        f.run(
+                            "Revealed",
+                            "devcraft_reveal_repo",
+                            json!({ "repo": name.clone() }),
+                        );
+                    }
+                    if ui.button("Open workflows").clicked() {
+                        f.goto(V_WORKFLOWS);
+                    }
+                });
+                self.ide_row(ui, &name, f);
+                if let Some(note) = self.smoke_notes.get(&name) {
+                    ui.add_space(4.0);
+                    ui.label(RichText::new(format!("Last smoke check: {note}")).small());
+                }
+                ui.add_space(4.0);
+                ui.label(RichText::new("Stats").strong());
+                self.kick_craft_stats(&name);
+                match &self.craft_stats {
+                    Some((cached, value)) if cached == &name => {
+                        Self::craft_stats_view(ui, value);
+                    }
+                    _ => {
+                        ui.label(RichText::new("Reading stats...").small().weak());
+                    }
+                }
                 return true;
             }
             return false;
@@ -3518,6 +3654,109 @@ impl DevApp {
                 }
             }
         });
+    }
+
+    /// Render one cached `devcraft_craft_stats` value in the detail drawer.
+    fn craft_stats_view(ui: &mut egui::Ui, value: &Value) {
+        if let Some(err) = value.get("error").and_then(Value::as_str) {
+            ui.label(RichText::new(err).small());
+            return;
+        }
+        let exe_line = |label: &str, exe: Option<&Value>| -> String {
+            match exe {
+                Some(v) if v.get("exists").and_then(Value::as_bool).unwrap_or(false) => {
+                    let file = v.get("file").and_then(Value::as_str).unwrap_or("app.exe");
+                    let size = v.get("size_bytes").and_then(Value::as_u64).unwrap_or(0);
+                    let age = v
+                        .get("modified_age_hours")
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0);
+                    format!("{label}: {file}, {} ({}h old)", fit_bytes(size), age)
+                }
+                _ => format!("{label}: not built"),
+            }
+        };
+        ui.label(
+            RichText::new(exe_line("release", value.get("release_exe")))
+                .small()
+                .monospace(),
+        );
+        ui.label(
+            RichText::new(exe_line("debug", value.get("debug_exe")))
+                .small()
+                .monospace(),
+        );
+        let branch = value
+            .get("git")
+            .and_then(|g| g.get("branch"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let dirty = value
+            .get("git")
+            .and_then(|g| g.get("dirty_files"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
+        let last_hash = value
+            .get("git")
+            .and_then(|g| g.get("last_hash"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let last_date = value
+            .get("git")
+            .and_then(|g| g.get("last_date"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let last_subject = value
+            .get("git")
+            .and_then(|g| g.get("last_subject"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let git_line = if last_hash.is_empty() {
+            format!(
+                "git: {} - {} dirty",
+                if branch.is_empty() {
+                    "(no branch)"
+                } else {
+                    branch
+                },
+                dirty
+            )
+        } else {
+            format!("git: {branch} - {dirty} dirty - {last_hash} {last_date} {last_subject}")
+        };
+        ui.label(RichText::new(git_line).small());
+        let next = value
+            .get("handover_next")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        if next.is_empty() {
+            ui.label(RichText::new("handover: no next step in HANDOVER.md.").small());
+        } else {
+            ui.label(RichText::new(format!("next: {next}")).small());
+        }
+        let doc = |key: &str| -> &'static str {
+            if value
+                .get("docs")
+                .and_then(|d| d.get(key))
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                "yes"
+            } else {
+                "no"
+            }
+        };
+        ui.label(
+            RichText::new(format!(
+                "docs: README {} / CHANGELOG {} / PRD {} / AGENTS {}",
+                doc("readme"),
+                doc("changelog"),
+                doc("prd"),
+                doc("agents"),
+            ))
+            .small()
+            .weak(),
+        );
     }
 }
 
@@ -4254,6 +4493,8 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_sandbox_run", "Sandbox page"),
     ("devcraft_checkpoint_repo", "Time machine page"),
     ("devcraft_craft_smoke", "Craft apps page"),
+    ("devcraft_craft_stats", "Craft detail drawer"),
+    ("devcraft_craft_start", "Craft detail drawer"),
     ("devcraft_tasks", "Tasks page and Fleet menu"),
     ("devcraft_logs", "Logs page"),
     ("devcraft_telemetry", "Telemetry page"),
@@ -4336,6 +4577,16 @@ impl SuiteApp for DevApp {
             }
             "devcraft_tasks" | "devcraft_logs" | "devcraft_telemetry" => self.kick_ops(),
             "devcraft_craft_smoke" => self.kick_smoke(args),
+            "devcraft_craft_start" => self.kick_craft_start(args),
+            "devcraft_craft_stats" => {
+                let repo = args
+                    .get("repo")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                self.kick_craft_stats(&repo);
+                Ok(json!({ "started": "craft_stats", "repo": repo }))
+            }
             "devcraft_sandbox_run" => self.kick_sandbox(args),
             "devcraft_freshness" => self.kick_freshness(),
             "devcraft_graphs" => self.kick_graphs(),

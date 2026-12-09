@@ -508,6 +508,14 @@ impl Cockpit {
                 let repo = required_str(args, "repo")?;
                 Self::craft_smoke_at(&self.root, repo)
             }
+            "devcraft_craft_stats" => {
+                let repo = required_str(args, "repo")?;
+                Self::craft_stats_at(&self.root, repo)
+            }
+            "devcraft_craft_start" => {
+                let repo = required_str(args, "repo")?;
+                Self::craft_start_at(&self.root, repo)
+            }
             "devcraft_tasks" | "devcraft_logs" | "devcraft_telemetry" => {
                 self.ensure_ops();
                 match tool {
@@ -1178,6 +1186,95 @@ impl Cockpit {
         }))
     }
 
+    /// Launch one craft app with its own start.ps1 (default path, no flags).
+    /// Detached: returns once the child is spawned. start.ps1 itself guards
+    /// against a second window when the running build is already current.
+    pub fn craft_start_at(root: &Path, repo: &str) -> Result<Value, String> {
+        if !valid_repo_name(repo) {
+            return Err("bad repository name".into());
+        }
+        let dir = root.join(repo);
+        if !dir.is_dir() {
+            return Err(format!("{repo} is not a directory"));
+        }
+        let script = dir.join("start.ps1");
+        if !script.is_file() {
+            return Err(format!("{repo} has no start.ps1"));
+        }
+        Command::new("powershell.exe")
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+            .arg(&script)
+            .current_dir(&dir)
+            .spawn()
+            .map_err(|e| format!("start.ps1 did not start: {e}"))?;
+        Ok(json!({ "repo": repo, "started": true }))
+    }
+
+    /// Read-only stats for one craft checkout. No build, no window, no fetch.
+    /// Kept fast on purpose: file metadata plus a few local git reads.
+    pub fn craft_stats_at(root: &Path, repo: &str) -> Result<Value, String> {
+        if !valid_repo_name(repo) {
+            return Err("bad repository name".into());
+        }
+        let dir = root.join(repo);
+        if !dir.is_dir() {
+            return Err(format!("{repo} is not a directory"));
+        }
+        let cargo = fs::read_to_string(dir.join("Cargo.toml")).unwrap_or_default();
+        let readme = fs::read_to_string(dir.join("README.md")).unwrap_or_default();
+        let handover_path = dir.join("HANDOVER.md");
+        let handover_text = fs::read_to_string(&handover_path).unwrap_or_default();
+        let now = SystemTime::now();
+
+        let release_exe = exe_stat(&dir.join("target").join("release"), repo);
+        let debug_exe = exe_stat(&dir.join("target").join("debug"), repo);
+        let has_binary = release_exe
+            .get("exists")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+
+        let branch = git(&dir, &["branch", "--show-current"])
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        let dirty = git(&dir, &["status", "--porcelain"])
+            .map(|text| text.lines().filter(|line| !line.trim().is_empty()).count() as u64)
+            .unwrap_or(0);
+        let last_line = git(&dir, &["log", "-1", "--format=%h%x09%as%x09%s"]).unwrap_or_default();
+        let mut last_parts = last_line.trim().splitn(3, '\t');
+        let last_hash = last_parts.next().unwrap_or("").trim().to_string();
+        let last_date = last_parts.next().unwrap_or("").trim().to_string();
+        let last_subject = last_parts.next().unwrap_or("").trim().to_string();
+
+        Ok(json!({
+            "repo": repo,
+            "path": clean_display_path(&dir),
+            "version": cargo_version(&cargo),
+            "tagline": tagline(&readme),
+            "has_binary": has_binary,
+            "has_handover": handover_path.is_file(),
+            "handover_next": handover::next_step(&handover_text),
+            "handover_age_hours": handover::age_hours(&handover_path, now),
+            "release_exe": release_exe,
+            "debug_exe": debug_exe,
+            "git": {
+                "branch": branch,
+                "dirty_files": dirty,
+                "last_hash": last_hash,
+                "last_date": last_date,
+                "last_subject": last_subject,
+            },
+            "docs": {
+                "readme": dir.join("README.md").is_file(),
+                "changelog": dir.join("CHANGELOG.md").is_file(),
+                "prd": dir.join("docs").join("PRD.md").is_file(),
+                "agents": dir.join("AGENTS.md").is_file(),
+            },
+            "start_ps1": dir.join("start.ps1").is_file(),
+            "cargo_toml": dir.join("Cargo.toml").is_file(),
+        }))
+    }
+
     fn ensure_ops(&mut self) {
         if !self.ops.ready {
             self.ops = ops::load(&self.root);
@@ -1632,6 +1729,7 @@ pub fn tool_read_only(name: &str) -> bool {
             | "devcraft_lock"
             | "devcraft_skill_read"
             | "devcraft_freshness"
+            | "devcraft_craft_stats"
             | "devcraft_graphs"
             | "devcraft_sandbox"
             | "devcraft_todo_list"
@@ -1799,7 +1897,17 @@ pub fn tool_specs() -> Vec<Value> {
         ),
         spec(
             "devcraft_craft_smoke",
-            "Run start.ps1 -Smoke for one craft checkout",
+            "Headless health check for one craft checkout: builds, then runs start.ps1 -Smoke (AppSmoke/CliSmoke on a throwaway DB). No window. Keeps exit plus the last lines on the row.",
+            &[("repo", "Repository name")],
+        ),
+        spec(
+            "devcraft_craft_stats",
+            "Read-only stats for one craft checkout: binaries with sizes, git branch and last commit, handover next step, docs presence. No build, no window.",
+            &[("repo", "Repository name")],
+        ),
+        spec(
+            "devcraft_craft_start",
+            "Launch one craft app with its own start.ps1 (default path, no flags). Returns at once; the app window opens on its own. start.ps1 refuses a second window when one is already current.",
             &[("repo", "Repository name")],
         ),
         spec(
@@ -2399,6 +2507,33 @@ fn is_craft(name: &str) -> bool {
     name.ends_with("craft") || EXTRA_CRAFTS.contains(&name)
 }
 
+fn exe_stat(dir: &Path, name: &str) -> Value {
+    for candidate in [format!("{name}.exe"), format!("{name}-app.exe")] {
+        let path = dir.join(&candidate);
+        if let Ok(meta) = path.metadata() {
+            if meta.is_file() {
+                let age_hours = meta
+                    .modified()
+                    .ok()
+                    .and_then(|modified| {
+                        SystemTime::now()
+                            .duration_since(modified)
+                            .ok()
+                            .map(|d| d.as_secs() / 3600)
+                    })
+                    .unwrap_or(0);
+                return json!({
+                    "exists": true,
+                    "file": candidate,
+                    "size_bytes": meta.len(),
+                    "modified_age_hours": age_hours,
+                });
+            }
+        }
+    }
+    json!({ "exists": false })
+}
+
 fn tagline(readme: &str) -> String {
     for line in readme.lines() {
         let t = line.trim();
@@ -2849,6 +2984,46 @@ mod tests {
             tagline("# DevCraft\n\n![badge](x)\n\nSovereign cockpit.\n"),
             "DevCraft"
         );
+    }
+
+    #[test]
+    fn craft_stats_reads_a_checkout_without_building() {
+        let root = scratch("craft-stats");
+        let dir = root.join("soundcraft");
+        fs::create_dir_all(dir.join("target").join("release")).unwrap();
+        fs::write(
+            dir.join("Cargo.toml"),
+            "[package]\nname = \"soundcraft\"\nversion = \"0.3.0\"\n",
+        )
+        .unwrap();
+        fs::write(dir.join("README.md"), "# SoundCraft\n\nMake noise.\n").unwrap();
+        fs::write(
+            dir.join("HANDOVER.md"),
+            "# Handover\n\n## Next\n\n- ship the mixer\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("target").join("release").join("soundcraft.exe"),
+            vec![0u8; 2048],
+        )
+        .unwrap();
+        let stats = Cockpit::craft_stats_at(&root, "soundcraft").unwrap();
+        assert_eq!(stats["version"], "0.3.0");
+        assert_eq!(stats["tagline"], "SoundCraft");
+        assert_eq!(stats["has_binary"], true);
+        assert_eq!(stats["release_exe"]["file"], "soundcraft.exe");
+        assert_eq!(stats["release_exe"]["size_bytes"], 2048);
+        assert_eq!(stats["debug_exe"]["exists"], false);
+        assert_eq!(stats["has_handover"], true);
+        assert_eq!(stats["handover_next"], "ship the mixer");
+        assert_eq!(stats["docs"]["readme"], true);
+        assert_eq!(stats["docs"]["changelog"], false);
+        assert!(tool_read_only("devcraft_craft_stats"));
+        assert!(!tool_read_only("devcraft_craft_start"));
+        let err = Cockpit::craft_stats_at(&root, "bad/name").unwrap_err();
+        assert!(err.contains("bad repository name"), "{err}");
+        let err = Cockpit::craft_start_at(&root, "soundcraft").unwrap_err();
+        assert!(err.contains("no start.ps1"), "{err}");
     }
 
     #[test]
