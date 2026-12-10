@@ -1,6 +1,19 @@
 # Build Log - DevCraft
 
 
+## v0.6.0 - 2026-12-10
+
+- **Built and published by**: muse (Muse Spark, OpenCode session on Goliath).
+- **NSIS gate**: `mcp-central-docs/standards/TAURI_PRODUCTION_PITFALLS.md` read; Phase 1 A-J audited. A-J are Tauri/Python sidecar items (Vite `API_BASE`, PyInstaller, WebView2, spawned backend); this repo is pure-Rust egui with no backend to spawn, so the applicable items pass: per-user install (`%LOCALAPPDATA%\Programs\DevCraft`, `RequestExecutionLevel user`), no hardcoded dev paths in the vendored `installer/craft-installer.nsi` (everything arrives as `/D` defines), no new binaries or ports from the Blogs change. Same installer script as v0.3.0-v0.5.0, no new gaps.
+- **Gates** (`release.ps1 -Publish`, no skips, on Goliath):
+  - `cargo fmt --all --check`: one reflow in new `devcraft_blogs` code plus two pre-existing long lines (`opencode_ui.rs`); fixed with `cargo fmt -p devcraft-core -p devcraft-mcp -p devcraft-app`, committed as `style: cargo fmt reflow`. Re-check clean.
+  - `cargo clippy --workspace --all-targets --all-features -- -D warnings`: passed.
+  - `cargo test --workspace`: 167 core + 35 app (1 ignored) + 6 mcp passed, incl. new `blogs_tool_answers_from_the_cache`, page-flag/staleness, `blogs_page_fits`, and `pages_fit_their_width` extended to `V_BLOGS` (the `0..=V_LUNCH` loop had silently skipped it).
+- **CI**: not waited on; gates run locally per precedent.
+- **Release & Artifacts (`dist/`, published to `v0.6.0`)**: `devcraft.exe` (23.2 MB), `devcraft-mcp.exe` (5.7 MB), `devcraft-0.6.0-setup.exe` (8.6 MB NSIS), `devcraft-0.6.0-windows-x64-portable.zip` (extra), `devcraft-v0.6.0.mcpb` (2.4 MB, `mcpb validate` passed, 78 tools), `SHA256SUMS.txt`.
+- **Smoke**: `cli` + `MCP initialize` passed in `release.ps1`. By hand on the release binary: `devcraft-mcp --version` prints 0.6.0; `devcraft.exe --smoke` prints version 0.6.0, `transport: stdio`, digest present.
+- **Not verified**: looking at the Blogs page and the Today "Morning reading" card on screen (no GPU in this session); live Blogs fetch against the 8 feeds; elevated NSSM create/edit/remove/control at a UAC prompt (carried over from v0.5.0).
+
 ## v0.5.0 - 2026-12-01
 
 - **Built and published by**: Claude (claude.ai cloud session driving Goliath through winops PowerShell). Code written and tested on Linux, release built on Goliath.
