@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- DevCraft app mark (original): deep teal board, cream diamond outline, coral node dot. -->
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#1F3A44"/>
+  <path d="M128,84 L172,152 L128,220 L84,152 Z" fill="none" stroke="#F5EFE0" stroke-width="26" stroke-linejoin="round"/>
+  <circle cx="128" cy="84" r="12" fill="#FF6B4A"/>
+</svg>

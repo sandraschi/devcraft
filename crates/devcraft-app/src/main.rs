@@ -4630,6 +4630,9 @@ impl SuiteApp for DevApp {
     fn id(&self) -> &'static str {
         "devcraft"
     }
+    fn icon_png(&self) -> Option<&'static [u8]> {
+        Some(include_bytes!("../assets/icon-256.png"))
+    }
     fn tone(&self) -> Tone {
         Tone::Accent
     }
@@ -5213,6 +5216,12 @@ mod tests {
     #[test]
     fn every_tool_has_a_place_in_the_window() {
         craft_biz_ui::coverage::check(&tools_json(), COVERAGE).unwrap();
+    }
+
+    #[test]
+    fn bundled_window_icon_decodes() {
+        let png: &[u8] = include_bytes!("../assets/icon-256.png");
+        assert!(eframe::icon_data::from_png_bytes(png).is_ok());
     }
 
     #[test]

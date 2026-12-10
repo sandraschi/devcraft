@@ -25,5 +25,8 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 [dev-dependencies]
 egui_kittest = { version = "0.37", features = ["snapshot", "wgpu"] }
 
+[build-dependencies]
+embed-resource = "3"
+
 [lints]
 workspace = true
