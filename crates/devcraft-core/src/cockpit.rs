@@ -710,8 +710,8 @@ impl Cockpit {
             "devcraft_blogs" => {
                 let conn = crate::blogs::open_db(&self.root)?;
                 crate::blogs::ensure_seeded(&conn)?;
-                let fresh = flag(args, "refresh")
-                    || crate::blogs::needs_refresh(&conn, chrono::Utc::now());
+                let fresh =
+                    flag(args, "refresh") || crate::blogs::needs_refresh(&conn, chrono::Utc::now());
                 let mut errors: std::collections::BTreeMap<String, String> =
                     std::collections::BTreeMap::new();
                 if fresh {

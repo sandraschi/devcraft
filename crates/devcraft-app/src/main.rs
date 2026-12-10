@@ -90,7 +90,15 @@ fn fit_bytes(size: u64) -> String {
 }
 
 /// Ids of the dashboard cards that can be folded (see `cards::section`).
-const DASH_CARDS: &[&str] = &["todos", "reading", "morning", "columns", "age", "holders", "fortnight"];
+const DASH_CARDS: &[&str] = &[
+    "todos",
+    "reading",
+    "morning",
+    "columns",
+    "age",
+    "holders",
+    "fortnight",
+];
 
 /// The day choice on the Todos card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

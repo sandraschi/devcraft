@@ -340,11 +340,7 @@ impl OpenCodeView {
         }
         ui.horizontal_wrapped(|ui| {
             if health.ok {
-                widgets::pill(
-                    ui,
-                    &format!("{} plugins ok", health.ok_count),
-                    Tone::Ok,
-                );
+                widgets::pill(ui, &format!("{} plugins ok", health.ok_count), Tone::Ok);
             } else {
                 widgets::pill(
                     ui,
@@ -370,10 +366,8 @@ impl OpenCodeView {
                     })
                     .collect();
                 ui.add(
-                    egui::Label::new(
-                        RichText::new(broken.join("; ")).color(palette.text_primary),
-                    )
-                    .wrap(),
+                    egui::Label::new(RichText::new(broken.join("; ")).color(palette.text_primary))
+                        .wrap(),
                 );
             }
             if ui.small_button("Recheck").clicked() {

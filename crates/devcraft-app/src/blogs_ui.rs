@@ -228,7 +228,11 @@ impl BlogsPage {
         let rows = self.rows.clone();
         for row in rows.iter().filter(|r| self.matches_filter(&r.source.id)) {
             ui.add_space(6.0);
-            let posts = self.history.get(&row.source.id).cloned().unwrap_or_default();
+            let posts = self
+                .history
+                .get(&row.source.id)
+                .cloned()
+                .unwrap_or_default();
             source_card(ui, palette, row, &posts, self.show_history);
         }
         ui.add_space(6.0);
@@ -250,8 +254,10 @@ impl BlogsPage {
             .collect();
         if enabled.is_empty() {
             ui.label(
-                RichText::new("No blogger posts cached yet. Open the Blogs page and press Fetch now.")
-                    .color(palette.text_secondary),
+                RichText::new(
+                    "No blogger posts cached yet. Open the Blogs page and press Fetch now.",
+                )
+                .color(palette.text_secondary),
             );
             return;
         }
@@ -333,8 +339,10 @@ impl BlogsPage {
             ui.set_min_width(ui.available_width());
             ui.label(RichText::new("Sources").strong());
             ui.label(
-                RichText::new("One row per feed. Untick to pause a blogger without losing its posts.")
-                    .color(palette.text_secondary),
+                RichText::new(
+                    "One row per feed. Untick to pause a blogger without losing its posts.",
+                )
+                .color(palette.text_secondary),
             );
             let width = (ui.available_width() - 120.0).max(120.0);
             for (i, source) in self.draft.iter_mut().enumerate() {
@@ -438,16 +446,13 @@ impl BlogsPage {
                         });
                     }
                 });
-                ui.label(
-                    RichText::new(suggestion.feed_url).color(palette.text_secondary),
-                );
+                ui.label(RichText::new(suggestion.feed_url).color(palette.text_secondary));
             });
             ui.add_space(4.0);
         }
         if let Some(source) = add {
             match save_sources(&self.root, &{
-                let mut all: Vec<BlogSource> =
-                    self.rows.iter().map(|r| r.source.clone()).collect();
+                let mut all: Vec<BlogSource> = self.rows.iter().map(|r| r.source.clone()).collect();
                 all.push(source);
                 all
             }) {
@@ -531,7 +536,11 @@ fn filter_label(rows: &[SourceWithLatest], filter: &str) -> String {
 fn post_line(ui: &mut egui::Ui, palette: &SkinPalette, post: &BlogPost) {
     ui.horizontal_wrapped(|ui| {
         if post.url.is_empty() {
-            ui.label(RichText::new(&post.title).strong().color(palette.text_primary));
+            ui.label(
+                RichText::new(&post.title)
+                    .strong()
+                    .color(palette.text_primary),
+            );
         } else {
             ui.hyperlink_to(RichText::new(&post.title).strong(), &post.url);
         }
@@ -584,7 +593,8 @@ fn source_card(
             Some(latest) => post_line(ui, palette, latest),
             None => {
                 ui.label(
-                    RichText::new("No posts cached yet. Press Fetch now.").color(palette.text_secondary),
+                    RichText::new("No posts cached yet. Press Fetch now.")
+                        .color(palette.text_secondary),
                 );
             }
         }

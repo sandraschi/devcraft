@@ -585,10 +585,7 @@ fn blocks<'a>(xml: &'a str, tag: &str) -> Vec<&'a str> {
     let mut out = Vec::new();
     let mut rest = xml;
     while let Some(start) = rest.find(open.as_str()) {
-        let Some(after_open) = rest[start..]
-            .find('>')
-            .map(|n| start + n + 1)
-        else {
+        let Some(after_open) = rest[start..].find('>').map(|n| start + n + 1) else {
             break;
         };
         let Some(end) = rest[after_open..]
@@ -704,7 +701,10 @@ pub fn parse_html_links(html: &str, base: &str) -> Vec<BlogPost> {
         };
         let mut href = opener[href_start..href_end].to_string();
         if href.starts_with('/') {
-            if let Some(root_end) = base.find("://").and_then(|n| base[n + 3..].find('/').map(|m| m + n + 3)) {
+            if let Some(root_end) = base
+                .find("://")
+                .and_then(|n| base[n + 3..].find('/').map(|m| m + n + 3))
+            {
                 href = format!("{}{}", &base[..root_end], href);
             } else {
                 href = format!("{}{}", base.trim_end_matches('/'), href);
@@ -805,7 +805,11 @@ pub fn decode_page(bytes: &[u8]) -> String {
 
 /// Fetch one source, parse RSS/Atom (HTML links as fallback), store posts,
 /// prune to the history window. Returns stored post count.
-pub fn refresh_source(root: &Path, conn: &Connection, source: &BlogSource) -> Result<usize, String> {
+pub fn refresh_source(
+    root: &Path,
+    conn: &Connection,
+    source: &BlogSource,
+) -> Result<usize, String> {
     check_source(source)?;
     let dest = cache_dir(root).join(format!("{}.xml", source.id));
     download(&source.feed_url, &dest)?;
@@ -901,11 +905,11 @@ mod tests {
 
     #[test]
     fn normalizes_dates() {
-        assert_eq!(normalize_date("Sun, 22 Nov 2026 00:00:00 +0000"), "2026-11-22");
         assert_eq!(
-            normalize_date("2026-12-09T05:52:48+00:00"),
-            "2026-12-09"
+            normalize_date("Sun, 22 Nov 2026 00:00:00 +0000"),
+            "2026-11-22"
         );
+        assert_eq!(normalize_date("2026-12-09T05:52:48+00:00"), "2026-12-09");
         assert_eq!(normalize_date("2026-09-18"), "2026-09-18");
         assert_eq!(normalize_date("yesterday"), "yesterday");
         assert_eq!(normalize_date(""), "");
@@ -969,9 +973,7 @@ mod tests {
         // Re-insert is an update, not a duplicate.
         assert_eq!(upsert_posts(&conn, "simon-willison", &posts).unwrap(), 1);
         assert_eq!(
-            posts_for_source(&conn, "simon-willison", 10)
-                .unwrap()
-                .len(),
+            posts_for_source(&conn, "simon-willison", 10).unwrap().len(),
             1
         );
 
@@ -988,9 +990,7 @@ mod tests {
         let today = NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
         assert_eq!(prune_old(&conn, today).unwrap(), 1);
         assert_eq!(
-            posts_for_source(&conn, "simon-willison", 10)
-                .unwrap()
-                .len(),
+            posts_for_source(&conn, "simon-willison", 10).unwrap().len(),
             1
         );
 
