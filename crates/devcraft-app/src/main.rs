@@ -808,17 +808,16 @@ impl DevApp {
             );
             ui.add_space(2.0);
             ui.horizontal_wrapped(|ui| {
-                if stale_claims > 0 {
-                    if ui
+                if stale_claims > 0
+                    && ui
                         .button(format!("Release {} stale claim(s)", stale_claims))
                         .clicked()
-                    {
-                        f.run(
-                            "Released stale claims",
-                            "devcraft_release_stale_claims",
-                            json!({ "max_age_hours": devcraft_core::cockpit::STALE_CLAIM_HOURS }),
-                        );
-                    }
+                {
+                    f.run(
+                        "Released stale claims",
+                        "devcraft_release_stale_claims",
+                        json!({ "max_age_hours": devcraft_core::cockpit::STALE_CLAIM_HOURS }),
+                    );
                 }
                 if ui.button("Processes").clicked() {
                     f.goto(V_SERVICE);
