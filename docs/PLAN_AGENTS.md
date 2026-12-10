@@ -1,6 +1,6 @@
 # Agents Implementation Plan
 
-Status: plan, 5 December 2026, reassessed 6 December 2026 (see "Reassessment 2026-12-06" at the end). Nothing below is built. Target version 0.6.0.
+Status: plan, 5 December 2026, reassessed 6 December 2026 (see "Reassessment 2026-12-06" at the end). Phases 0 and 1 built and shipped in 0.6.0; Phases 2-4 open. Target version 0.7.0.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Do not start a phase whose decisions (section "Decisions for Sandra") are still open.
 
@@ -42,13 +42,13 @@ Rust crates: `rusqlite` 0.43.0 is current on crates.io. Check in Task 0.2 that i
 
 ## Decisions for Sandra
 
-Decided 2026-12-06 (Sandra accepted the recommendations): D1 yes, rusqlite 0.43 bundled. D2 one Agents rail entry with tabs. D3 (a), Cursor tab local only for 0.6.0. D4 decided at the start of Phase 4 (no default was offered; Phases 0 to 3 do not depend on it). D5 agy-mcp and agy-fleet-mcp stay as they are.
+Decided 2026-12-06 (Sandra accepted the recommendations): D1 yes, rusqlite 0.43 bundled. D2 one Agents rail entry with tabs. D3 (a), Cursor tab local only for 0.7.0. D4 decided at the start of Phase 4 (no default was offered; Phases 0 to 3 do not depend on it). D5 agy-mcp and agy-fleet-mcp stay as they are.
 
 - **D1 - rusqlite.** devcraft-core has no SQLite dependency today. OpenCode and Antigravity data is only reachable through SQLite. Proposal: add `rusqlite = { version = "0.43", features = ["bundled"] }` to devcraft-core (bundled = no system SQLite needed on a naked PC; adds about a minute to a clean build). Alternative: shell out to `sqlite3.exe` (not on a naked PC, fragile parsing). Recommended: rusqlite bundled.
 - **D2 - Rail shape.** One rail entry "Agents" with tabs (Overview, OpenCode, Antigravity, Claude, Cursor, MCP configs), or one rail entry per agent. The rail already has 21 fixed entries plus the optional Lunch page. Recommended: one entry with tabs.
-- **D3 - Cursor cloud.** Cursor spend and cloud agents need an API key and `api.cursor.com`. DevCraft reads no credentials so far; its network use is `gh` and the Lunch page fetches. Options: (a) leave it out, Cursor tab is local only; (b) read `CURSOR_API_KEY` from the environment, opt-in in Setup, read-only GETs. Recommended: (a) for 0.6.0.
+- **D3 - Cursor cloud.** Cursor spend and cloud agents need an API key and `api.cursor.com`. DevCraft reads no credentials so far; its network use is `gh` and the Lunch page fetches. Options: (a) leave it out, Cursor tab is local only; (b) read `CURSOR_API_KEY` from the environment, opt-in in Setup, read-only GETs. Recommended: (a) for 0.7.0.
 - **D4 - Actions.** Phase 4 adds actions that change agent state (rename, archive, delete an opencode session; install or delete an Antigravity skill; sync MCP configs across clients). All go through confirm dialogs and the agents' own CLIs, and config sync writes a backup first. Approve the phase as a whole, pick items, or leave DevCraft read-only.
-- **D5 - Python servers.** After 0.6.0, do agy-mcp and agy-fleet-mcp stay in the fleet as they are (recommended, they serve other clients), or get marked superseded for DevCraft users?
+- **D5 - Python servers.** After 0.7.0, do agy-mcp and agy-fleet-mcp stay in the fleet as they are (recommended, they serve other clients), or get marked superseded for DevCraft users?
 
 ## Pages (D2 as recommended)
 
@@ -179,7 +179,7 @@ The Window > Chat dock runs read-only tools without asking and waits for Allow o
 ## Phase 5 - Release (0.5 day)
 
 - [ ] README, HELP.md, PRD ("What it does" lines for the Agents area), TIERED_PLAN checklist, CHANGELOG, this plan's boxes.
-- [ ] Version 0.6.0 in the workspace `Cargo.toml`; mcpb manifest tool count.
+- [ ] Version 0.7.0 in the workspace `Cargo.toml`; mcpb manifest tool count.
 - [ ] Screenshots of the Agents tabs for the README (light and dark).
 - [ ] Release per the craft rules: per-user NSIS setup.exe and the plain exes as assets, no zip as the only download.
 
@@ -187,9 +187,9 @@ The Window > Chat dock runs read-only tools without asking and waits for Allow o
 
 About 5 working days with agents, Phase 4 included (Phase 0: 0.5, 1: 1.5, 2: 1, 3: 1, 4: 1, 5: 0.5; less if D4 trims Phase 4). The longest risk is the opencode transcript format (where text lives in 2.x) and search speed on the 15 GB DB.
 
-## Out of scope for 0.6.0
+## Out of scope for 0.7.0
 
-- Starting agent runs from DevCraft (opencode-cli-mcp's `opencode_runs`): the agents' own UIs and the Window > Chat dock cover this; revisit after 0.6.0.
+- Starting agent runs from DevCraft (opencode-cli-mcp's `opencode_runs`): the agents' own UIs and the Window > Chat dock cover this; revisit after 0.7.0.
 - Semantic (RAG) search over transcripts.
 - Cursor chat history (Cursor keeps it in per-workspace `state.vscdb`; undocumented format).
 - Antigravity live conversation control (needs the language-server CSRF token).

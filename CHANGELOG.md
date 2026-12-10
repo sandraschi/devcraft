@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 - 2026-12-10
+
+- **Blogs morning briefing (SQLite-backed)** (muse): the morning's posts from 8 verified AI bloggers (Simon Willison and seven peers) with a few months of history each, on an optional Blogs page (sidebar group QoL, off by default; Setup and the page itself turn it on) and as read-only `devcraft_blogs` (78 tools). Sources live in a proper SQLite table (`blog_sources`, full CRUD on the page: enable, add, remove, `Defaults` restores the 8 suggestions); posts in `blog_posts`, capped at 3 months per source. Feeds are fetched with curl, parsed as RSS/Atom by hand (HTML links as fallback), refreshed after three hours; nothing is fetched while the page is off. Today gains a "Morning reading" card: latest post per enabled source with an All/one-blogger dropdown and per-blogger history, reading the cache only. Spec: `docs/SPEC_BLOGS.md`.
 
 - **Craft apps page: Start and Stats in the detail drawer, smoke check explained** (opencode): selecting a craft app now opens a drawer that answers what the page is for. `Start app` launches the checkout with its own `start.ps1` (default path, detached; the script itself refuses a second window when the running build is current). `Run smoke check` keeps the old behavior but says what it is: a headless health check that builds, then runs `start.ps1 -Smoke` (the AppSmoke/CliSmoke commands on a throwaway database, no window), keeping the exit plus the last lines on the row. A Stats section reads the checkout without building: release/debug binary file, size and age, git branch, dirty count and last commit, handover next step, and which docs (README, CHANGELOG, PRD, AGENTS) exist, loaded off the UI thread. New tools `devcraft_craft_stats` (read-only) and `devcraft_craft_start` (77 tools; manifest and sops skill updated). The page header stays one compact strip so the table keeps the room.
 
