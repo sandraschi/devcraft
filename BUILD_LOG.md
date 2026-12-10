@@ -12,7 +12,8 @@
 - **CI**: not waited on; gates run locally per precedent.
 - **Release & Artifacts (`dist/`, published to `v0.6.0`)**: `devcraft.exe` (23.2 MB), `devcraft-mcp.exe` (5.7 MB), `devcraft-0.6.0-setup.exe` (8.6 MB NSIS), `devcraft-0.6.0-windows-x64-portable.zip` (extra), `devcraft-v0.6.0.mcpb` (2.4 MB, `mcpb validate` passed, 78 tools), `SHA256SUMS.txt`.
 - **Smoke**: `cli` + `MCP initialize` passed in `release.ps1`. By hand on the release binary: `devcraft-mcp --version` prints 0.6.0; `devcraft.exe --smoke` prints version 0.6.0, `transport: stdio`, digest present.
-- **Not verified**: looking at the Blogs page and the Today "Morning reading" card on screen (no GPU in this session); live Blogs fetch against the 8 feeds; elevated NSSM create/edit/remove/control at a UAC prompt (carried over from v0.5.0).
+- **Verified live on Goliath (2026-12-10, Sandra)**: the Blogs page looks good and fetch works against the feeds.
+- **Not verified**: elevated NSSM create/edit/remove/control at a UAC prompt (carried over from v0.5.0).
 
 ## v0.5.0 - 2026-12-01
 
