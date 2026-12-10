@@ -1,6 +1,19 @@
 # Build Log - DevCraft
 
 
+## v0.6.1 - 2026-12-10
+
+- **Built and published by**: muse (Muse Spark, OpenCode session on Goliath).
+- **NSIS gate**: same installer script as v0.3.0-v0.6.0, no new binaries or ports (the icon is embedded in `devcraft.exe`); the applicable per-user-install items pass.
+- **Gates** (`release.ps1 -Publish`, no skips, on Goliath):
+  - `cargo fmt --all --check`: clean after `cargo fmt -p devcraft-app` (hero button-row reflow plus the clippy-driven collapse).
+  - `cargo clippy --workspace --all-targets --all-features -- -D warnings`: passed. The first publish run failed here on `collapsible_if` in the new hero code; fixed, committed, pushed, rerun.
+  - `cargo test --workspace`: 167 core + 36 app (1 ignored) + 6 mcp passed, incl. `bundled_window_icon_decodes` and `pages_fit_their_width` over the taller hero.
+- **Release hiccup**: the first `-Publish` run pushed tag `v0.6.1` then `gh release create` failed with HTTP 500 from api.github.com. The release object existed anyway (false failure), so the six `dist/` assets were uploaded with `gh release upload --clobber`; all present on the release page.
+- **Release & Artifacts (`dist/`, published to `v0.6.1`)**: `devcraft.exe` (23.2 MB), `devcraft-mcp.exe` (5.7 MB), `devcraft-0.6.1-setup.exe` (8.6 MB NSIS), `devcraft-0.6.1-windows-x64-portable.zip` (extra), `devcraft-v0.6.1.mcpb` (2.4 MB, `mcpb validate` passed, 78 tools), `SHA256SUMS.txt`.
+- **Smoke**: `cli` + `MCP initialize` passed in `release.ps1`.
+- **Not verified**: window/taskbar icon and the taller hero on a real screen (headless smoke only); elevated NSSM create/edit/remove/control at a UAC prompt (carried over from v0.6.0).
+
 ## v0.6.0 - 2026-12-10
 
 - **Built and published by**: muse (Muse Spark, OpenCode session on Goliath).
