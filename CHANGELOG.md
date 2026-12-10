@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1 - 2026-12-10
+
+- **Today hero wraps and explains itself** (muse): the Fleet Console hero card is taller now, with two lines saying what DevCraft is and what Today shows. The action buttons (Release stale claims, Processes, Copy Status JSON) sit in their own wrapped row under the title instead of a right-aligned strip, so a squeezed-narrow dashboard no longer pushes them past the card edge. No new tools.
+
+- **Window and exe icon from a checked-in mark** (opencode): original DevCraft mark (deep teal board, cream diamond outline, coral node dot; SVG source plus Pillow generator in `crates/devcraft-app/assets/`). Explorer shows it through `windows/app.ico` linked in `windows/app.rc` (embed-resource); the window and taskbar icon come from `assets/icon-256.png` through a new `SuiteApp::icon_png` hook. New test `bundled_window_icon_decodes` fails if the PNG stops decoding.
+
 ## 0.6.0 - 2026-12-10
 
 - **Blogs morning briefing (SQLite-backed)** (muse): the morning's posts from 8 verified AI bloggers (Simon Willison and seven peers) with a few months of history each, on an optional Blogs page (sidebar group QoL, off by default; Setup and the page itself turn it on) and as read-only `devcraft_blogs` (78 tools). Sources live in a proper SQLite table (`blog_sources`, full CRUD on the page: enable, add, remove, `Defaults` restores the 8 suggestions); posts in `blog_posts`, capped at 3 months per source. Feeds are fetched with curl, parsed as RSS/Atom by hand (HTML links as fallback), refreshed after three hours; nothing is fetched while the page is off. Today gains a "Morning reading" card: latest post per enabled source with an All/one-blogger dropdown and per-blogger history, reading the cache only. Spec: `docs/SPEC_BLOGS.md`.

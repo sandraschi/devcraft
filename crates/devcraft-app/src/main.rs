@@ -793,8 +793,22 @@ impl DevApp {
                     format!("Digest {}", d.generated)
                 };
                 ui.label(RichText::new(digest_text).color(palette.text_secondary));
+            });
+            ui.label(
+                RichText::new(
+                    "DevCraft is the local fleet cockpit: one window over the checkouts, the morning digest, and the port registry.",
+                )
+                .color(palette.text_secondary),
+            );
+            ui.label(
+                RichText::new(
+                    "Today shows the digest totals, the live checkout state, and the reports already on disk. The git scan fills in the board as it finishes.",
+                )
+                .color(palette.text_secondary),
+            );
+            ui.add_space(2.0);
+            ui.horizontal_wrapped(|ui| {
                 if stale_claims > 0 {
-                    ui.separator();
                     if ui
                         .button(format!("Release {} stale claim(s)", stale_claims))
                         .clicked()
@@ -806,16 +820,14 @@ impl DevApp {
                         );
                     }
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button("Processes").clicked() {
-                        f.goto(V_SERVICE);
+                if ui.button("Processes").clicked() {
+                    f.goto(V_SERVICE);
+                }
+                if ui.button("Copy Status JSON").clicked() {
+                    if let Ok(text) = serde_json::to_string_pretty(&self.pit.status()) {
+                        ui.ctx().copy_text(text);
                     }
-                    if ui.button("Copy Status JSON").clicked() {
-                        if let Ok(text) = serde_json::to_string_pretty(&self.pit.status()) {
-                            ui.ctx().copy_text(text);
-                        }
-                    }
-                });
+                }
             });
         });
         ui.add_space(6.0);
