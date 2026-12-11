@@ -1,0 +1,42 @@
+# seed: 40 rows carry English in the translation column (runtime fallback).
+# Fill the third column for fr; placeholders must match.
+	Agents	Agents
+	Audit ports	Auditer les ports
+	Auto (system)	Automatique (systeme)
+	Blogs	Blogs
+	Chat	Chat
+	Checkouts	Extractions
+	Claims	Reservations
+	Craft	Craft
+	Craft apps	Apps Craft
+	Docker	Docker
+	Fleet	Flotte
+	Git	Git
+	GitHub	GitHub
+	Graphs	Graphiques
+	Host	Hote
+	Inventory	Inventaire
+	LLM & Settings	LLM et reglages
+	Language	Langue
+	Library	Bibliotheque
+	Logs	Journaux
+	Lunch	Dejeuner
+	Memory	Memoire
+	Morning digest	Resume du matin
+	Ops	Exploitation
+	Ports	Ports
+	Probe Docker	Sonder Docker
+	QoL	Confort
+	Refresh fleet	Rafraichir la flotte
+	Reports	Rapports
+	Sandbox	Bac a sable
+	Services	Services
+	Show checkouts JSON	Extractions en JSON
+	Tasks	Taches
+	Telemetry	Telemetrie
+	Time machine	Machine a remonter
+	Today	Aujourd'hui
+	Upstream	Amont
+	Week	Semaine
+	Welcome Screen...	Ecran d'accueil...
+	Workflows	Flux de travail

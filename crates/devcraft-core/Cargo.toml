@@ -12,6 +12,7 @@ serde_json.workspace = true
 chrono.workspace = true
 walkdir.workspace = true
 rusqlite.workspace = true
+sys-locale.workspace = true
 
 [lints]
 workspace = true

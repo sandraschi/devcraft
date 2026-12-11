@@ -14,6 +14,7 @@ pub mod fleet;
 pub mod freshness;
 pub mod graphs;
 pub mod handover;
+pub mod i18n;
 pub mod inventory;
 pub mod lunch;
 pub mod meta;
