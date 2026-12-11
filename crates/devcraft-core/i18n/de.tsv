@@ -132,3 +132,130 @@
 	What it means	Was es bedeutet
 	What you will notice	Was du merken wirst
 	not installed	nicht installiert
+	A key such as BC-12. This does not create an issue.	Ein Schluessel wie BC-12. Das legt kein Issue an.
+	Accent bars are this week.	Akzentbalken sind diese Woche.
+	Asking Docker	Docker wird gefragt
+	Asking GitHub about failed runs.	GitHub wird nach fehlgeschlagenen Laeufen gefragt.
+	Audit listeners	Listener pruefen
+	Building	Bauen
+	Cards	Karten
+	Changelog	Aenderungsprotokoll
+	Checking which ports answer.	Es wird geprueft, welche Ports antworten.
+	Claim a card from the detail drawer.	Karte im Detailbereich belegen.
+	Claims released	Belegungen freigegeben
+	Claude week	Claude-Woche
+	Clear finished	Erledigte entfernen
+	Click a card to open it.	Karte anklicken, um sie zu oeffnen.
+	Code	Code
+	Collapse all	Alle einklappen
+	Command	Befehl
+	Commits in the last 24 hours	Commits der letzten 24 Stunden
+	Contributions per day	Beitraege pro Tag
+	Copy Status JSON	Status-JSON kopieren
+	Copy endpoint	Endpunkt kopieren
+	Cursor, Claude, and Antigravity call the same tools over stdio.	Cursor, Claude und Antigravity rufen dieselben Werkzeuge ueber stdio auf.
+	Debug	Debug
+	DevCraft Processes & Stale MCP Workers	DevCraft-Prozesse und alte MCP-Worker
+	DevCraft is the local fleet cockpit: one window over the checkouts, the morning digest, and the port registry.	DevCraft ist das lokale Flottencockpit: ein Fenster ueber die Checkouts, den Morgenbericht und die Portliste.
+	Doctor	Doctor
+	Done	Fertig
+	Due	Faellig
+	Expand all	Alle ausklappen
+	Extra instructions	Zusaetzliche Anweisungen
+	Fleet refreshed	Flotte aktualisiert
+	Focus selected here	Auswahl hier fokussieren
+	Followers at each snapshot	Follower je Schnappschuss
+	From the morning digest. Refresh reads the checkout itself.	Aus dem Morgenbericht. Aktualisieren liest den Checkout selbst.
+	Git status is still arriving. The bars fill as each checkout is read.	Git-Status kommt noch. Die Balken fuellen sich, waehrend jeder Checkout gelesen wird.
+	GitHub account	GitHub-Konto
+	GitHub keeps no follow dates, so each refresh adds one point.	GitHub speichert keine Follow-Daten, daher fuegt jede Aktualisierung einen Punkt hinzu.
+	Green across the watchlist.	Alles gruen in der Beobachtungsliste.
+	I mean to build	Ich will bauen
+	Inspect processes	Prozesse pruefen
+	It follows the checkout. A drag is refused.	Es folgt dem Checkout. Ein Ziehen wird abgelehnt.
+	Kill stale MCP workers	Alte MCP-Worker beenden
+	Listeners among registered ports	Listener unter den registrierten Ports
+	Live checkouts	Live-Checkouts
+	Model	Modell
+	Move	Verschieben
+	Name	Name
+	New:	Neu:
+	No CHANGELOG.md in this clone.	Kein CHANGELOG.md in diesem Klon.
+	No CI snapshot yet	Noch kein CI-Schnappschuss
+	No activity snapshot yet	Noch kein Aktivitaets-Schnappschuss
+	No next step in HANDOVER.md.	Kein naechster Schritt in HANDOVER.md.
+	No snapshots	Keine Schnappschuesse
+	No tree change against the checkout from 24 hours ago.	Keine Baum-Aenderung gegenueber dem Checkout von vor 24 Stunden.
+	None of the known log folders had a file.	Keiner der bekannten Log-Ordner enthielt eine Datei.
+	None.	Keine.
+	Nothing open. A todo is a title, an optional day and an optional note. There is no calendar or notes page here.	Nichts offen. Ein Todo ist ein Titel, ein optionaler Tag und eine optionale Notiz. Kalender oder Notizseite gibt es hier nicht.
+	Open	Oeffnen
+	Open Blogs	Blogs oeffnen
+	Open a report	Bericht oeffnen
+	Open on GitHub	Auf GitHub oeffnen
+	Open report	Bericht oeffnen
+	Open workflows	Arbeitsablaeufe oeffnen
+	OpenCode this week	OpenCode diese Woche
+	Pin	Anheften
+	Probe Docker again	Docker erneut pruefen
+	Probe again	Erneut pruefen
+	Probe daemon	Daemon pruefen
+	Processes	Prozesse
+	Put selected on:	Auswahl setzen auf:
+	Queue an SOP	SOP einreihen
+	Read again	Erneut lesen
+	Reading GitHub through gh, about half a minute	GitHub wird ueber gh gelesen, etwa eine halbe Minute
+	Reading git history and line counts.	Git-Historie und Zeilenzahlen werden gelesen.
+	Reading stats...	Statistiken werden gelesen...
+	Recent 24h	Letzte 24h
+	Refresh failed runs	Fehlgeschlagene Laeufe aktualisieren
+	Refresh from GitHub	Von GitHub aktualisieren
+	Refresh reads failed runs for the Setup watchlist with gh.	Aktualisieren liest fehlgeschlagene Laeufe fuer die Setup-Beobachtungsliste mit gh.
+	Refresh reads two rolling 7-day windows from GitHub with gh.	Aktualisieren liest zwei rollierende 7-Tage-Fenster von GitHub mit gh.
+	Release	Freigeben
+	Release all claims	Alle Belegungen freigeben
+	Repo	Repo
+	Repository	Repository
+	Restart	Neu starten
+	Reveal folder	Ordner anzeigen
+	Reveal selected folder	Ausgewaehlten Ordner anzeigen
+	Rows appear as each checkout is read.	Zeilen erscheinen, waehrend jeder Checkout gelesen wird.
+	Run	Starten
+	Running	Laeuft
+	Save transcripts	Transkripte speichern
+	Scan	Scannen
+	Scan again	Erneut scannen
+	Scan freshness	Frische scannen
+	Scanning craft checkouts	Craft-Checkouts werden gescannt
+	Select a checkout first	Zuerst einen Checkout waehlen
+	Service name	Dienstname
+	Service: advanced-memory-mcp-daemon. Start it with NSSM when down; DevCraft never opens the DB directly.	Dienst: advanced-memory-mcp-daemon. Bei Ausfall mit NSSM starten; DevCraft oeffnet die DB nie direkt.
+	Set key	Schluessel setzen
+	Snapshot this repo	Dieses Repo sichern
+	Snapshot written	Schnappschuss geschrieben
+	Snooze 24 hours	24 Stunden spaeter erinnern
+	Stats	Statistiken
+	Task	Aufgabe
+	TaskCraft key	TaskCraft-Schluessel
+	Test connection	Verbindung testen
+	The Blogs page is off; it is not in the sidebar.	Die Blogs-Seite ist aus; sie steht nicht in der Seitenleiste.
+	The Lunch page is off; it is not in the sidebar.	Die Mittagessen-Seite ist aus; sie steht nicht in der Seitenleiste.
+	The button writes the first one.	Der Knopf schreibt den ersten.
+	The file list is still being built.	Die Dateiliste wird noch gebaut.
+	The first probe starts with the window.	Die erste Probe startet mit dem Fenster.
+	The full three-month history lives on the Blogs page.	Die volle Dreimonatshistorie liegt auf der Blogs-Seite.
+	The morning digest has no rows here.	Der Morgenbericht hat hier keine Zeilen.
+	The scheduler query is running.	Die Scheduler-Abfrage laeuft.
+	This task does not write a report file.	Diese Aufgabe schreibt keine Berichtsdatei.
+	This week vs last week	Diese Woche gegen letzte Woche
+	Today shows the digest totals, the live checkout state, and the reports already on disk. The git scan fills in the board as it finishes.	Heute zeigt die Berichtssummen, den Live-Checkout-Status und die bereits vorhandenen Berichte. Der Git-Scan fuellt das Board, waehrend er laeuft.
+	Todo added	Todo hinzugefuegt
+	Todo moved	Todo verschoben
+	Workspace root, GitHub account, and which scans run. Same answers as first-run setup.	Arbeitsbereich, GitHub-Konto und welche Scans laufen. Dieselben Antworten wie bei der Ersteinrichtung.
+	Writes a request under .devcraft/workflows for the selected checkout.	Schreibt eine Anfrage unter .devcraft/workflows fuer den gewaehlten Checkout.
+	_upstream has no Storytold craft checkout.	_upstream enthaelt keinen Storytold-Craft-Checkout.
+	devcraft-mcp --mcp	devcraft-mcp --mcp
+	last week	letzte Woche
+	open run	Lauf oeffnen
+	sc.exe query and restart. Nothing restarts until the button is pressed.	sc.exe abfragen und neu starten. Nichts startet neu, bis der Knopf gedrueckt wird.
+	this week	this week

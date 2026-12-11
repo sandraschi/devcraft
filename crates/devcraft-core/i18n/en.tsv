@@ -131,3 +131,130 @@
 	What it means	What it means
 	What you will notice	What you will notice
 	not installed	not installed
+	A key such as BC-12. This does not create an issue.	A key such as BC-12. This does not create an issue.
+	Accent bars are this week.	Accent bars are this week.
+	Asking Docker	Asking Docker
+	Asking GitHub about failed runs.	Asking GitHub about failed runs.
+	Audit listeners	Audit listeners
+	Building	Building
+	Cards	Cards
+	Changelog	Changelog
+	Checking which ports answer.	Checking which ports answer.
+	Claim a card from the detail drawer.	Claim a card from the detail drawer.
+	Claims released	Claims released
+	Claude week	Claude week
+	Clear finished	Clear finished
+	Click a card to open it.	Click a card to open it.
+	Code	Code
+	Collapse all	Collapse all
+	Command	Command
+	Commits in the last 24 hours	Commits in the last 24 hours
+	Contributions per day	Contributions per day
+	Copy Status JSON	Copy Status JSON
+	Copy endpoint	Copy endpoint
+	Cursor, Claude, and Antigravity call the same tools over stdio.	Cursor, Claude, and Antigravity call the same tools over stdio.
+	Debug	Debug
+	DevCraft Processes & Stale MCP Workers	DevCraft Processes & Stale MCP Workers
+	DevCraft is the local fleet cockpit: one window over the checkouts, the morning digest, and the port registry.	DevCraft is the local fleet cockpit: one window over the checkouts, the morning digest, and the port registry.
+	Doctor	Doctor
+	Done	Done
+	Due	Due
+	Expand all	Expand all
+	Extra instructions	Extra instructions
+	Fleet refreshed	Fleet refreshed
+	Focus selected here	Focus selected here
+	Followers at each snapshot	Followers at each snapshot
+	From the morning digest. Refresh reads the checkout itself.	From the morning digest. Refresh reads the checkout itself.
+	Git status is still arriving. The bars fill as each checkout is read.	Git status is still arriving. The bars fill as each checkout is read.
+	GitHub account	GitHub account
+	GitHub keeps no follow dates, so each refresh adds one point.	GitHub keeps no follow dates, so each refresh adds one point.
+	Green across the watchlist.	Green across the watchlist.
+	I mean to build	I mean to build
+	Inspect processes	Inspect processes
+	It follows the checkout. A drag is refused.	It follows the checkout. A drag is refused.
+	Kill stale MCP workers	Kill stale MCP workers
+	Listeners among registered ports	Listeners among registered ports
+	Live checkouts	Live checkouts
+	Model	Model
+	Move	Move
+	Name	Name
+	New:	New:
+	No CHANGELOG.md in this clone.	No CHANGELOG.md in this clone.
+	No CI snapshot yet	No CI snapshot yet
+	No activity snapshot yet	No activity snapshot yet
+	No next step in HANDOVER.md.	No next step in HANDOVER.md.
+	No snapshots	No snapshots
+	No tree change against the checkout from 24 hours ago.	No tree change against the checkout from 24 hours ago.
+	None of the known log folders had a file.	None of the known log folders had a file.
+	None.	None.
+	Nothing open. A todo is a title, an optional day and an optional note. There is no calendar or notes page here.	Nothing open. A todo is a title, an optional day and an optional note. There is no calendar or notes page here.
+	Open	Open
+	Open Blogs	Open Blogs
+	Open a report	Open a report
+	Open on GitHub	Open on GitHub
+	Open report	Open report
+	Open workflows	Open workflows
+	OpenCode this week	OpenCode this week
+	Pin	Pin
+	Probe Docker again	Probe Docker again
+	Probe again	Probe again
+	Probe daemon	Probe daemon
+	Processes	Processes
+	Put selected on:	Put selected on:
+	Queue an SOP	Queue an SOP
+	Read again	Read again
+	Reading GitHub through gh, about half a minute	Reading GitHub through gh, about half a minute
+	Reading git history and line counts.	Reading git history and line counts.
+	Reading stats...	Reading stats...
+	Recent 24h	Recent 24h
+	Refresh failed runs	Refresh failed runs
+	Refresh from GitHub	Refresh from GitHub
+	Refresh reads failed runs for the Setup watchlist with gh.	Refresh reads failed runs for the Setup watchlist with gh.
+	Refresh reads two rolling 7-day windows from GitHub with gh.	Refresh reads two rolling 7-day windows from GitHub with gh.
+	Release	Release
+	Release all claims	Release all claims
+	Repo	Repo
+	Repository	Repository
+	Restart	Restart
+	Reveal folder	Reveal folder
+	Reveal selected folder	Reveal selected folder
+	Rows appear as each checkout is read.	Rows appear as each checkout is read.
+	Run	Run
+	Running	Running
+	Save transcripts	Save transcripts
+	Scan	Scan
+	Scan again	Scan again
+	Scan freshness	Scan freshness
+	Scanning craft checkouts	Scanning craft checkouts
+	Select a checkout first	Select a checkout first
+	Service name	Service name
+	Service: advanced-memory-mcp-daemon. Start it with NSSM when down; DevCraft never opens the DB directly.	Service: advanced-memory-mcp-daemon. Start it with NSSM when down; DevCraft never opens the DB directly.
+	Set key	Set key
+	Snapshot this repo	Snapshot this repo
+	Snapshot written	Snapshot written
+	Snooze 24 hours	Snooze 24 hours
+	Stats	Stats
+	Task	Task
+	TaskCraft key	TaskCraft key
+	Test connection	Test connection
+	The Blogs page is off; it is not in the sidebar.	The Blogs page is off; it is not in the sidebar.
+	The Lunch page is off; it is not in the sidebar.	The Lunch page is off; it is not in the sidebar.
+	The button writes the first one.	The button writes the first one.
+	The file list is still being built.	The file list is still being built.
+	The first probe starts with the window.	The first probe starts with the window.
+	The full three-month history lives on the Blogs page.	The full three-month history lives on the Blogs page.
+	The morning digest has no rows here.	The morning digest has no rows here.
+	The scheduler query is running.	The scheduler query is running.
+	This task does not write a report file.	This task does not write a report file.
+	This week vs last week	This week vs last week
+	Today shows the digest totals, the live checkout state, and the reports already on disk. The git scan fills in the board as it finishes.	Today shows the digest totals, the live checkout state, and the reports already on disk. The git scan fills in the board as it finishes.
+	Todo added	Todo added
+	Todo moved	Todo moved
+	Workspace root, GitHub account, and which scans run. Same answers as first-run setup.	Workspace root, GitHub account, and which scans run. Same answers as first-run setup.
+	Writes a request under .devcraft/workflows for the selected checkout.	Writes a request under .devcraft/workflows for the selected checkout.
+	_upstream has no Storytold craft checkout.	_upstream has no Storytold craft checkout.
+	devcraft-mcp --mcp	devcraft-mcp --mcp
+	last week	last week
+	open run	open run
+	sc.exe query and restart. Nothing restarts until the button is pressed.	sc.exe query and restart. Nothing restarts until the button is pressed.
+	this week	this week

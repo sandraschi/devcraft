@@ -714,7 +714,7 @@ impl DevApp {
             );
         }
         if self.docker_rx.is_some() {
-            ui.label(RichText::new("Asking Docker").size(13.0));
+            ui.label(RichText::new(tla!("Asking Docker")).size(13.0));
         }
         ui.add_space(8.0);
     }
@@ -797,7 +797,7 @@ impl DevApp {
     fn header(&mut self, ui: &mut egui::Ui, title: &str, subtitle: &str, f: &mut Frame) {
         widgets::page_header(ui, title, subtitle, |ui| {
             if widgets::primary(ui, "Refresh fleet").clicked() {
-                f.run("Fleet refreshed", "devcraft_refresh", json!({}));
+                f.run(tla!("Fleet refreshed"), "devcraft_refresh", json!({}));
             }
         });
     }
@@ -845,13 +845,13 @@ impl DevApp {
             });
             ui.label(
                 RichText::new(
-                    "DevCraft is the local fleet cockpit: one window over the checkouts, the morning digest, and the port registry.",
+                    tla!("DevCraft is the local fleet cockpit: one window over the checkouts, the morning digest, and the port registry."),
                 )
                 .color(palette.text_secondary),
             );
             ui.label(
                 RichText::new(
-                    "Today shows the digest totals, the live checkout state, and the reports already on disk. The git scan fills in the board as it finishes.",
+                    tla!("Today shows the digest totals, the live checkout state, and the reports already on disk. The git scan fills in the board as it finishes."),
                 )
                 .color(palette.text_secondary),
             );
@@ -868,10 +868,10 @@ impl DevApp {
                         json!({ "max_age_hours": devcraft_core::cockpit::STALE_CLAIM_HOURS }),
                     );
                 }
-                if ui.button("Processes").clicked() {
+                if ui.button(tla!("Processes")).clicked() {
                     f.goto(V_SERVICE);
                 }
-                if ui.button("Copy Status JSON").clicked() {
+                if ui.button(tla!("Copy Status JSON")).clicked() {
                     if let Ok(text) = serde_json::to_string_pretty(&self.pit.status()) {
                         ui.ctx().copy_text(text);
                     }
@@ -892,7 +892,7 @@ impl DevApp {
                 ui.horizontal_wrapped(|ui| {
                     skins::status_led(ui, palette.accent_a);
                     ui.label(
-                        RichText::new("OpenCode this week")
+                        RichText::new(tla!("OpenCode this week"))
                             .strong()
                             .color(palette.text_primary),
                     );
@@ -910,7 +910,7 @@ impl DevApp {
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Sessions").clicked() {
+                        if ui.button(tla!("Sessions")).clicked() {
                             self.agents.tab = agents_ui::Tab::OpenCode;
                             f.goto(V_AGENTS);
                         }
@@ -934,10 +934,12 @@ impl DevApp {
                     ui.add_space(2.0);
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
-                            RichText::new("The full three-month history lives on the Blogs page.")
-                                .color(palette.text_secondary),
+                            RichText::new(tla!(
+                                "The full three-month history lives on the Blogs page."
+                            ))
+                            .color(palette.text_secondary),
                         );
-                        if ui.small_button("Open Blogs").clicked() {
+                        if ui.small_button(tla!("Open Blogs")).clicked() {
                             if !self.blogs.enabled() {
                                 let _ = self.blogs.set_enabled(true);
                             }
@@ -1056,11 +1058,11 @@ impl DevApp {
         }
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Cards").color(palette.text_secondary));
-            if ui.small_button("Collapse all").clicked() {
+            ui.label(RichText::new(tla!("Cards")).color(palette.text_secondary));
+            if ui.small_button(tla!("Collapse all")).clicked() {
                 self.folded.set_all(DASH_CARDS, true);
             }
-            if ui.small_button("Expand all").clicked() {
+            if ui.small_button(tla!("Expand all")).clicked() {
                 self.folded.set_all(DASH_CARDS, false);
             }
         });
@@ -1106,7 +1108,7 @@ impl DevApp {
                         skins::skin_card(ui, &palette, |ui| {
                             if self.pit.repos().is_empty() {
                                 ui.label(
-                                    "Git status is still arriving. The bars fill as each checkout is read.",
+                                    tla!("Git status is still arriving. The bars fill as each checkout is read."),
                                 );
                             } else {
                                 column_bars(ui, self.pit.repos());
@@ -1220,7 +1222,7 @@ impl DevApp {
                         }
                     });
                     ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new("Due").color(palette.text_secondary));
+                        ui.label(RichText::new(tla!("Due")).color(palette.text_secondary));
                         for (choice, label) in [
                             (TodoDue::Today, "Today"),
                             (TodoDue::Tomorrow, "Tomorrow"),
@@ -1259,12 +1261,12 @@ impl DevApp {
                     ui.separator();
                     if open.is_empty() {
                         ui.label(
-                            "Nothing open. A todo is a title, an optional day and an optional note. There is no calendar or notes page here.",
+                            tla!("Nothing open. A todo is a title, an optional day and an optional note. There is no calendar or notes page here."),
                         );
                     }
                     for todo in &open {
                         ui.horizontal_wrapped(|ui| {
-                            if ui.button("Done").clicked() {
+                            if ui.button(tla!("Done")).clicked() {
                                 done_id = Some(todo.id.clone());
                             }
                             ui.label(
@@ -1288,7 +1290,7 @@ impl DevApp {
                                 };
                                 ui.label(RichText::new(text).color(color));
                             }
-                            ui.menu_button("Move", |ui| {
+                            ui.menu_button(tla!("Move"), |ui| {
                                 for (label, value) in [
                                     ("Today", "today".to_string()),
                                     ("Tomorrow", "tomorrow".to_string()),
@@ -1310,7 +1312,7 @@ impl DevApp {
                         ui.separator();
                         ui.horizontal(|ui| {
                             ui.label(format!("{finished} finished"));
-                            if ui.button("Clear finished").clicked() {
+                            if ui.button(tla!("Clear finished")).clicked() {
                                 clear = true;
                             }
                         });
@@ -1389,7 +1391,7 @@ impl DevApp {
                 }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Release all claims").clicked() {
+                if ui.button(tla!("Release all claims")).clicked() {
                     f.run("Claims released", "devcraft_release_all", json!({}));
                 }
             });
@@ -1538,9 +1540,9 @@ impl DevApp {
             widgets::card(ui, |ui| column_bars(ui, self.pit.repos()));
         }
         self.dirty_section(ui, f, &d);
-        widgets::section(ui, "Live checkouts", Some(self.pit.repos().len()));
+        widgets::section(ui, &tla!("Live checkouts"), Some(self.pit.repos().len()));
         let cols = [
-            Col::new("Repo", 1.4),
+            Col::new(tla!("Repo"), 1.4),
             Col::new("Branch", 1.0),
             Col::new("Dirty", 0.5),
             Col::new("Ahead", 0.5),
@@ -1560,7 +1562,7 @@ impl DevApp {
             widgets::empty_state(
                 ui,
                 "Waiting for git",
-                "Rows appear as each checkout is read.",
+                &tla!("Rows appear as each checkout is read."),
             );
         }
         self.show_table(ui, "git", &cols, &rows);
@@ -1630,11 +1632,11 @@ impl DevApp {
                 let _ = self.kick_activity();
             }
         }
-        widgets::section(ui, "This week vs last week", None);
+        widgets::section(ui, &tla!("This week vs last week"), None);
         let busy = self.activity_rx.is_some();
         ui.horizontal(|ui| {
             if ui
-                .add_enabled(!busy, egui::Button::new("Refresh from GitHub"))
+                .add_enabled(!busy, egui::Button::new(tla!("Refresh from GitHub")))
                 .clicked()
             {
                 f.run(
@@ -1645,7 +1647,7 @@ impl DevApp {
             }
             if busy {
                 ui.spinner();
-                ui.label("Reading GitHub through gh, about half a minute");
+                ui.label(tla!("Reading GitHub through gh, about half a minute"));
             } else if !self.activity_note.is_empty() {
                 ui.label(RichText::new(&self.activity_note).color(ui.visuals().warn_fg_color));
             }
@@ -1653,8 +1655,8 @@ impl DevApp {
         let Some(a) = self.pit.activity().cloned() else {
             widgets::empty_state(
                 ui,
-                "No activity snapshot yet",
-                "Refresh reads two rolling 7-day windows from GitHub with gh.",
+                &tla!("No activity snapshot yet"),
+                &tla!("Refresh reads two rolling 7-day windows from GitHub with gh."),
             );
             return;
         };
@@ -1711,8 +1713,8 @@ impl DevApp {
             .collect();
         widgets::kpi_row(ui, &issues);
         widgets::card(ui, |ui| {
-            ui.label(RichText::new("Contributions per day").strong());
-            ui.label(RichText::new("Accent bars are this week.").size(12.0));
+            ui.label(RichText::new(tla!("Contributions per day")).strong());
+            ui.label(RichText::new(tla!("Accent bars are this week.")).size(12.0));
             let labels: Vec<(String, f32, Tone)> = a
                 .daily
                 .iter()
@@ -1769,7 +1771,7 @@ impl DevApp {
                 RichText::new(format!("Releases in both weeks ({})", a.releases.len())).strong(),
             );
             if a.releases.is_empty() {
-                ui.label("None.");
+                ui.label(tla!("None."));
             }
             egui::Grid::new("gh-activity-releases")
                 .striped(true)
@@ -1780,19 +1782,21 @@ impl DevApp {
                         ui.label(&rel.tag);
                         ui.label(short_day(&rel.published));
                         ui.label(if rel.this_week {
-                            "this week"
+                            tla!("this week")
                         } else {
-                            "last week"
+                            tla!("last week")
                         });
                         ui.end_row();
                     }
                 });
         });
         widgets::card(ui, |ui| {
-            ui.label(RichText::new("Followers at each snapshot").strong());
+            ui.label(RichText::new(tla!("Followers at each snapshot")).strong());
             ui.label(
-                RichText::new("GitHub keeps no follow dates, so each refresh adds one point.")
-                    .size(12.0),
+                RichText::new(tla!(
+                    "GitHub keeps no follow dates, so each refresh adds one point."
+                ))
+                .size(12.0),
             );
             follower_line(ui, &a.followers_history);
         });
@@ -1826,7 +1830,7 @@ impl DevApp {
         let busy = self.ci_rx.is_some();
         ui.horizontal(|ui| {
             if ui
-                .add_enabled(!busy, egui::Button::new("Refresh failed runs"))
+                .add_enabled(!busy, egui::Button::new(tla!("Refresh failed runs")))
                 .clicked()
             {
                 f.run(
@@ -1837,7 +1841,7 @@ impl DevApp {
             }
             if busy {
                 ui.spinner();
-                ui.label("Asking GitHub about failed runs.");
+                ui.label(tla!("Asking GitHub about failed runs."));
             } else if !self.ci_note.is_empty() {
                 ui.label(RichText::new(&self.ci_note).color(ui.visuals().warn_fg_color));
             }
@@ -1845,14 +1849,14 @@ impl DevApp {
         let Some(snap) = self.pit.ci().cloned() else {
             widgets::empty_state(
                 ui,
-                "No CI snapshot yet",
-                "Refresh reads failed runs for the Setup watchlist with gh.",
+                &tla!("No CI snapshot yet"),
+                &tla!("Refresh reads failed runs for the Setup watchlist with gh."),
             );
             return;
         };
         ui.label(RichText::new(format!("Checked {}.", short_dt(&snap.fetched_at))).size(13.5));
         if snap.runs.is_empty() {
-            ui.label("Green across the watchlist.");
+            ui.label(tla!("Green across the watchlist."));
             return;
         }
         widgets::card(ui, |ui| {
@@ -1862,7 +1866,7 @@ impl DevApp {
                     ui.label(&run.name);
                     ui.label(RichText::new(&run.head_branch).monospace());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.hyperlink_to("open run", &run.url);
+                        ui.hyperlink_to(tla!("open run"), &run.url);
                     });
                 });
             }
@@ -1872,14 +1876,14 @@ impl DevApp {
     fn view_docker(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
         self.header(ui, "Docker", "Daemon version and running containers.", f);
         self.progress(ui);
-        if ui.button("Probe Docker again").clicked() {
+        if ui.button(tla!("Probe Docker again")).clicked() {
             f.run("Docker", "devcraft_docker", json!({}));
         }
         let Some(report) = self.pit.docker().cloned() else {
             widgets::empty_state(
                 ui,
                 "Asking the daemon",
-                "The first probe starts with the window.",
+                &tla!("The first probe starts with the window."),
             );
             return;
         };
@@ -1893,7 +1897,7 @@ impl DevApp {
             ui.label(&report.note);
         }
         let cols = [
-            Col::new("Name", 1.0),
+            Col::new(tla!("Name"), 1.0),
             Col::new("Image", 1.2),
             Col::new("Status", 1.0),
         ];
@@ -1955,8 +1959,8 @@ impl DevApp {
             }
         });
         ui.add_space(8.0);
-        widgets::section(ui, "Open a report", Some(self.pit.reports().len()));
-        ui.label("Click a card to open it.");
+        widgets::section(ui, &tla!("Open a report"), Some(self.pit.reports().len()));
+        ui.label(tla!("Click a card to open it."));
         // 264 wide, or the page width less the card frame when that is narrower.
         let card_width = (ui.available_width() - 24.0).clamp(120.0, 264.0);
         // A framed card does not wrap inside `horizontal_wrapped`, so lay the
@@ -2075,7 +2079,7 @@ impl DevApp {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
-                    .button("Open workflows")
+                    .button(tla!("Open workflows"))
                     .on_hover_text(
                         "Freshness, debug and release builds, and SOP requests live on Workflows.",
                     )
@@ -2166,7 +2170,7 @@ impl DevApp {
             widgets::empty_state(
                 ui,
                 "No clones",
-                "_upstream has no Storytold craft checkout.",
+                &tla!("_upstream has no Storytold craft checkout."),
             );
             return;
         }
@@ -2252,7 +2256,7 @@ impl DevApp {
             .collect();
         ui.horizontal(|ui| {
             if widgets::primary(ui, "Release every claim").clicked() {
-                f.run("Claims released", "devcraft_release_all", json!({}));
+                f.run(tla!("Claims released"), "devcraft_release_all", json!({}));
             }
             if stale_count > 0
                 && ui
@@ -2268,7 +2272,11 @@ impl DevApp {
         });
         ui.add_space(6.0);
         if rows.is_empty() {
-            widgets::empty_state(ui, "No claims", "Claim a card from the detail drawer.");
+            widgets::empty_state(
+                ui,
+                "No claims",
+                &tla!("Claim a card from the detail drawer."),
+            );
         }
         self.show_table(ui, "claims", &cols, &rows);
     }
@@ -2281,12 +2289,12 @@ impl DevApp {
             f,
         );
         if widgets::primary(ui, "Snapshot cockpit state").clicked() {
-            f.run("Snapshot written", "devcraft_checkpoint", json!({}));
+            f.run(tla!("Snapshot written"), "devcraft_checkpoint", json!({}));
         }
         ui.add_space(6.0);
-        ui.label("Repository");
+        ui.label(tla!("Repository"));
         ui.text_edit_singleline(&mut self.repo_snap);
-        if ui.button("Snapshot this repo").clicked() {
+        if ui.button(tla!("Snapshot this repo")).clicked() {
             f.run(
                 "Repo snapshot",
                 "devcraft_checkpoint_repo",
@@ -2302,7 +2310,11 @@ impl DevApp {
         };
         let rows = snaps.as_array().cloned().unwrap_or_default();
         if rows.is_empty() {
-            widgets::empty_state(ui, "No snapshots", "The button writes the first one.");
+            widgets::empty_state(
+                ui,
+                &tla!("No snapshots"),
+                &tla!("The button writes the first one."),
+            );
             return;
         }
         let cols = [
@@ -2362,14 +2374,14 @@ impl DevApp {
             &[Kpi::new("Daemon", label).note("checked only when the button is pressed", tone)],
         );
         ui.add_space(6.0);
-        ui.label("Repository");
+        ui.label(tla!("Repository"));
         ui.text_edit_singleline(&mut self.sandbox_repo);
-        ui.label("Command");
+        ui.label(tla!("Command"));
         ui.text_edit_singleline(&mut self.sandbox_cmd);
         ui.checkbox(&mut self.sandbox_arm, "I mean to run this");
-        if widgets::primary(ui, "Run").clicked() {
+        if widgets::primary(ui, &tla!("Run")).clicked() {
             f.run(
-                "Sandbox",
+                tla!("Sandbox"),
                 "devcraft_sandbox_run",
                 json!({
                     "repo": self.sandbox_repo,
@@ -2379,7 +2391,7 @@ impl DevApp {
             );
         }
         if self.sandbox_rx.is_some() {
-            ui.label("Running");
+            ui.label(tla!("Running"));
         }
         if !self.sandbox_note.is_empty() {
             ui.label(&self.sandbox_note);
@@ -2389,7 +2401,7 @@ impl DevApp {
     fn view_service(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
         self.header(
             ui,
-            "Services",
+            &tla!("Services"),
             "NSSM services: list, test, start, stop, create, edit, remove. Changes show one UAC prompt.",
             f,
         );
@@ -2397,8 +2409,10 @@ impl DevApp {
         self.services.ui(ui, &palette);
         ui.add_space(12.0);
         widgets::section(ui, "Any Windows service", None);
-        ui.label("sc.exe query and restart. Nothing restarts until the button is pressed.");
-        ui.label("Service name");
+        ui.label(tla!(
+            "sc.exe query and restart. Nothing restarts until the button is pressed."
+        ));
+        ui.label(tla!("Service name"));
         ui.text_edit_singleline(&mut self.service_name);
         ui.horizontal(|ui| {
             if widgets::primary(ui, "Query").clicked() {
@@ -2411,7 +2425,7 @@ impl DevApp {
                 }
                 let _ = f;
             }
-            if ui.button("Restart").clicked() {
+            if ui.button(tla!("Restart")).clicked() {
                 match self
                     .pit
                     .call("devcraft_restart", &json!({ "name": self.service_name }))
@@ -2426,10 +2440,10 @@ impl DevApp {
         }
         ui.add_space(12.0);
         let palette = self.skin.palette();
-        widgets::section(ui, "DevCraft Processes & Stale MCP Workers", None);
+        widgets::section(ui, &tla!("DevCraft Processes & Stale MCP Workers"), None);
         skins::skin_card(ui, &palette, |ui| {
             ui.horizontal(|ui| {
-                if widgets::primary(ui, "Inspect processes").clicked() {
+                if widgets::primary(ui, &tla!("Inspect processes")).clicked() {
                     let report = devcraft_core::processes::inspect_devcraft_processes(
                         devcraft_core::processes::DEFAULT_STALE_HOURS,
                     );
@@ -2439,7 +2453,7 @@ impl DevApp {
                     );
                     self.proc_report = Some(report);
                 }
-                if ui.button("Kill stale MCP workers").clicked() {
+                if ui.button(tla!("Kill stale MCP workers")).clicked() {
                     match self.pit.call("devcraft_kill_stale_processes", &json!({})) {
                         Ok(val) => {
                             let killed =
@@ -2485,13 +2499,13 @@ impl DevApp {
     fn view_lunch(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
         self.header(
             ui,
-            "Lunch",
+            &tla!("Lunch"),
             "Today's set lunch menus. Restaurants are listed in .devcraft/lunch.json.",
             f,
         );
         let palette = self.skin.palette();
         if !self.lunch.enabled() {
-            ui.label("The Lunch page is off; it is not in the sidebar.");
+            ui.label(tla!("The Lunch page is off; it is not in the sidebar."));
             if widgets::primary(ui, "Turn it on").clicked() {
                 if let Err(e) = self.lunch.set_enabled(true) {
                     ui.label(e);
@@ -2504,13 +2518,13 @@ impl DevApp {
     fn view_blogs(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
         self.header(
             ui,
-            "Blogs",
+            &tla!("Blogs"),
             "Morning reading from configurable AI-blogger feeds. Sources live in .devcraft/devcraft.db.",
             f,
         );
         let palette = self.skin.palette();
         if !self.blogs.enabled() {
-            ui.label("The Blogs page is off; it is not in the sidebar.");
+            ui.label(tla!("The Blogs page is off; it is not in the sidebar."));
             if widgets::primary(ui, "Turn it on").clicked() {
                 if let Err(e) = self.blogs.set_enabled(true) {
                     ui.label(e);
@@ -2524,7 +2538,7 @@ impl DevApp {
         let found = self.agents.found();
         self.header(
             ui,
-            "Agents",
+            &tla!("Agents"),
             &format!("OpenCode, Antigravity, Claude and Cursor, read from their own files ({found} of 11 sources found)."),
             f,
         );
@@ -2557,14 +2571,14 @@ impl DevApp {
             "Registered ports in WEBAPP_PORTS.md. Listening means the bind failed.",
             f,
         );
-        if ui.button("Audit listeners").clicked() {
+        if ui.button(tla!("Audit listeners")).clicked() {
             f.run("Ports", "devcraft_ports", json!({}));
         }
         let findings = self.pit.lock_findings().to_vec();
         if !findings.is_empty() {
             widgets::section(ui, "Lock findings", Some(findings.len()));
             let cols = [
-                Col::new("Code", 0.4),
+                Col::new(tla!("Code"), 0.4),
                 Col::new("Severity", 0.5),
                 Col::new("Finding", 2.4),
             ];
@@ -2615,7 +2629,7 @@ impl DevApp {
         );
         if report.checked && report.total_registered > 0 {
             widgets::card(ui, |ui| {
-                ui.label("Listeners among registered ports");
+                ui.label(tla!("Listeners among registered ports"));
                 widgets::meter(
                     ui,
                     report.active_listeners as f32 / report.total_registered as f32,
@@ -2674,7 +2688,7 @@ impl DevApp {
             widgets::empty_state(
                 ui,
                 "None in this list",
-                "The morning digest has no rows here.",
+                &tla!("The morning digest has no rows here."),
             );
             return;
         }
@@ -2757,7 +2771,7 @@ impl DevApp {
             return;
         }
         let cols = [
-            Col::new("Repo", 1.4),
+            Col::new(tla!("Repo"), 1.4),
             Col::new("Ahead", 0.5),
             Col::new("Behind", 0.5),
         ];
@@ -2814,11 +2828,11 @@ impl DevApp {
             "Measure the fleet"
         };
         if ui.button(label).clicked() {
-            f.run("Graphs", "devcraft_graphs", json!({}));
+            f.run(tla!("Graphs"), "devcraft_graphs", json!({}));
         }
         if self.graph_rx.is_some() {
             ui.add_space(6.0);
-            ui.label("Reading git history and line counts.");
+            ui.label(tla!("Reading git history and line counts."));
         }
         ui.add_space(10.0);
         if let Some(snap) = &self.graph {
@@ -2836,11 +2850,11 @@ impl DevApp {
             f,
         );
         widgets::section(ui, "Craft apps", None);
-        if ui.button("Scan freshness").clicked() {
+        if ui.button(tla!("Scan freshness")).clicked() {
             f.run("Freshness", "devcraft_freshness", json!({}));
         }
         if self.fresh_rx.is_some() {
-            ui.label("Scanning craft checkouts");
+            ui.label(tla!("Scanning craft checkouts"));
         }
         if !self.fresh_rows.is_empty() {
             let release = self.fresh_rows.iter().filter(|row| row.release_exe).count();
@@ -2903,24 +2917,26 @@ impl DevApp {
         }
         ui.add_space(8.0);
         widgets::section(ui, "Build the selected craft app", None);
-        ui.checkbox(&mut self.build_arm, "I mean to build");
+        ui.checkbox(&mut self.build_arm, tla!("I mean to build"));
         ui.horizontal(|ui| {
-            if ui.button("Debug").clicked() {
+            if ui.button(tla!("Debug")).clicked() {
                 self.queue_build(f, "debug");
             }
-            if ui.button("Release").clicked() {
+            if ui.button(tla!("Release")).clicked() {
                 self.queue_build(f, "release");
             }
         });
         if self.build_rx.is_some() {
-            ui.label("Building");
+            ui.label(tla!("Building"));
         }
         if !self.build_note.is_empty() {
             ui.label(&self.build_note);
         }
         ui.add_space(8.0);
-        widgets::section(ui, "Queue an SOP", None);
-        ui.label("Writes a request under .devcraft/workflows for the selected checkout.");
+        widgets::section(ui, &tla!("Queue an SOP"), None);
+        ui.label(tla!(
+            "Writes a request under .devcraft/workflows for the selected checkout."
+        ));
         ui.horizontal_wrapped(|ui| {
             for kind in [
                 "craft-assess",
@@ -2932,7 +2948,7 @@ impl DevApp {
             ] {
                 if ui.button(kind).clicked() {
                     let Some(repo) = self.selected.clone() else {
-                        f.toast("Select a checkout first", Tone::Warn);
+                        f.toast(tla!("Select a checkout first"), Tone::Warn);
                         continue;
                     };
                     f.run(
@@ -2954,20 +2970,20 @@ impl DevApp {
         );
         widgets::section(ui, "Dev focus", Some(self.pit.repos().len()));
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Doctor").clicked() {
+            if ui.button(tla!("Doctor")).clicked() {
                 f.run("Doctor", "devcraft_doctor", json!({}));
             }
-            if ui.button("Recent 24h").clicked() {
+            if ui.button(tla!("Recent 24h")).clicked() {
                 f.run("Recent", "devcraft_recent", json!({"hours": 24}));
             }
-            if ui.button("Reveal selected folder").clicked() {
+            if ui.button(tla!("Reveal selected folder")).clicked() {
                 if let Some(repo) = self.selected.clone() {
                     f.run("Revealed", "devcraft_reveal_repo", json!({"repo": repo}));
                 } else {
                     f.toast("Select a checkout first", Tone::Warn);
                 }
             }
-            if ui.button("Focus selected here").clicked() {
+            if ui.button(tla!("Focus selected here")).clicked() {
                 if let Some(repo) = self.selected.clone() {
                     f.run(
                         "Focused",
@@ -2982,7 +2998,7 @@ impl DevApp {
         ui.add_space(8.0);
         widgets::section(ui, "Daemon", None);
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Probe daemon").clicked() {
+            if ui.button(tla!("Probe daemon")).clicked() {
                 match self.pit.call("devcraft_adn_status", &json!({})) {
                     Ok(v) => {
                         self.adn_out = serde_json::to_string_pretty(&v).unwrap_or_default();
@@ -2992,16 +3008,16 @@ impl DevApp {
                     }
                 }
             }
-            if ui.button("Copy endpoint").clicked() {
+            if ui.button(tla!("Copy endpoint")).clicked() {
                 ui.ctx().copy_text("http://127.0.0.1:10732/mcp".to_string());
             }
         });
-        ui.label("Service: advanced-memory-mcp-daemon. Start it with NSSM when down; DevCraft never opens the DB directly.");
+        ui.label(tla!("Service: advanced-memory-mcp-daemon. Start it with NSSM when down; DevCraft never opens the DB directly."));
         ui.add_space(8.0);
         widgets::section(ui, "Search notes", None);
         ui.horizontal(|ui| {
             ui.text_edit_singleline(&mut self.adn_query);
-            if ui.button("Search").clicked() {
+            if ui.button(tla!("Search")).clicked() {
                 let q = self.adn_query.clone();
                 match self
                     .pit
@@ -3043,7 +3059,7 @@ impl DevApp {
         );
         let palette = self.skin.palette();
         ui.horizontal_wrapped(|ui| {
-            ui.label("New:");
+            ui.label(tla!("New:"));
             ui.text_edit_singleline(&mut self.week_input);
             for days in 0..7u64 {
                 let label = if days == 0 {
@@ -3054,7 +3070,7 @@ impl DevApp {
                 if ui.small_button(label).clicked() && !self.week_input.trim().is_empty() {
                     let due = devcraft_core::todos::date_for_offset(days);
                     f.run(
-                        "Todo added",
+                        tla!("Todo added"),
                         "devcraft_todo_add",
                         json!({ "title": self.week_input.trim(), "due": due, "source": "desktop" }),
                     );
@@ -3112,17 +3128,17 @@ impl DevApp {
             }
             if self.week_pick.is_some() {
                 ui.horizontal(|ui| {
-                    ui.label("Put selected on:");
+                    ui.label(tla!("Put selected on:"));
                     for days in 0..7u64 {
                         let label = if days == 0 {
-                            "Today".to_string()
+                            tla!("Today").to_string()
                         } else {
                             devcraft_core::todos::date_for_offset(days)[5..].to_string()
                         };
                         if ui.small_button(label).clicked() {
                             let due = devcraft_core::todos::date_for_offset(days);
                             f.run(
-                                "Todo moved",
+                                tla!("Todo moved"),
                                 "devcraft_todo_set_due",
                                 json!({ "id": self.week_pick.clone(), "due": due }),
                             );
@@ -3143,13 +3159,13 @@ impl DevApp {
         skins::skin_settings_card(ui, &mut self.skin);
         ui.add_space(10.0);
         widgets::section(ui, "Setup & onboarding", None);
-        ui.label(
-            "Workspace root, GitHub account, and which scans run. Same answers as first-run setup.",
-        );
+        ui.label(tla!(
+            "Workspace root, GitHub account, and which scans run. Same answers as first-run setup."
+        ));
         ui.horizontal(|ui| {
-            ui.label("GitHub account");
+            ui.label(tla!("GitHub account"));
             ui.text_edit_singleline(&mut self.setup_draft.gh_account);
-            if ui.button("Validate").clicked() {
+            if ui.button(tla!("Validate")).clicked() {
                 match self.pit.call(
                     "devcraft_setup_set",
                     &json!({"gh_account": self.setup_draft.gh_account.trim()}),
@@ -3164,7 +3180,7 @@ impl DevApp {
                     }
                 }
             }
-            if ui.button("Reload").clicked() {
+            if ui.button(tla!("Reload")).clicked() {
                 let (setup, _) = devcraft_core::setup::load(&self.pit.root);
                 self.setup_draft = onboard::SetupDraft::from_setup(&setup);
             }
@@ -3195,7 +3211,7 @@ impl DevApp {
             self.chat.kick_discover();
         }
         widgets::section(ui, "Installed Ollama models", None);
-        if ui.button("Scan again").clicked() {
+        if ui.button(tla!("Scan again")).clicked() {
             self.chat.kick_discover();
         }
         if !self.chat.discover_note.is_empty() {
@@ -3216,24 +3232,26 @@ impl DevApp {
             self.chat.model = model;
             self.chat.save();
         }
-        ui.label("Model");
+        ui.label(tla!("Model"));
         ui.text_edit_singleline(&mut self.chat.model);
-        ui.label("Extra instructions");
+        ui.label(tla!("Extra instructions"));
         ui.text_edit_multiline(&mut self.chat.user_extra);
         ui.checkbox(&mut self.chat.tools_on, "Tools on");
-        ui.checkbox(&mut self.chat.save_transcripts, "Save transcripts");
-        if ui.button("Save").clicked() {
+        ui.checkbox(&mut self.chat.save_transcripts, tla!("Save transcripts"));
+        if ui.button(tla!("Save")).clicked() {
             self.chat.save();
         }
-        if ui.button("Test connection").clicked() {
+        if ui.button(tla!("Test connection")).clicked() {
             self.chat.input = "Reply with the single word pong.".into();
             self.chat_send();
             self.chat.open = true;
         }
         ui.add_space(8.0);
         widgets::section(ui, "Agentic DE coop", None);
-        ui.label("Cursor, Claude, and Antigravity call the same tools over stdio.");
-        ui.label("devcraft-mcp --mcp");
+        ui.label(tla!(
+            "Cursor, Claude, and Antigravity call the same tools over stdio."
+        ));
+        ui.label(tla!("devcraft-mcp --mcp"));
         ui.label(".\\start.ps1 -Mcp");
         ui.label(".\\start.ps1 -Smoke");
     }
@@ -3345,19 +3363,23 @@ impl DevApp {
             f,
         );
         self.ensure_ops_view();
-        if ui.button("Read again").clicked() {
+        if ui.button(tla!("Read again")).clicked() {
             f.run("Tasks", "devcraft_tasks", json!({}));
         }
         let snap = self.pit.ops().clone();
         if !snap.ready {
-            widgets::empty_state(ui, "Reading tasks", "The scheduler query is running.");
+            widgets::empty_state(
+                ui,
+                "Reading tasks",
+                &tla!("The scheduler query is running."),
+            );
             return;
         }
         if !snap.note.is_empty() {
             ui.label(&snap.note);
         }
         let cols = [
-            Col::new("Task", 1.3),
+            Col::new(tla!("Task"), 1.3),
             Col::new("State", 0.6),
             Col::new("Last", 0.9),
             Col::new("Result", 0.5),
@@ -3396,12 +3418,16 @@ impl DevApp {
             f,
         );
         self.ensure_ops_view();
-        if ui.button("Read again").clicked() {
+        if ui.button(tla!("Read again")).clicked() {
             f.run("Logs", "devcraft_logs", json!({}));
         }
         let snap = self.pit.ops().clone();
         if !snap.ready {
-            widgets::empty_state(ui, "Reading logs", "The file list is still being built.");
+            widgets::empty_state(
+                ui,
+                "Reading logs",
+                &tla!("The file list is still being built."),
+            );
             return;
         }
         let cols = [
@@ -3425,7 +3451,11 @@ impl DevApp {
             })
             .collect();
         if rows.is_empty() {
-            widgets::empty_state(ui, "No logs", "None of the known log folders had a file.");
+            widgets::empty_state(
+                ui,
+                "No logs",
+                &tla!("None of the known log folders had a file."),
+            );
             return;
         }
         self.show_table(ui, "logs", &cols, &rows);
@@ -3439,12 +3469,12 @@ impl DevApp {
             f,
         );
         self.ensure_ops_view();
-        if ui.button("Probe again").clicked() {
+        if ui.button(tla!("Probe again")).clicked() {
             f.run("Telemetry", "devcraft_telemetry", json!({}));
         }
         let snap = self.pit.ops().clone();
         if !snap.ready {
-            widgets::empty_state(ui, "Probing", "Checking which ports answer.");
+            widgets::empty_state(ui, "Probing", &tla!("Checking which ports answer."));
             return;
         }
         let up = snap.telemetry.iter().filter(|row| row.listening).count();
@@ -3497,7 +3527,7 @@ impl DevApp {
             if row.report_present {
                 let shown = devcraft_core::ops::show_file(std::path::Path::new(&row.report_path));
                 ui.label(&row.report_path);
-                if ui.button("Open report").clicked() {
+                if ui.button(tla!("Open report")).clicked() {
                     f.run(
                         "Opened",
                         "devcraft_reveal",
@@ -3509,7 +3539,7 @@ impl DevApp {
                 }
                 ui.label(shown.excerpt);
             } else {
-                ui.label("This task does not write a report file.");
+                ui.label(tla!("This task does not write a report file."));
             }
             return true;
         }
@@ -3521,7 +3551,7 @@ impl DevApp {
             ui.heading(&file.source);
             ui.label(&file.path);
             let shown = devcraft_core::ops::show_file(std::path::Path::new(&file.path));
-            if ui.button("Scan").clicked() {
+            if ui.button(tla!("Scan")).clicked() {
                 f.run("Scan", "devcraft_analyze", json!({ "id": id }));
             }
             if !shown.findings.is_empty() {
@@ -3546,7 +3576,7 @@ impl DevApp {
             } else {
                 "not answering"
             });
-            if ui.button("Open").clicked() {
+            if ui.button(tla!("Open")).clicked() {
                 f.run("Opened", "devcraft_reveal", json!({ "path": row.url }));
             }
             return true;
@@ -3568,10 +3598,10 @@ impl DevApp {
                 line.title.clone()
             });
             ui.label(format!("{}  {}  #{}", line.repo, line.kind, line.number));
-            if !line.url.is_empty() && ui.button("Open on GitHub").clicked() {
+            if !line.url.is_empty() && ui.button(tla!("Open on GitHub")).clicked() {
                 f.run("Opened", "devcraft_reveal", json!({ "path": line.url }));
             }
-            if id.starts_with("gh:") && ui.button("Snooze 24 hours").clicked() {
+            if id.starts_with("gh:") && ui.button(tla!("Snooze 24 hours")).clicked() {
                 f.run(
                     "Snoozed",
                     "devcraft_move",
@@ -3585,7 +3615,9 @@ impl DevApp {
             .or_else(|| id.strip_prefix("drift:"))
         {
             ui.heading(repo);
-            ui.label("From the morning digest. Refresh reads the checkout itself.");
+            ui.label(tla!(
+                "From the morning digest. Refresh reads the checkout itself."
+            ));
             self.ide_row(ui, repo, f);
             return true;
         }
@@ -3600,7 +3632,7 @@ impl DevApp {
                 .map(|tree| tree.branch.clone())
                 .unwrap_or_default();
             ui.label(format!("Worktree of {parent} on {branch}"));
-            ui.label("It follows the checkout. A drag is refused.");
+            ui.label(tla!("It follows the checkout. A drag is refused."));
             return true;
         }
         let Some(facts) = self.pit.repos().iter().find(|r| r.id == id).cloned() else {
@@ -3649,14 +3681,14 @@ impl DevApp {
                             json!({ "repo": name.clone() }),
                         );
                     }
-                    if ui.button("Reveal folder").clicked() {
+                    if ui.button(tla!("Reveal folder")).clicked() {
                         f.run(
                             "Revealed",
                             "devcraft_reveal_repo",
                             json!({ "repo": name.clone() }),
                         );
                     }
-                    if ui.button("Open workflows").clicked() {
+                    if ui.button(tla!("Open workflows")).clicked() {
                         f.goto(V_WORKFLOWS);
                     }
                 });
@@ -3666,14 +3698,14 @@ impl DevApp {
                     ui.label(RichText::new(format!("Last smoke check: {note}")).small());
                 }
                 ui.add_space(4.0);
-                ui.label(RichText::new("Stats").strong());
+                ui.label(RichText::new(tla!("Stats")).strong());
                 self.kick_craft_stats(&name);
                 match &self.craft_stats {
                     Some((cached, value)) if cached == &name => {
                         Self::craft_stats_view(ui, value);
                     }
                     _ => {
-                        ui.label(RichText::new("Reading stats...").small().weak());
+                        ui.label(RichText::new(tla!("Reading stats...")).small().weak());
                     }
                 }
                 return true;
@@ -3683,7 +3715,7 @@ impl DevApp {
         ui.heading(&facts.name);
         ui.label(format!("{}  |  {}", facts.branch, board::column(&facts)));
         if facts.handover_next.is_empty() {
-            ui.label("No next step in HANDOVER.md.");
+            ui.label(tla!("No next step in HANDOVER.md."));
         } else {
             ui.label(&facts.handover_next);
         }
@@ -3695,10 +3727,10 @@ impl DevApp {
             self.task_edit = facts.task_key.clone().unwrap_or_default();
             self.task_repo = Some(facts.id.clone());
         }
-        ui.label("TaskCraft key");
+        ui.label(tla!("TaskCraft key"));
         ui.horizontal(|ui| {
             ui.text_edit_singleline(&mut self.task_edit);
-            if ui.button("Set key").clicked() {
+            if ui.button(tla!("Set key")).clicked() {
                 f.run(
                     "Key set",
                     "devcraft_task",
@@ -3706,11 +3738,11 @@ impl DevApp {
                 );
             }
         });
-        ui.label("A key such as BC-12. This does not create an issue.");
-        if ui.button("Release").clicked() {
+        ui.label(tla!("A key such as BC-12. This does not create an issue."));
+        if ui.button(tla!("Release")).clicked() {
             f.run("Released", "devcraft_release", json!({ "repo": facts.id }));
         }
-        if ui.button("Pin").clicked() {
+        if ui.button(tla!("Pin")).clicked() {
             f.run("Pin", "devcraft_pin", json!({ "repo": facts.id }));
         }
         true
@@ -3735,22 +3767,24 @@ impl DevApp {
             ui.label(format!("Latest tag   {}", row.tag));
         }
         if row.delta.is_empty() {
-            ui.label("No tree change against the checkout from 24 hours ago.");
+            ui.label(tla!(
+                "No tree change against the checkout from 24 hours ago."
+            ));
         } else {
             ui.label(format!("Since 24 hours ago   {}", row.delta));
         }
         ui.add_space(6.0);
-        ui.label("Commits in the last 24 hours");
+        ui.label(tla!("Commits in the last 24 hours"));
         if row.subjects.is_empty() {
-            ui.label("None.");
+            ui.label(tla!("None."));
         }
         for subject in &row.subjects {
             ui.label(format!("- {subject}"));
         }
         ui.add_space(6.0);
-        ui.label("Changelog");
+        ui.label(tla!("Changelog"));
         if row.changelog.is_empty() {
-            ui.label("No CHANGELOG.md in this clone.");
+            ui.label(tla!("No CHANGELOG.md in this clone."));
         }
         for line in row.changelog.lines() {
             ui.label(line);
@@ -3984,7 +4018,7 @@ fn claude_week_card(
         ui.horizontal_wrapped(|ui| {
             skins::status_led(ui, tone);
             ui.label(
-                RichText::new("Claude week")
+                RichText::new(tla!("Claude week"))
                     .strong()
                     .color(palette.text_primary),
             );
@@ -5077,7 +5111,7 @@ impl SuiteApp for DevApp {
         {
             self.chat.open = !self.chat.open;
         }
-        if ui.button("Refresh").clicked() {
+        if ui.button(tla!("Refresh")).clicked() {
             f.run("Scanning the fleet", "devcraft_refresh", json!({}));
         }
     }
