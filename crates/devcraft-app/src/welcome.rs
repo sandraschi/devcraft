@@ -83,7 +83,7 @@ impl WelcomeState {
                         );
                         ui.label(
                             egui::RichText::new(
-                                "Fleet orchestration, port and checkouts board, and Time Machine checkpoint studio.",
+                                tla!("Fleet orchestration, port and checkouts board, and Time Machine checkpoint studio."),
                             )
                             .size(14.5)
                             .color(Color32::from_rgb(176, 198, 224)),
@@ -153,7 +153,7 @@ impl WelcomeState {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
                             .button(
-                                egui::RichText::new("Enter Workspace ->")
+                                egui::RichText::new(tla!("Enter Workspace ->"))
                                     .size(14.5)
                                     .strong(),
                             )

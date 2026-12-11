@@ -142,11 +142,11 @@ impl LunchPage {
         }
         let today = self.today();
         ui.horizontal_wrapped(|ui| {
-            if widgets::primary(ui, "Fetch now").clicked() {
+            if widgets::primary(ui, &tla!("Fetch now")).clicked() {
                 self.refresh();
             }
             ui.checkbox(&mut self.show_week, "Show the week");
-            if ui.button("Restaurants").clicked() {
+            if ui.button(tla!("Restaurants")).clicked() {
                 self.editing = !self.editing;
                 self.draft = self.config.sources.clone();
             }
@@ -160,7 +160,7 @@ impl LunchPage {
             );
         });
         if self.rx.is_some() {
-            ui.label(RichText::new("Fetching menus").color(palette.text_secondary));
+            ui.label(RichText::new(tla!("Fetching menus")).color(palette.text_secondary));
         }
         if !self.note.is_empty() {
             ui.label(RichText::new(&self.note).color(palette.accent_warn));
@@ -171,7 +171,7 @@ impl LunchPage {
         if self.menus.is_empty() && self.rx.is_none() {
             widgets::empty_state(
                 ui,
-                "No menus yet",
+                &tla!("No menus yet"),
                 "Fetch now reads the restaurants listed under Restaurants.",
             );
         }
@@ -192,7 +192,7 @@ impl LunchPage {
                         ui.label(RichText::new(&menu.address).color(palette.text_secondary));
                     }
                     if !menu.page.is_empty() {
-                        ui.hyperlink_to("Open page", &menu.page);
+                        ui.hyperlink_to(tla!("Open page"), &menu.page);
                     }
                     if let Some(at) = menu.fetched_at {
                         ui.label(
@@ -214,7 +214,7 @@ impl LunchPage {
                             day_block(ui, palette, day, true);
                         } else if menu.not_this_week {
                             ui.label(
-                                RichText::new("Today is not on the page (no lunch today, or the page still shows another week).")
+                                RichText::new(tla!("Today is not on the page (no lunch today, or the page still shows another week)."))
                                     .color(palette.text_secondary),
                             );
                         }
@@ -236,14 +236,14 @@ impl LunchPage {
                                     let w = (width - 40.0).clamp(160.0, 720.0).min(size.x);
                                     let h = size.y * w / size.x.max(1.0);
                                     ui.label(
-                                        RichText::new("Weekly sheet, as published (a picture: DevCraft does not read its text).")
+                                        RichText::new(tla!("Weekly sheet, as published (a picture: DevCraft does not read its text)."))
                                             .size(11.5)
                                             .color(palette.text_secondary),
                                     );
                                     ui.add(egui::Image::new((tex.id(), egui::vec2(w, h))));
                                 }
                                 None => {
-                                    ui.label("The picture could not be read.");
+                                    ui.label(tla!("The picture could not be read."));
                                 }
                             }
                         }
@@ -259,9 +259,9 @@ impl LunchPage {
         let mut remove = None;
         skins::skin_card(ui, palette, |ui| {
             ui.set_min_width(ui.available_width());
-            ui.label(RichText::new("Restaurants").strong());
+            ui.label(RichText::new(tla!("Restaurants")).strong());
             ui.label(
-                RichText::new("Text pages list the week with weekday headings; picture sources show the sheet as published.")
+                RichText::new(tla!("Text pages list the week with weekday headings; picture sources show the sheet as published."))
                     .color(palette.text_secondary),
             );
             let width = (ui.available_width() - 120.0).max(120.0);
@@ -283,7 +283,7 @@ impl LunchPage {
                             );
                             ui.selectable_value(&mut source.kind, SourceKind::Image, "picture");
                         });
-                    if ui.button("Remove").clicked() {
+                    if ui.button(tla!("Remove")).clicked() {
                         remove = Some(i);
                     }
                 });
@@ -303,7 +303,7 @@ impl LunchPage {
                     });
             }
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Add restaurant").clicked() {
+                if ui.button(tla!("Add restaurant")).clicked() {
                     self.draft.push(LunchSource {
                         id: format!("place-{}", self.draft.len() + 1),
                         name: "New place".into(),
@@ -314,13 +314,13 @@ impl LunchPage {
                         enabled: true,
                     });
                 }
-                if ui.button("Defaults").clicked() {
+                if ui.button(tla!("Defaults")).clicked() {
                     self.draft = lunch::default_sources();
                 }
-                if widgets::primary(ui, "Save").clicked() {
+                if widgets::primary(ui, &tla!("Save")).clicked() {
                     save = true;
                 }
-                if ui.button("Close").clicked() {
+                if ui.button(tla!("Close")).clicked() {
                     cancel = true;
                 }
             });

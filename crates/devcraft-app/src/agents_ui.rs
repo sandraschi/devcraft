@@ -126,7 +126,7 @@ impl AgentsPage {
                 ui.selectable_value(&mut self.tab, tab, tab.label());
             }
             ui.separator();
-            if ui.button("Re-check").clicked() {
+            if ui.button(tla!("Re-check")).clicked() {
                 self.refresh();
             }
         });
@@ -142,7 +142,7 @@ impl AgentsPage {
         self.sources_list(ui, palette, tab);
         if let Some(coming) = tab.coming() {
             ui.add_space(8.0);
-            widgets::section(ui, "Not built yet", None);
+            widgets::section(ui, &tla!("Not built yet"), None);
             ui.add(egui::Label::new(RichText::new(coming).color(palette.text_primary)).wrap());
         }
         ui.add(
@@ -160,7 +160,7 @@ impl AgentsPage {
     fn sources_list(&self, ui: &mut egui::Ui, palette: &SkinPalette, tab: Tab) {
         let rows: Vec<&Source> = self.sources.iter().filter(|s| tab.keeps(s)).collect();
         let found = rows.iter().filter(|s| s.present).count();
-        widgets::section(ui, "Sources", Some(rows.len()));
+        widgets::section(ui, &tla!("Sources"), Some(rows.len()));
         ui.add(
             egui::Label::new(
                 RichText::new(format!("{found} of {} found on this machine.", rows.len()))

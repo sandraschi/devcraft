@@ -313,7 +313,7 @@ impl OpenCodeView {
                 ui.add(
                     egui::Label::new(RichText::new(&self.note).color(palette.text_primary)).wrap(),
                 );
-                if ui.small_button("Dismiss").clicked() {
+                if ui.small_button(tla!("Dismiss")).clicked() {
                     self.note.clear();
                 }
             });
@@ -370,7 +370,7 @@ impl OpenCodeView {
                         .wrap(),
                 );
             }
-            if ui.small_button("Recheck").clicked() {
+            if ui.small_button(tla!("Recheck")).clicked() {
                 self.plugins = Some(opencode_plugins::check(&self.paths));
             }
         });
@@ -382,7 +382,9 @@ impl OpenCodeView {
         let Some(stats) = &self.stats else {
             ui.horizontal(|ui| {
                 ui.spinner();
-                ui.label(RichText::new("Reading cost and tokens").color(palette.text_secondary));
+                ui.label(
+                    RichText::new(tla!("Reading cost and tokens")).color(palette.text_secondary),
+                );
             });
             return;
         };
@@ -430,7 +432,7 @@ impl OpenCodeView {
     fn search_box(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
         widgets::section(
             ui,
-            "Search",
+            &tla!("Search"),
             (!self.hits.is_empty()).then_some(self.hits.len()),
         );
         let mut go = false;
@@ -444,7 +446,7 @@ impl OpenCodeView {
             go |= ui
                 .add_enabled(self.search_rx.is_none(), egui::Button::new("Search"))
                 .clicked();
-            if !self.hits.is_empty() && ui.button("Clear").clicked() {
+            if !self.hits.is_empty() && ui.button(tla!("Clear")).clicked() {
                 self.hits.clear();
                 self.scope.clear();
             }
@@ -550,13 +552,13 @@ impl OpenCodeView {
                 {
                     self.note = resume(&row.id, &row.directory);
                 }
-                if ui.button("Copy id").clicked() {
+                if ui.button(tla!("Copy id")).clicked() {
                     ui.ctx().copy_text(row.id.clone());
                 }
-                if !row.directory.is_empty() && ui.button("Reveal").clicked() {
+                if !row.directory.is_empty() && ui.button(tla!("Reveal")).clicked() {
                     action = Some(Action::Reveal(row.directory.clone()));
                 }
-                if ui.button("Close").clicked() {
+                if ui.button(tla!("Close")).clicked() {
                     close = true;
                 }
             });
@@ -564,7 +566,9 @@ impl OpenCodeView {
             if self.transcript_rx.is_some() {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(RichText::new("Reading the transcript").color(palette.text_secondary));
+                    ui.label(
+                        RichText::new(tla!("Reading the transcript")).color(palette.text_secondary),
+                    );
                 });
             }
             ScrollArea::vertical()
@@ -605,7 +609,7 @@ impl OpenCodeView {
     }
 
     fn session_list(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
-        widgets::section(ui, "Sessions", Some(self.sessions.len()));
+        widgets::section(ui, &tla!("Sessions"), Some(self.sessions.len()));
         let mut reload = false;
         ui.horizontal_wrapped(|ui| {
             let a = ui.add(
@@ -623,7 +627,7 @@ impl OpenCodeView {
             reload |= ui
                 .checkbox(&mut self.include_archived, "Archived")
                 .changed();
-            reload |= ui.button("Reload").clicked();
+            reload |= ui.button(tla!("Reload")).clicked();
             if self.sessions_rx.is_some() {
                 ui.spinner();
             }

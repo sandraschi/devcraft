@@ -323,7 +323,7 @@ impl ChatState {
             if ui.button(pill).clicked() {
                 action = HeaderAction::Settings;
             }
-            if ui.button("View prompt").clicked() {
+            if ui.button(tla!("View prompt")).clicked() {
                 self.show_prompt = !self.show_prompt;
             }
             if ui
@@ -337,7 +337,7 @@ impl ChatState {
                 self.tools_on = !self.tools_on;
                 self.save();
             }
-            if ui.button("Clear").clicked() {
+            if ui.button(tla!("Clear")).clicked() {
                 action = HeaderAction::Clear;
             }
             if ui
@@ -366,7 +366,7 @@ impl ChatState {
                     Err(e) => Some(format!("Export failed: {e}")),
                 };
             }
-            if ui.small_button("Copy MD").clicked() {
+            if ui.small_button(tla!("Copy MD")).clicked() {
                 ui.ctx().copy_text(self.export_markdown());
                 self.export_note = Some("Copied Markdown transcript.".to_string());
             }
@@ -379,7 +379,7 @@ impl ChatState {
             "context ~{tokens} tokens of the prompt, num_ctx 16384"
         ));
         if self.parts.iter().any(|part| part.truncated) {
-            ui.label("The lowest prompt parts were truncated.");
+            ui.label(tla!("The lowest prompt parts were truncated."));
         }
         action
     }
@@ -391,7 +391,7 @@ impl ChatState {
             .show(ui, |ui| {
                 ui.style_mut().wrap_mode = Some(TextWrapMode::Wrap);
                 if self.show_prompt {
-                    ui.label(RichText::new("Prompt").strong());
+                    ui.label(RichText::new(tla!("Prompt")).strong());
                     for part in &self.parts {
                         let mark = if part.truncated { " truncated" } else { "" };
                         ui.label(format!("{} {} chars{mark}", part.name, part.text.len()));
@@ -407,23 +407,23 @@ impl ChatState {
                     ui.label(RichText::new(format!("Confirm {}", pending.name)).strong());
                     ui.label(pending.arguments.to_string());
                     ui.horizontal(|ui| {
-                        if ui.button("Allow once").clicked() {
+                        if ui.button(tla!("Allow once")).clicked() {
                             action = TranscriptAction::Allow;
                         }
-                        if ui.button("Deny").clicked() {
+                        if ui.button(tla!("Deny")).clicked() {
                             action = TranscriptAction::Deny;
                         }
                     });
                 }
                 if let Some(err) = &self.error {
                     ui.label(RichText::new(err).color(egui::Color32::from_rgb(180, 40, 40)));
-                    if ui.button("Settings").clicked() {
+                    if ui.button(tla!("Settings")).clicked() {
                         action = TranscriptAction::Settings;
                     }
                 }
                 if self.busy {
-                    ui.label("Waiting for Ollama");
-                    if ui.button("Cancel").clicked() {
+                    ui.label(tla!("Waiting for Ollama"));
+                    if ui.button(tla!("Cancel")).clicked() {
                         action = TranscriptAction::Cancel;
                     }
                 }
@@ -434,7 +434,7 @@ impl ChatState {
     pub fn input_bar(&mut self, ui: &mut Ui) -> bool {
         let mut send = false;
         ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Send").clicked() {
+            if ui.button(tla!("Send")).clicked() {
                 send = true;
             }
             let width = ui.available_width();

@@ -174,11 +174,11 @@ impl BlogsPage {
             ui.ctx().request_repaint_after(Duration::from_millis(300));
         }
         ui.horizontal_wrapped(|ui| {
-            if widgets::primary(ui, "Fetch now").clicked() {
+            if widgets::primary(ui, &tla!("Fetch now")).clicked() {
                 self.refresh();
             }
             ui.checkbox(&mut self.show_history, "Show history");
-            if ui.button("Sources").clicked() {
+            if ui.button(tla!("Sources")).clicked() {
                 self.editing = !self.editing;
                 self.draft = self.rows.iter().map(|r| r.source.clone()).collect();
             }
@@ -192,7 +192,7 @@ impl BlogsPage {
             );
         });
         if self.rx.is_some() {
-            ui.label(RichText::new("Fetching feeds").color(palette.text_secondary));
+            ui.label(RichText::new(tla!("Fetching feeds")).color(palette.text_secondary));
         }
         if !self.note.is_empty() {
             ui.label(RichText::new(&self.note).color(palette.accent_warn));
@@ -203,14 +203,14 @@ impl BlogsPage {
         if self.rows.is_empty() && self.rx.is_none() {
             widgets::empty_state(
                 ui,
-                "No bloggers yet",
+                &tla!("No bloggers yet"),
                 "Fetch now reads the feeds, or add a source under Sources.",
             );
         }
         // Filter to one blogger or All.
         if !self.rows.is_empty() {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Show").color(palette.text_secondary));
+                ui.label(RichText::new(tla!("Show")).color(palette.text_secondary));
                 egui::ComboBox::from_id_salt("blogs-filter")
                     .selected_text(filter_label(&self.rows, &self.filter))
                     .show_ui(ui, |ui| {
@@ -254,15 +254,15 @@ impl BlogsPage {
             .collect();
         if enabled.is_empty() {
             ui.label(
-                RichText::new(
-                    "No blogger posts cached yet. Open the Blogs page and press Fetch now.",
-                )
+                RichText::new(tla!(
+                    "No blogger posts cached yet. Open the Blogs page and press Fetch now."
+                ))
                 .color(palette.text_secondary),
             );
             return;
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Blogger").color(palette.text_secondary));
+            ui.label(RichText::new(tla!("Blogger")).color(palette.text_secondary));
             egui::ComboBox::from_id_salt("blogs-today-filter")
                 .selected_text(filter_label(&enabled, &self.filter))
                 .show_ui(ui, |ui| {
@@ -275,7 +275,7 @@ impl BlogsPage {
                         );
                     }
                 });
-            if widgets::primary(ui, "Refresh").clicked() {
+            if widgets::primary(ui, &tla!("Refresh")).clicked() {
                 self.today_at = None;
                 self.ensure_today();
             }
@@ -337,11 +337,11 @@ impl BlogsPage {
         let mut remove = None;
         skins::skin_card(ui, palette, |ui| {
             ui.set_min_width(ui.available_width());
-            ui.label(RichText::new("Sources").strong());
+            ui.label(RichText::new(tla!("Sources")).strong());
             ui.label(
-                RichText::new(
-                    "One row per feed. Untick to pause a blogger without losing its posts.",
-                )
+                RichText::new(tla!(
+                    "One row per feed. Untick to pause a blogger without losing its posts."
+                ))
                 .color(palette.text_secondary),
             );
             let width = (ui.available_width() - 120.0).max(120.0);
@@ -350,7 +350,7 @@ impl BlogsPage {
                 ui.horizontal_wrapped(|ui| {
                     ui.checkbox(&mut source.enabled, "");
                     ui.add(egui::TextEdit::singleline(&mut source.name).desired_width(200.0));
-                    if ui.button("Remove").clicked() {
+                    if ui.button(tla!("Remove")).clicked() {
                         remove = Some(i);
                     }
                 });
@@ -369,7 +369,7 @@ impl BlogsPage {
                     });
             }
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Add blogger").clicked() {
+                if ui.button(tla!("Add blogger")).clicked() {
                     self.draft.push(BlogSource {
                         id: format!("blog-{}", self.draft.len() + 1),
                         name: "New blog".into(),
@@ -378,7 +378,7 @@ impl BlogsPage {
                         enabled: true,
                     });
                 }
-                if ui.button("Defaults").clicked() {
+                if ui.button(tla!("Defaults")).clicked() {
                     self.draft = blogs::SUGGESTIONS
                         .iter()
                         .map(|s| BlogSource {
@@ -390,10 +390,10 @@ impl BlogsPage {
                         })
                         .collect();
                 }
-                if widgets::primary(ui, "Save").clicked() {
+                if widgets::primary(ui, &tla!("Save")).clicked() {
                     save = true;
                 }
-                if ui.button("Close").clicked() {
+                if ui.button(tla!("Close")).clicked() {
                     cancel = true;
                 }
             });
@@ -425,7 +425,7 @@ impl BlogsPage {
         if missing.is_empty() {
             return;
         }
-        widgets::section(ui, "Suggestions", Some(missing.len()));
+        widgets::section(ui, &tla!("Suggestions"), Some(missing.len()));
         let mut add: Option<BlogSource> = None;
         for suggestion in &missing {
             skins::skin_card(ui, palette, |ui| {
@@ -436,7 +436,7 @@ impl BlogsPage {
                             .strong()
                             .color(palette.text_primary),
                     );
-                    if ui.button("Add").clicked() {
+                    if ui.button(tla!("Add")).clicked() {
                         add = Some(BlogSource {
                             id: suggestion.id.to_string(),
                             name: suggestion.name.to_string(),
@@ -593,7 +593,7 @@ fn source_card(
             Some(latest) => post_line(ui, palette, latest),
             None => {
                 ui.label(
-                    RichText::new("No posts cached yet. Press Fetch now.")
+                    RichText::new(tla!("No posts cached yet. Press Fetch now."))
                         .color(palette.text_secondary),
                 );
             }

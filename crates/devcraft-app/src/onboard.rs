@@ -177,17 +177,17 @@ impl OnboardState {
                     ui.add_space(10.0);
                     ui.separator();
                     ui.horizontal(|ui| {
-                        if self.step != OnboardStep::Root && ui.button("< Back").clicked() {
+                        if self.step != OnboardStep::Root && ui.button(tla!("< Back")).clicked() {
                             self.back();
                         }
                         if self.step != OnboardStep::Features
-                            && ui.button("Next >").clicked()
+                            && ui.button(tla!("Next >")).clicked()
                             && self.try_next()
                         {
                             // stepped
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.button("Skip for now").clicked() {
+                            if ui.button(tla!("Skip for now")).clicked() {
                                 action = OnboardAction::Skipped;
                             }
                         });
@@ -198,17 +198,19 @@ impl OnboardState {
     }
 
     fn draw_root(&mut self, ui: &mut egui::Ui, current_root: &str) {
-        ui.label("The fleet workspace: the folder holding mcp-central-docs and the checkouts.");
+        ui.label(tla!(
+            "The fleet workspace: the folder holding mcp-central-docs and the checkouts."
+        ));
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.text_edit_singleline(&mut self.root_input);
-            if ui.button("Detect").clicked() {
+            if ui.button(tla!("Detect")).clicked() {
                 self.root_input =
                     devcraft_core::clean_display_path(&devcraft_core::resolve_workspace_root());
                 self.root_ok = false;
                 self.root_note.clear();
             }
-            if ui.button("Validate").clicked() {
+            if ui.button(tla!("Validate")).clicked() {
                 match setup::validate_root(&self.root_input) {
                     Ok(path) => {
                         self.root_ok = true;
@@ -232,11 +234,13 @@ impl OnboardState {
     }
 
     fn draw_gh(&mut self, ui: &mut egui::Ui) {
-        ui.label("Used for live GitHub data and validated against gh auth.");
+        ui.label(tla!(
+            "Used for live GitHub data and validated against gh auth."
+        ));
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.text_edit_singleline(&mut self.draft.gh_account);
-            if ui.button("Use my gh login").clicked() {
+            if ui.button(tla!("Use my gh login")).clicked() {
                 match setup::current_gh_user() {
                     Ok(login) => {
                         self.draft.gh_account = login;
@@ -249,7 +253,7 @@ impl OnboardState {
                     }
                 }
             }
-            if ui.button("Validate").clicked() {
+            if ui.button(tla!("Validate")).clicked() {
                 match setup::validate_gh(&self.draft.gh_account) {
                     Ok(login) => {
                         self.draft.gh_account = login;
@@ -272,7 +276,9 @@ impl OnboardState {
     /// Returns true when the caller should save (wizard Finish button).
     pub fn draw_features(ui: &mut egui::Ui, pit: &mut Cockpit, draft: &mut SetupDraft) -> bool {
         let mut save = false;
-        ui.label("Scans and probes. Unchecked items stay off everywhere.");
+        ui.label(tla!(
+            "Scans and probes. Unchecked items stay off everywhere."
+        ));
         for (label, flag) in [
             ("Git status scan", &mut draft.scans.git),
             ("Digest watch", &mut draft.scans.digest),
@@ -285,27 +291,29 @@ impl OnboardState {
             ui.checkbox(flag, label);
         }
         ui.add_space(6.0);
-        ui.label("Timetables in minutes (0 = off). Written as real scheduled tasks.");
+        ui.label(tla!(
+            "Timetables in minutes (0 = off). Written as real scheduled tasks."
+        ));
         ui.horizontal_wrapped(|ui| {
-            ui.label("Digest refresh");
+            ui.label(tla!("Digest refresh"));
             ui.text_edit_singleline(&mut draft.sched_digest_mins);
-            ui.label("HTML reports");
+            ui.label(tla!("HTML reports"));
             ui.text_edit_singleline(&mut draft.sched_html_mins);
-            ui.label("Stale after (h)");
+            ui.label(tla!("Stale after (h)"));
             ui.text_edit_singleline(&mut draft.staleness_hours);
         });
         ui.horizontal(|ui| {
-            ui.label("CI watch");
+            ui.label(tla!("CI watch"));
             ui.text_edit_singleline(&mut draft.ci_watch);
         });
         ui.label(
             "CI watch: comma-separated owner/repo, e.g. sandraschi/devcraft, sandraschi/craft-biz.",
         );
         if !draft.numbers_ok() {
-            ui.label("Timetables and stale hours must be whole numbers.");
+            ui.label(tla!("Timetables and stale hours must be whole numbers."));
         }
         ui.add_space(4.0);
-        if ui.button("Save as scheduled setup").clicked() && draft.numbers_ok() {
+        if ui.button(tla!("Save as scheduled setup")).clicked() && draft.numbers_ok() {
             match pit.call("devcraft_setup_set", &draft.to_args()) {
                 Ok(_) => save = true,
                 Err(e) => draft.note = e,

@@ -37,7 +37,7 @@ pub fn empty(ui: &mut egui::Ui) {
         |ui| {
             ui.label(
             RichText::new(
-                "A night sky of checkouts, commit weather, who is shipping, which weekdays the fleet works, a code tide, languages, and releases.",
+                tla!("A night sky of checkouts, commit weather, who is shipping, which weekdays the fleet works, a code tide, languages, and releases."),
             )
             .color(PAPER),
         );
@@ -341,7 +341,7 @@ fn donut(ui: &mut egui::Ui, snap: &GraphSnap) {
 
 fn bars(ui: &mut egui::Ui, snap: &GraphSnap) {
     if snap.largest.is_empty() {
-        ui.label(RichText::new("No checkout had counted source lines.").color(MUTED));
+        ui.label(RichText::new(tla!("No checkout had counted source lines.")).color(MUTED));
         return;
     }
     let max = snap
@@ -379,7 +379,7 @@ fn bars(ui: &mut egui::Ui, snap: &GraphSnap) {
 
 fn spine(ui: &mut egui::Ui, snap: &GraphSnap) {
     if snap.releases.is_empty() {
-        ui.label(RichText::new("No tags in the measured checkouts.").color(MUTED));
+        ui.label(RichText::new(tla!("No tags in the measured checkouts.")).color(MUTED));
         return;
     }
     let mut lanes: Vec<&str> = Vec::new();
@@ -496,7 +496,7 @@ fn sky(ui: &mut egui::Ui, snap: &GraphSnap) {
 
 fn authors(ui: &mut egui::Ui, snap: &GraphSnap) {
     if snap.authors.is_empty() {
-        ui.label(RichText::new("No author names in this window.").color(MUTED));
+        ui.label(RichText::new(tla!("No author names in this window.")).color(MUTED));
         return;
     }
     let max = snap

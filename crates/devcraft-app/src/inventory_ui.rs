@@ -101,23 +101,25 @@ impl InventoryPage {
         }
 
         ui.horizontal_wrapped(|ui| {
-            if widgets::primary(ui, "Re-scan").clicked() {
+            if widgets::primary(ui, &tla!("Re-scan")).clicked() {
                 self.start();
             }
             ui.checkbox(&mut self.versions, "Read versions (slower)")
-                .on_hover_text(
-                    "Runs --version on tools that are safe to run. Applies to the next scan.",
-                );
+                .on_hover_text(tla!(
+                    "Runs --version on tools that are safe to run. Applies to the next scan."
+                ));
             ui.checkbox(&mut self.only_found, "Installed only");
             if busy {
                 ui.spinner();
-                ui.label("Scanning...");
+                ui.label(tla!("Scanning..."));
             }
         });
         ui.add_space(6.0);
 
         let Some(inv) = &self.inv else {
-            ui.label("Scanning this machine. Nothing is started or changed.");
+            ui.label(tla!(
+                "Scanning this machine. Nothing is started or changed."
+            ));
             return None;
         };
 
@@ -130,7 +132,7 @@ impl InventoryPage {
         );
         ui.add_space(8.0);
 
-        widgets::section(ui, "Local LLM runtimes", Some(inv.runtimes.len()));
+        widgets::section(ui, &tla!("Local LLM runtimes"), Some(inv.runtimes.len()));
         for runtime in &inv.runtimes {
             if runtime_card(ui, palette, runtime) {
                 go = Some(Go::Services);
@@ -159,7 +161,7 @@ impl InventoryPage {
             skins::skin_card(ui, palette, |ui| {
                 ui.set_min_width(ui.available_width());
                 if rows.is_empty() {
-                    ui.label("Nothing installed in this group.");
+                    ui.label(tla!("Nothing installed in this group."));
                     return;
                 }
                 egui::Grid::new(format!("inv_{}", category.key()))
@@ -184,7 +186,7 @@ impl InventoryPage {
         .show(ui, |ui| {
             ui.label(
                 RichText::new(
-                    "A tool listed as not installed was in none of these, and in none of the known install files. Add its folder to DEVCRAFT_INVENTORY_DIRS.",
+                    tla!("A tool listed as not installed was in none of these, and in none of the known install files. Add its folder to DEVCRAFT_INVENTORY_DIRS."),
                 )
                 .color(palette.text_secondary),
             );
@@ -234,7 +236,7 @@ fn tool_row(ui: &mut egui::Ui, palette: &SkinPalette, row: &ToolRow) {
         .on_hover_text(&row.path);
     } else {
         ui.label("");
-        ui.label(RichText::new("not installed").color(palette.text_secondary));
+        ui.label(RichText::new(tla!("not installed")).color(palette.text_secondary));
     }
 }
 
@@ -257,7 +259,7 @@ fn runtime_card(ui: &mut egui::Ui, palette: &SkinPalette, runtime: &Runtime) -> 
             );
             if runtime.awol {
                 ui.label(
-                    RichText::new("WENT MISSING")
+                    RichText::new(tla!("WENT MISSING"))
                         .strong()
                         .color(palette.accent_b),
                 );
@@ -300,21 +302,21 @@ fn runtime_card(ui: &mut egui::Ui, palette: &SkinPalette, runtime: &Runtime) -> 
 fn diagnosis_body(ui: &mut egui::Ui, palette: &SkinPalette, d: &Diagnosis) -> bool {
     let mut services = false;
     ui.label(
-        RichText::new("What happened")
+        RichText::new(tla!("What happened"))
             .strong()
             .color(palette.text_primary),
     );
     ui.label(RichText::new(&d.what_happened).color(palette.text_primary));
     ui.add_space(4.0);
     ui.label(
-        RichText::new("What it means")
+        RichText::new(tla!("What it means"))
             .strong()
             .color(palette.text_primary),
     );
     ui.label(RichText::new(&d.meaning).color(palette.text_primary));
     ui.add_space(4.0);
     ui.label(
-        RichText::new("What you will notice")
+        RichText::new(tla!("What you will notice"))
             .strong()
             .color(palette.text_primary),
     );
@@ -323,7 +325,7 @@ fn diagnosis_body(ui: &mut egui::Ui, palette: &SkinPalette, d: &Diagnosis) -> bo
     }
     ui.add_space(4.0);
     ui.label(
-        RichText::new("Recovery workflow")
+        RichText::new(tla!("Recovery workflow"))
             .strong()
             .color(palette.text_primary),
     );
@@ -342,14 +344,14 @@ fn diagnosis_body(ui: &mut egui::Ui, palette: &SkinPalette, d: &Diagnosis) -> bo
                         .monospace()
                         .color(palette.text_primary),
                 );
-                if ui.small_button("Copy").clicked() {
+                if ui.small_button(tla!("Copy")).clicked() {
                     ui.ctx().copy_text(command.clone());
                 }
             });
         }
     }
     ui.add_space(4.0);
-    if ui.button("Open Services").clicked() {
+    if ui.button(tla!("Open Services")).clicked() {
         services = true;
     }
     services

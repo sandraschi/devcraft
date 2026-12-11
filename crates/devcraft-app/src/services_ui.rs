@@ -270,26 +270,26 @@ impl ServicesPage {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(300));
         }
-        widgets::section(ui, "NSSM services", Some(self.list.len()));
+        widgets::section(ui, &tla!("NSSM services"), Some(self.list.len()));
         ui.horizontal_wrapped(|ui| {
-            if widgets::primary(ui, "Reload").clicked() {
+            if widgets::primary(ui, &tla!("Reload")).clicked() {
                 self.reload();
             }
-            if ui.button("Test all").clicked() {
+            if ui.button(tla!("Test all")).clicked() {
                 self.test(self.list.clone());
             }
-            if ui.button("New service").clicked() {
+            if ui.button(tla!("New service")).clicked() {
                 self.form = Some(Form::new_service());
             }
-            ui.label("Filter");
+            ui.label(tla!("Filter"));
             ui.add(egui::TextEdit::singleline(&mut self.filter).desired_width(140.0));
         });
         let mut status = Vec::new();
         if self.list_rx.is_some() {
-            status.push("Reading services".to_string());
+            status.push(tla!("Reading services"));
         }
         if self.health_rx.is_some() {
-            status.push("Testing".to_string());
+            status.push(tla!("Testing"));
         }
         if !self.note.is_empty() {
             status.push(self.note.clone());
@@ -347,7 +347,9 @@ impl ServicesPage {
             .cloned()
             .collect();
         if shown.is_empty() && self.list_rx.is_none() {
-            ui.label(RichText::new("No NSSM services to show.").color(palette.text_secondary));
+            ui.label(
+                RichText::new(tla!("No NSSM services to show.")).color(palette.text_secondary),
+            );
         }
         for svc in &shown {
             self.row(ui, palette, svc);
