@@ -2,11 +2,18 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-/// English-as-key translation. Must be defined before the `mod` declarations:
-/// macro_rules scope is textual, so a module declared earlier cannot see it.
+/// `tl!(loc, "Text")` with an explicit locale.
 macro_rules! tl {
     ($loc:expr, $key:literal) => {
         devcraft_core::i18n::t($loc, $key)
+    };
+}
+
+/// `tla!("Text")` uses the frame's active locale. Page modules have no
+/// `DevApp` reference, so they translate against `i18n::active()`.
+macro_rules! tla {
+    ($key:literal) => {
+        devcraft_core::i18n::t(devcraft_core::i18n::active(), $key)
     };
 }
 
@@ -4741,6 +4748,9 @@ impl SuiteApp for DevApp {
         entries
     }
     fn view(&mut self, ui: &mut egui::Ui, view: usize, f: &mut Frame) {
+        // Page modules draw without a DevApp reference; stamp the locale once
+        // per frame so their `tla!` calls resolve to the chosen language.
+        devcraft_core::i18n::set_active(self.loc());
         self.skin.apply_to_ctx(ui.ctx());
         let palette = self.skin.palette();
         // The backdrop paints only inside this Ui (the central panel), behind

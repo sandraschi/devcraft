@@ -35,6 +35,14 @@ pub enum Lang {
     Zh,
 }
 
+/// English is the default: a page struct built without an explicit locale
+/// still renders its English source text.
+impl Default for Lang {
+    fn default() -> Self {
+        Self::En
+    }
+}
+
 impl Lang {
     /// Every locale the catalogs cover, English first.
     pub const ALL: [Self; 7] = [
@@ -424,6 +432,35 @@ pub fn system_lang() -> Lang {
         candidates.push(tag);
     }
     match_tags(candidates.iter().map(String::as_str))
+}
+
+/// The active interface locale, set once per frame by the app shell.
+///
+/// Page modules (`services_ui`, `blogs_ui`, `chat_dock`, ...) draw themselves
+/// from a `&mut self` that has no reference to `DevApp`. Rather than thread a
+/// locale parameter through every `ui()` signature and break their tests, the
+/// shell stamps the locale here and the pages read it. A single-threaded egui
+/// frame writes and reads it on the same thread, so an atomic is enough and
+/// needs no lock.
+static ACTIVE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(u8::MAX);
+
+/// Stamp the active locale for this frame. Called by the app shell.
+pub fn set_active(lang: Lang) {
+    ACTIVE.store(lang as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The locale stamped for this frame, English before the shell sets one.
+pub fn active() -> Lang {
+    match ACTIVE.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => Lang::En,
+        1 => Lang::De,
+        2 => Lang::Fr,
+        3 => Lang::Es,
+        4 => Lang::Ja,
+        5 => Lang::Ko,
+        6 => Lang::Zh,
+        _ => Lang::En,
+    }
 }
 
 /// Parse every embedded catalog and return every problem
