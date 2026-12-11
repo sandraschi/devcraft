@@ -1,0 +1,42 @@
+# seed: 40 rows carry English in the translation column (runtime fallback).
+# Fill the third column for zh; placeholders must match.
+	Agents	Agents
+	Audit ports	Audit ports
+	Auto (system)	Auto (system)
+	Blogs	Blogs
+	Chat	Chat
+	Checkouts	Checkouts
+	Claims	Claims
+	Craft	Craft
+	Craft apps	Craft apps
+	Docker	Docker
+	Fleet	Fleet
+	Git	Git
+	GitHub	GitHub
+	Graphs	Graphs
+	Host	Host
+	Inventory	Inventory
+	LLM & Settings	LLM & Settings
+	Language	Language
+	Library	Library
+	Logs	Logs
+	Lunch	Lunch
+	Memory	Memory
+	Morning digest	Morning digest
+	Ops	Ops
+	Ports	Ports
+	Probe Docker	Probe Docker
+	QoL	QoL
+	Refresh fleet	Refresh fleet
+	Reports	Reports
+	Sandbox	Sandbox
+	Services	Services
+	Show checkouts JSON	Show checkouts JSON
+	Tasks	Tasks
+	Telemetry	Telemetry
+	Time machine	Time machine
+	Today	Today
+	Upstream	Upstream
+	Week	Week
+	Welcome Screen...	Welcome Screen...
+	Workflows	Workflows

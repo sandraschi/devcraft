@@ -2,6 +2,35 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+/// English-as-key translation. Must be defined before the `mod` declarations:
+/// macro_rules scope is textual, so a module declared earlier cannot see it.
+macro_rules! tl {
+    ($loc:expr, $key:literal) => {
+        devcraft_core::i18n::t($loc, $key)
+    };
+}
+
+/// `tlf!(loc, "Hi {name}", "name" => value)` fills placeholders.
+/// Allowed to be unused until a screen needs placeholders; the standard
+/// requires the helper to exist so feature work never invents a second shape.
+#[allow(unused_macros)]
+macro_rules! tlf {
+    ($loc:expr, $key:literal, $($name:literal => $value:expr),* $(,)?) => {
+        devcraft_core::i18n::fmt(
+            &devcraft_core::i18n::t($loc, $key),
+            &[$(($name, $value)),*],
+        )
+    };
+}
+
+/// `tln!(loc, "{n} item", "{n} items", n)` picks the locale's plural form.
+#[allow(unused_macros)]
+macro_rules! tln {
+    ($loc:expr, $one:literal, $other:literal, $n:expr) => {
+        devcraft_core::i18n::trn($loc, $one, $other, $n)
+    };
+}
+
 mod agents_ui;
 mod blogs_ui;
 mod cards;
@@ -192,9 +221,20 @@ struct DevApp {
     )>,
     /// The workspace root as shown on Today's console line.
     root_label: String,
+    /// "auto" follows the system language; anything else is an explicit code.
+    locale: String,
 }
 
 impl DevApp {
+    fn loc(&self) -> devcraft_core::i18n::Lang {
+        let setting = self.locale.trim().to_ascii_lowercase();
+        if setting.is_empty() || setting == "auto" {
+            devcraft_core::i18n::system_lang()
+        } else {
+            devcraft_core::i18n::Lang::from_code(&setting)
+        }
+    }
+
     fn open() -> Result<DevApp, String> {
         let pit = Cockpit::from_env()?;
         let bus = Bus::new(pit.root.join(".devcraft"));
@@ -275,6 +315,7 @@ impl DevApp {
             ci_auto: false,
             claude_pace: None,
             root_label: root_display,
+            locale: "auto".to_string(),
         })
     }
 
@@ -672,6 +713,7 @@ impl DevApp {
     }
 
     fn nav_entries(&self) -> Vec<NavEntry> {
+        let loc = self.loc();
         let shown = self.pit.cards().len();
         let claims = self
             .pit
@@ -680,65 +722,65 @@ impl DevApp {
             .filter(|r| r.claimed_by.is_some())
             .count();
         let mut entries = vec![
-            NavEntry::new("\u{25C6}", "Today")
-                .group("Fleet")
+            NavEntry::new("\u{25C6}", tl!(loc, "Today"))
+                .group(tl!(loc, "Fleet"))
                 .view(V_TODAY),
-            NavEntry::new("\u{25CB}", "Week").view(V_WEEK),
-            NavEntry::new("\u{25C8}", "Graphs").view(V_GRAPHS),
-            NavEntry::new("\u{25A6}", "Checkouts")
+            NavEntry::new("\u{25CB}", tl!(loc, "Week")).view(V_WEEK),
+            NavEntry::new("\u{25C8}", tl!(loc, "Graphs")).view(V_GRAPHS),
+            NavEntry::new("\u{25A6}", tl!(loc, "Checkouts"))
                 .badge(shown, Tone::Accent)
                 .view(V_BOARD),
-            NavEntry::new("\u{25CF}", "Git").view(V_GIT),
-            NavEntry::new("\u{25B2}", "GitHub")
+            NavEntry::new("\u{25CF}", tl!(loc, "Git")).view(V_GIT),
+            NavEntry::new("\u{25B2}", tl!(loc, "GitHub"))
                 .badge(self.pit.digest().needs_reply.len(), Tone::Warn)
                 .view(V_GITHUB),
-            NavEntry::new("\u{25A3}", "Docker").view(V_DOCKER),
-            NavEntry::new("\u{2261}", "Reports")
-                .group("Library")
+            NavEntry::new("\u{25A3}", tl!(loc, "Docker")).view(V_DOCKER),
+            NavEntry::new("\u{2261}", tl!(loc, "Reports"))
+                .group(tl!(loc, "Library"))
                 .view(V_REPORTS),
-            NavEntry::new("\u{00A7}", "Craft apps").view(V_CRAFTS),
-            NavEntry::new("\u{2191}", "Upstream").view(V_UPSTREAM),
-            NavEntry::new("\u{20AC}", "Claims")
+            NavEntry::new("\u{00A7}", tl!(loc, "Craft apps")).view(V_CRAFTS),
+            NavEntry::new("\u{2191}", tl!(loc, "Upstream")).view(V_UPSTREAM),
+            NavEntry::new("\u{20AC}", tl!(loc, "Claims"))
                 .badge(claims, Tone::Info)
                 .view(V_CLAIMS),
-            NavEntry::new("\u{2699}", "Ports")
-                .group("Host")
+            NavEntry::new("\u{2699}", tl!(loc, "Ports"))
+                .group(tl!(loc, "Host"))
                 .view(V_PORTS),
-            NavEntry::new("\u{23F1}", "Time machine").view(V_TIME),
-            NavEntry::new("\u{25A1}", "Sandbox").view(V_SANDBOX),
-            NavEntry::new("\u{21BB}", "Services").view(V_SERVICE),
-            NavEntry::new("\u{29D6}", "Tasks")
-                .group("Ops")
+            NavEntry::new("\u{23F1}", tl!(loc, "Time machine")).view(V_TIME),
+            NavEntry::new("\u{25A1}", tl!(loc, "Sandbox")).view(V_SANDBOX),
+            NavEntry::new("\u{21BB}", tl!(loc, "Services")).view(V_SERVICE),
+            NavEntry::new("\u{29D6}", tl!(loc, "Tasks"))
+                .group(tl!(loc, "Ops"))
                 .view(V_TASKS),
-            NavEntry::new("\u{2263}", "Logs").view(V_LOGS),
-            NavEntry::new("\u{25CE}", "Telemetry").view(V_TELEMETRY),
-            NavEntry::new("\u{25B6}", "Workflows")
-                .group("Craft")
+            NavEntry::new("\u{2263}", tl!(loc, "Logs")).view(V_LOGS),
+            NavEntry::new("\u{25CE}", tl!(loc, "Telemetry")).view(V_TELEMETRY),
+            NavEntry::new("\u{25B6}", tl!(loc, "Workflows"))
+                .group(tl!(loc, "Craft"))
                 .view(V_WORKFLOWS),
-            NavEntry::new("\u{25C9}", "Memory")
-                .group("Ops")
+            NavEntry::new("\u{25C9}", tl!(loc, "Memory"))
+                .group(tl!(loc, "Ops"))
                 .view(V_MEMORY),
-            NavEntry::new("\u{2318}", "Agents")
-                .group("Agents")
+            NavEntry::new("\u{2318}", tl!(loc, "Agents"))
+                .group(tl!(loc, "Agents"))
                 .view(V_AGENTS),
-            NavEntry::new("\u{25A4}", "Inventory")
+            NavEntry::new("\u{25A4}", tl!(loc, "Inventory"))
                 .badge(self.inventory.attention(), Tone::Danger)
                 .view(V_INVENTORY),
-            NavEntry::new("\u{2699}", "LLM & Settings")
-                .group("Chat")
+            NavEntry::new("\u{2699}", tl!(loc, "LLM & Settings"))
+                .group(tl!(loc, "Chat"))
                 .view(V_LLM),
         ];
         if self.lunch.enabled() {
             entries.push(
-                NavEntry::new("\u{2615}", "Lunch")
-                    .group("QoL")
+                NavEntry::new("\u{2615}", tl!(loc, "Lunch"))
+                    .group(tl!(loc, "QoL"))
                     .view(V_LUNCH),
             );
         }
         if self.blogs.enabled() {
             entries.push(
-                NavEntry::new("\u{25C7}", "Blogs")
-                    .group("QoL")
+                NavEntry::new("\u{25C7}", tl!(loc, "Blogs"))
+                    .group(tl!(loc, "QoL"))
                     .view(V_BLOGS),
             );
         }
@@ -4847,50 +4889,71 @@ impl SuiteApp for DevApp {
         "devcraft_status"
     }
     fn menus(&self, _f: &Frame) -> AppMenus {
+        let loc = self.loc();
         AppMenus {
-            file_new: vec![Item::run("Refresh fleet", "devcraft_refresh", json!({}))],
+            file_new: vec![Item::run(
+                tl!(loc, "Refresh fleet"),
+                "devcraft_refresh",
+                json!({}),
+            )],
             export: vec![Item::run(
-                "Show checkouts JSON",
+                tl!(loc, "Show checkouts JSON"),
                 "devcraft_board",
                 json!({}),
             )],
-            middle: vec![Menu::new(
-                "Fleet",
-                vec![
-                    Item::view("Today", V_TODAY),
-                    Item::view("Week", V_WEEK),
-                    Item::view("Graphs", V_GRAPHS),
-                    Item::view("Checkouts", V_BOARD),
-                    Item::view("Git", V_GIT),
-                    Item::view("GitHub", V_GITHUB),
-                    Item::view("Docker", V_DOCKER),
-                    Item::view("Reports", V_REPORTS),
-                    Item::view("Craft apps", V_CRAFTS),
-                    Item::view("Upstream", V_UPSTREAM),
-                    Item::view("Claims", V_CLAIMS),
-                    Item::view("Ports", V_PORTS),
-                    Item::view("Time machine", V_TIME),
-                    Item::view("Sandbox", V_SANDBOX),
-                    Item::view("Services", V_SERVICE),
-                    Item::view("Tasks", V_TASKS),
-                    Item::view("Logs", V_LOGS),
-                    Item::view("Telemetry", V_TELEMETRY),
-                    Item::view("Workflows", V_WORKFLOWS),
-                    Item::view("Memory", V_MEMORY),
-                    Item::view("Agents", V_AGENTS),
-                    Item::view("Inventory", V_INVENTORY),
-                    Item::view("LLM & Settings", V_LLM),
-                    Item::sep(),
-                    Item::run("Refresh fleet", "devcraft_refresh", json!({})),
-                    Item::run("Probe Docker", "devcraft_docker", json!({})),
-                    Item::run("Audit ports", "devcraft_ports", json!({})),
-                    Item::run("Morning digest", "devcraft_digest", json!({})),
-                ],
-            )],
-            window: vec![Item::action("Chat", "devcraft.chat")
+            middle: vec![
+                Menu::new(
+                    tl!(loc, "Fleet"),
+                    vec![
+                        Item::view(tl!(loc, "Today"), V_TODAY),
+                        Item::view(tl!(loc, "Week"), V_WEEK),
+                        Item::view(tl!(loc, "Graphs"), V_GRAPHS),
+                        Item::view(tl!(loc, "Checkouts"), V_BOARD),
+                        Item::view(tl!(loc, "Git"), V_GIT),
+                        Item::view(tl!(loc, "GitHub"), V_GITHUB),
+                        Item::view(tl!(loc, "Docker"), V_DOCKER),
+                        Item::view(tl!(loc, "Reports"), V_REPORTS),
+                        Item::view(tl!(loc, "Craft apps"), V_CRAFTS),
+                        Item::view(tl!(loc, "Upstream"), V_UPSTREAM),
+                        Item::view(tl!(loc, "Claims"), V_CLAIMS),
+                        Item::view(tl!(loc, "Ports"), V_PORTS),
+                        Item::view(tl!(loc, "Time machine"), V_TIME),
+                        Item::view(tl!(loc, "Sandbox"), V_SANDBOX),
+                        Item::view(tl!(loc, "Services"), V_SERVICE),
+                        Item::view(tl!(loc, "Tasks"), V_TASKS),
+                        Item::view(tl!(loc, "Logs"), V_LOGS),
+                        Item::view(tl!(loc, "Telemetry"), V_TELEMETRY),
+                        Item::view(tl!(loc, "Workflows"), V_WORKFLOWS),
+                        Item::view(tl!(loc, "Memory"), V_MEMORY),
+                        Item::view(tl!(loc, "Agents"), V_AGENTS),
+                        Item::view(tl!(loc, "Inventory"), V_INVENTORY),
+                        Item::view(tl!(loc, "LLM & Settings"), V_LLM),
+                        Item::sep(),
+                        Item::run(tl!(loc, "Refresh fleet"), "devcraft_refresh", json!({})),
+                        Item::run(tl!(loc, "Probe Docker"), "devcraft_docker", json!({})),
+                        Item::run(tl!(loc, "Audit ports"), "devcraft_ports", json!({})),
+                        Item::run(tl!(loc, "Morning digest"), "devcraft_digest", json!({})),
+                    ],
+                ),
+                Menu::new(
+                    tl!(loc, "Language"),
+                    devcraft_core::i18n::Lang::offered()
+                        .iter()
+                        .map(|lang| Item::action(lang.display_name(), lang.code()))
+                        .chain(std::iter::once(Item::action(
+                            tl!(loc, "Auto (system)"),
+                            "auto",
+                        )))
+                        .collect(),
+                ),
+            ],
+            window: vec![Item::action(tl!(loc, "Chat"), "devcraft.chat")
                 .key(egui::Modifiers::COMMAND, egui::Key::J)
                 .checked(self.chat.open)],
-            help: vec![Item::action("Welcome Screen...", "devcraft.welcome")],
+            help: vec![Item::action(
+                tl!(loc, "Welcome Screen..."),
+                "devcraft.welcome",
+            )],
             ..AppMenus::default()
         }
     }
@@ -4898,6 +4961,13 @@ impl SuiteApp for DevApp {
         match id {
             "devcraft.chat" => self.chat.open = !self.chat.open,
             "devcraft.welcome" => self.welcome.open = true,
+            "auto" => self.locale = "auto".to_string(),
+            code if devcraft_core::i18n::Lang::ALL
+                .iter()
+                .any(|l| l.code() == code) =>
+            {
+                self.locale = code.to_string();
+            }
             _ => {}
         }
     }
