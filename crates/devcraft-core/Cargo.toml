@@ -12,7 +12,7 @@ serde_json.workspace = true
 chrono.workspace = true
 walkdir.workspace = true
 rusqlite.workspace = true
-craft-i18n-tsv = { path = "../../../craft-biz/crates/craft-i18n-tsv" }
+craft-i18n = { git = "https://github.com/storytold/craft-libs", rev = "249a41bd9306a1b34330ac94e596a1a8b881378a" }
 
 [lints]
 workspace = true
