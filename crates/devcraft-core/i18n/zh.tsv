@@ -40,3 +40,95 @@
 	Week	Week
 	Welcome Screen...	Welcome Screen...
 	Workflows	Workflows
+	< Back	< Back
+	A night sky of checkouts, commit weather, who is shipping, which weekdays the fleet works, a code tide, languages, and releases.	A night sky of checkouts, commit weather, who is shipping, which weekdays the fleet works, a code tide, languages, and releases.
+	A tool listed as not installed was in none of these, and in none of the known install files. Add its folder to DEVCRAFT_INVENTORY_DIRS.	A tool listed as not installed was in none of these, and in none of the known install files. Add its folder to DEVCRAFT_INVENTORY_DIRS.
+	Add	Add
+	Add blogger	Add blogger
+	Add restaurant	Add restaurant
+	Allow once	Allow once
+	Blogger	Blogger
+	CI watch	CI watch
+	Cancel	Cancel
+	Clear	Clear
+	Close	Close
+	Copy	Copy
+	Copy MD	Copy MD
+	Copy id	Copy id
+	Defaults	Defaults
+	Deny	Deny
+	Detect	Detect
+	Digest refresh	Digest refresh
+	Dismiss	Dismiss
+	Enter Workspace ->	Enter Workspace ->
+	Fetch now	Fetch now
+	Fetching feeds	Fetching feeds
+	Fetching menus	Fetching menus
+	Filter	Filter
+	Fleet orchestration, port and checkouts board, and Time Machine checkpoint studio.	Fleet orchestration, port and checkouts board, and Time Machine checkpoint studio.
+	HTML reports	HTML reports
+	Local LLM runtimes	Local LLM runtimes
+	NSSM services	NSSM services
+	New service	New service
+	Next >	Next >
+	No NSSM services to show.	No NSSM services to show.
+	No author names in this window.	No author names in this window.
+	No blogger posts cached yet. Open the Blogs page and press Fetch now.	No blogger posts cached yet. Open the Blogs page and press Fetch now.
+	No bloggers yet	No bloggers yet
+	No checkout had counted source lines.	No checkout had counted source lines.
+	No menus yet	No menus yet
+	No posts cached yet. Press Fetch now.	No posts cached yet. Press Fetch now.
+	No tags in the measured checkouts.	No tags in the measured checkouts.
+	Not built yet	Not built yet
+	Nothing installed in this group.	Nothing installed in this group.
+	One row per feed. Untick to pause a blogger without losing its posts.	One row per feed. Untick to pause a blogger without losing its posts.
+	Open Services	Open Services
+	Open page	Open page
+	Prompt	Prompt
+	Re-check	Re-check
+	Re-scan	Re-scan
+	Reading cost and tokens	Reading cost and tokens
+	Reading services	Reading services
+	Reading the transcript	Reading the transcript
+	Recheck	Recheck
+	Recovery workflow	Recovery workflow
+	Refresh	Refresh
+	Reload	Reload
+	Remove	Remove
+	Restaurants	Restaurants
+	Reveal	Reveal
+	Runs --version on tools that are safe to run. Applies to the next scan.	Runs --version on tools that are safe to run. Applies to the next scan.
+	Save	Save
+	Save as scheduled setup	Save as scheduled setup
+	Scanning this machine. Nothing is started or changed.	Scanning this machine. Nothing is started or changed.
+	Scanning...	Scanning...
+	Scans and probes. Unchecked items stay off everywhere.	Scans and probes. Unchecked items stay off everywhere.
+	Search	Search
+	Send	Send
+	Sessions	Sessions
+	Settings	Settings
+	Show	Show
+	Skip for now	Skip for now
+	Sources	Sources
+	Stale after (h)	Stale after (h)
+	Suggestions	Suggestions
+	Test all	Test all
+	Testing	Testing
+	Text pages list the week with weekday headings; picture sources show the sheet as published.	Text pages list the week with weekday headings; picture sources show the sheet as published.
+	The fleet workspace: the folder holding mcp-central-docs and the checkouts.	The fleet workspace: the folder holding mcp-central-docs and the checkouts.
+	The lowest prompt parts were truncated.	The lowest prompt parts were truncated.
+	The picture could not be read.	The picture could not be read.
+	Timetables and stale hours must be whole numbers.	Timetables and stale hours must be whole numbers.
+	Timetables in minutes (0 = off). Written as real scheduled tasks.	Timetables in minutes (0 = off). Written as real scheduled tasks.
+	Today is not on the page (no lunch today, or the page still shows another week).	Today is not on the page (no lunch today, or the page still shows another week).
+	Use my gh login	Use my gh login
+	Used for live GitHub data and validated against gh auth.	Used for live GitHub data and validated against gh auth.
+	Validate	Validate
+	View prompt	View prompt
+	WENT MISSING	WENT MISSING
+	Waiting for Ollama	Waiting for Ollama
+	Weekly sheet, as published (a picture: DevCraft does not read its text).	Weekly sheet, as published (a picture: DevCraft does not read its text).
+	What happened	What happened
+	What it means	What it means
+	What you will notice	What you will notice
+	not installed	not installed

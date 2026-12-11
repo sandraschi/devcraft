@@ -40,3 +40,95 @@
 	Week	Semana
 	Welcome Screen...	Pantalla de bienvenida...
 	Workflows	Flujos de trabajo
+	< Back	< Atras
+	A night sky of checkouts, commit weather, who is shipping, which weekdays the fleet works, a code tide, languages, and releases.	Un cielo nocturno de extracciones, el clima de los commits, quien publica, que dias trabaja la flota, una marea de codigo, lenguajes y versiones.
+	A tool listed as not installed was in none of these, and in none of the known install files. Add its folder to DEVCRAFT_INVENTORY_DIRS.	Una herramienta listada como no instalada no estaba en ninguna de estas carpetas ni en los archivos de instalacion conocidos. Anade su carpeta a DEVCRAFT_INVENTORY_DIRS.
+	Add	Anadir
+	Add blogger	Anadir bloguero
+	Add restaurant	Anadir restaurante
+	Allow once	Permitir una vez
+	Blogger	Bloguero
+	CI watch	Vigilancia CI
+	Cancel	Cancelar
+	Clear	Limpiar
+	Close	Cerrar
+	Copy	Copiar
+	Copy MD	Copiar MD
+	Copy id	Copiar id
+	Defaults	Valores por defecto
+	Deny	Denegar
+	Detect	Detectar
+	Digest refresh	Actualizar resumen
+	Dismiss	Descartar
+	Enter Workspace ->	Entrar al espacio ->
+	Fetch now	Obtener ahora
+	Fetching feeds	Obteniendo fuentes
+	Fetching menus	Obteniendo menus
+	Filter	Filtro
+	Fleet orchestration, port and checkouts board, and Time Machine checkpoint studio.	Orquestacion de la flota, tablero de puertos y extracciones, y estudio de puntos de control de la Maquina del tiempo.
+	HTML reports	Informes HTML
+	Local LLM runtimes	Runtimes LLM locales
+	NSSM services	Servicios NSSM
+	New service	Nuevo servicio
+	Next >	Siguiente >
+	No NSSM services to show.	No hay servicios NSSM que mostrar.
+	No author names in this window.	Sin nombres de autor en esta ventana.
+	No blogger posts cached yet. Open the Blogs page and press Fetch now.	Aun no hay articulos de blogueros en cache. Abre la pagina Blogs y pulsa Obtener ahora.
+	No bloggers yet	Aun no hay blogueros
+	No checkout had counted source lines.	Ninguna extraccion conto lineas de codigo.
+	No menus yet	Aun no hay menus
+	No posts cached yet. Press Fetch now.	Aun no hay articulos en cache. Pulsa Obtener ahora.
+	No tags in the measured checkouts.	Sin etiquetas en las extracciones medidas.
+	Not built yet	Aun no construido
+	Nothing installed in this group.	Nada instalado en este grupo.
+	One row per feed. Untick to pause a blogger without losing its posts.	Una fila por fuente. Desmarca para pausar un bloguero sin perder sus articulos.
+	Open Services	Abrir servicios
+	Open page	Abrir pagina
+	Prompt	Prompt
+	Re-check	Recomprobar
+	Re-scan	Reescanear
+	Reading cost and tokens	Leyendo coste y tokens
+	Reading services	Leyendo servicios
+	Reading the transcript	Leyendo la transcripcion
+	Recheck	Recomprobar
+	Recovery workflow	Flujo de recuperacion
+	Refresh	Actualizar
+	Reload	Recargar
+	Remove	Quitar
+	Restaurants	Restaurantes
+	Reveal	Mostrar
+	Runs --version on tools that are safe to run. Applies to the next scan.	Ejecuta --version en herramientas seguras. Se aplica al siguiente escaneo.
+	Save	Guardar
+	Save as scheduled setup	Guardar como configuracion programada
+	Scanning this machine. Nothing is started or changed.	Escaneando esta maquina. No se inicia ni cambia nada.
+	Scanning...	Escaneando...
+	Scans and probes. Unchecked items stay off everywhere.	Escanea y sondea. Los elementos desmarcados quedan apagados en todas partes.
+	Search	Buscar
+	Send	Enviar
+	Sessions	Sesiones
+	Settings	Ajustes
+	Show	Mostrar
+	Skip for now	Omitir por ahora
+	Sources	Fuentes
+	Stale after (h)	Obsoleto tras (h)
+	Suggestions	Sugerencias
+	Test all	Probar todo
+	Testing	Probando
+	Text pages list the week with weekday headings; picture sources show the sheet as published.	Las paginas de texto listan la semana con encabezados de dia; las fuentes de imagen muestran la hoja tal como se publico.
+	The fleet workspace: the folder holding mcp-central-docs and the checkouts.	El espacio de trabajo de la flota: la carpeta con mcp-central-docs y las extracciones.
+	The lowest prompt parts were truncated.	Se truncaron las partes inferiores del prompt.
+	The picture could not be read.	No se pudo leer la imagen.
+	Timetables and stale hours must be whole numbers.	Los horarios y horas de obsolescencia deben ser numeros enteros.
+	Timetables in minutes (0 = off). Written as real scheduled tasks.	Horarios en minutos (0 = desactivado). Se escriben como tareas programadas reales.
+	Today is not on the page (no lunch today, or the page still shows another week).	Hoy no esta en la pagina (no hay almuerzo hoy o la pagina aun muestra otra semana).
+	Use my gh login	Usar mi inicio de sesion gh
+	Used for live GitHub data and validated against gh auth.	Se usa para datos de GitHub en vivo y se valida con gh auth.
+	Validate	Validar
+	View prompt	Ver prompt
+	WENT MISSING	DESAPARECIO
+	Waiting for Ollama	Esperando a Ollama
+	Weekly sheet, as published (a picture: DevCraft does not read its text).	Hoja semanal tal como se publico (una imagen: DevCraft no lee su texto).
+	What happened	Que ocurrio
+	What it means	Que significa
+	What you will notice	Que notaras
+	not installed	no instalado
