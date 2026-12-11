@@ -12,7 +12,7 @@ serde_json.workspace = true
 chrono.workspace = true
 walkdir.workspace = true
 rusqlite.workspace = true
-sys-locale.workspace = true
+craft-i18n-tsv = { path = "../../../craft-biz/crates/craft-i18n-tsv" }
 
 [lints]
 workspace = true

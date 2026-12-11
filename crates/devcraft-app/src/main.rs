@@ -4981,7 +4981,7 @@ impl SuiteApp for DevApp {
                 ),
                 Menu::new(
                     tl!(loc, "Language"),
-                    devcraft_core::i18n::Lang::offered()
+                    devcraft_core::i18n::offered()
                         .iter()
                         .map(|lang| Item::action(lang.display_name(), lang.code()))
                         .chain(std::iter::once(Item::action(
@@ -5180,6 +5180,8 @@ impl SuiteApp for DevApp {
 
 fn main() -> std::process::ExitCode {
     use std::process::ExitCode;
+    // Install the translation catalogs before anything draws.
+    devcraft_core::i18n::init();
     let args = match app::Args::parse() {
         Ok(a) => a,
         Err(e) => {
