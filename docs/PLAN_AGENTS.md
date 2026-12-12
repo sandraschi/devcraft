@@ -162,14 +162,16 @@ Done 2026-12-12 (muse): 81 served tools; Today gains an Antigravity card (conver
 
 ## Phase 3 - Cross-agent (1 day)
 
+Done 2026-12-12 (muse): 83 served tools. The Agents page grows an Overview tab (per-agent today/week/last activity/cost, busy-now, 14-day bars) and an MCP configs grid (five clients, drift + missing-executable findings); Checkouts cards carry a newest-session badge ("opencode 2h"). Overview builds on a worker thread; the Today and board paths only read the cache.
+
 ### Task 3.1: MCP matrix
 **Files:** new `crates/devcraft-core/src/agents/mcp_matrix.rs`
-- [ ] One normalizer for the five client formats (port of agy-fleet-mcp `normalize_server_entry` and opencode-cli-mcp `_normalize_mcp`), registry read, drift and missing-path findings.
-- [ ] Tool `devcraft_mcp_matrix`; MCP configs tab with the grid and a findings list.
+- [x] One normalizer for the five client formats (OpenCode `mcp` map with `type`/`command[]`/`url`/`enabled`; the other four `mcpServers` with `command`/`url`/`disabled`), registry read, drift and missing-path findings.
+- [x] Tool `devcraft_mcp_matrix`; MCP configs tab with the grid and a findings list.
 
 ### Task 3.2: Overview and board badges
-- [ ] `devcraft_agents_overview` built from the three readers (one cached index in memory, refreshed with the hilltop timer, never during smoke).
-- [ ] Overview tab; newest-session badge on Checkouts cards.
+- [x] `devcraft_agents_overview` built from the three readers (one cached index in memory, refreshed on page open and Reload, never during smoke).
+- [x] Overview tab; newest-session badge on Checkouts cards.
 
 ## Phase 4 - Actions (1 day, only items approved under D4)
 

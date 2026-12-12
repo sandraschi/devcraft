@@ -1541,11 +1541,22 @@ impl DevApp {
             }
             views
         };
-        let cards: Vec<kanban::Card> = views
-            .iter()
-            .filter(|card| self.card_visible(card, &search))
-            .map(to_card)
-            .collect();
+        let cards: Vec<kanban::Card> = {
+            self.agents.ensure_overview();
+            if self.agents.poll_overview() {
+                ui.ctx().request_repaint_after(Duration::from_millis(300));
+            }
+            let newest = self.agents.newest_dirs();
+            let now_ms = chrono::Utc::now().timestamp_millis();
+            views
+                .iter()
+                .filter(|card| self.card_visible(card, &search))
+                .map(|card| {
+                    let badge = agent_badge(&card.id, self.pit.repos(), newest, now_ms);
+                    to_card(card, badge.as_deref())
+                })
+                .collect()
+        };
         let rule = |card: &kanban::Card, to: &str| {
             if card.id.contains('#') {
                 return Err("A worktree follows its checkout.".into());
@@ -4502,7 +4513,7 @@ fn gantt_style(palette: &skins::SkinPalette) -> craft_biz_ui::gantt::egui_gantt:
     style
 }
 
-fn to_card(view: &CardView) -> kanban::Card {
+fn to_card(view: &CardView, agent_badge: Option<&str>) -> kanban::Card {
     let accent = if view.blocked.is_some() {
         Tone::Danger
     } else if view.craft {
@@ -4524,6 +4535,9 @@ fn to_card(view: &CardView) -> kanban::Card {
     }
     if view.ci_failed {
         tags.push(("ci-red".into(), Tone::Danger));
+    }
+    if let Some(badge) = agent_badge.filter(|b| !b.is_empty()) {
+        tags.push((badge.into(), Tone::Info));
     }
     let mut meta = vec![view.detail.clone()];
     let mut facts = Vec::new();
@@ -4586,6 +4600,28 @@ fn age_label(hours: Option<u64>) -> Option<String> {
     } else {
         format!("{}d ago", h / 24)
     })
+}
+
+/// Newest-agent badge for one Checkouts card: the newest session whose
+/// directory is that checkout, as `"opencode 2h"`. Worktree cards (`parent`
+/// `#child`) map to their parent; digest cards (`gh:`) never match.
+fn agent_badge(
+    card_id: &str,
+    repos: &[board::Facts],
+    newest: &[devcraft_core::agents::overview::DirActivity],
+    now_ms: i64,
+) -> Option<String> {
+    use devcraft_core::agents::overview::{ago_label, norm_dir};
+    let key = card_id.split('#').next().unwrap_or(card_id);
+    if key.starts_with("gh:") {
+        return None;
+    }
+    let repo = repos.iter().find(|r| r.id == key)?;
+    let want = norm_dir(&repo.path);
+    newest
+        .iter()
+        .find(|hit| hit.dir == want)
+        .map(|hit| format!("{} {}", hit.agent, ago_label(hit.last_ms, now_ms)))
 }
 
 /// Fresh / stale / missing counts plus the oldest present age, for the
@@ -4811,6 +4847,8 @@ const COVERAGE: &[(&str, &str)] = &[
     ),
     ("devcraft_agy_skills", "Agents page, Antigravity skills"),
     ("devcraft_claude_sessions", "Agents page, Claude sessions"),
+    ("devcraft_agents_overview", "Agents page, Overview"),
+    ("devcraft_mcp_matrix", "Agents page, MCP configs"),
     (
         "devcraft_opencode_stats",
         "Agents page, OpenCode last 7 days; Today, OpenCode this week",
@@ -5589,7 +5627,7 @@ mod tests {
 
     #[test]
     fn cards_carry_holder_lanes_and_rich_meta() {
-        let card = to_card(&card_view());
+        let card = to_card(&card_view(), None);
         assert_eq!(card.lane, "agy");
         assert_eq!(card.assignee.as_deref(), Some("agy"));
         assert!(card.tags.iter().any(|(t, _)| t == "craft"));
@@ -5601,7 +5639,7 @@ mod tests {
         bare.age_hours = None;
         bare.changes = 0;
         bare.github = true;
-        let plain = to_card(&bare);
+        let plain = to_card(&bare, None);
         assert_eq!(plain.lane, board::UNCLAIMED);
         assert_eq!(plain.meta, vec!["ship the wizard".to_string()]);
         assert!(plain.tags.iter().any(|(t, _)| t == "gh"));
@@ -5611,10 +5649,63 @@ mod tests {
     fn failed_runs_flag_their_board_card() {
         let mut red = card_view();
         red.ci_failed = true;
-        let card = to_card(&red);
+        let card = to_card(&red, None);
         assert!(card.tags.iter().any(|(t, _)| t == "ci-red"));
-        let plain = to_card(&card_view());
+        let plain = to_card(&card_view(), None);
         assert!(!plain.tags.iter().any(|(t, _)| t == "ci-red"));
+    }
+
+    #[test]
+    fn agent_badges_match_dirs_not_digests() {
+        use devcraft_core::agents::overview::DirActivity;
+        let repo = board::Facts {
+            id: "demo".to_string(),
+            name: "demo".to_string(),
+            path: "D:\\Dev\\repos\\demo".to_string(),
+            has_git: true,
+            branch: "main".to_string(),
+            dirty: 0,
+            untracked: 0,
+            ahead: 0,
+            unmerged: false,
+            index_lock: false,
+            has_agents: false,
+            has_claude: false,
+            handover_next: String::new(),
+            handover_age_hours: None,
+            last_commit_age_hours: None,
+            commits_14: [0; 14],
+            worktrees: Vec::new(),
+            task_key: None,
+            claimed_by: None,
+            pinned: false,
+            craft: false,
+        };
+        let newest = vec![DirActivity {
+            dir: "d:/dev/repos/demo".to_string(),
+            agent: "opencode".to_string(),
+            last_ms: 1_796_126_400_000,
+        }];
+        let now = 1_796_126_400_000 + 2 * 3_600_000;
+        assert_eq!(
+            agent_badge("demo", std::slice::from_ref(&repo), &newest, now),
+            Some("opencode 2h 0m".to_string())
+        );
+        // Worktree cards map to their parent checkout.
+        assert!(agent_badge("demo#wt", std::slice::from_ref(&repo), &newest, now).is_some());
+        // Digest cards never match; unknown repos neither.
+        assert_eq!(
+            agent_badge("gh:3", std::slice::from_ref(&repo), &newest, now),
+            None
+        );
+        assert_eq!(
+            agent_badge("other", std::slice::from_ref(&repo), &newest, now),
+            None
+        );
+        assert_eq!(agent_badge("demo", &[], &newest, now), None);
+        // ... and the badge lands on the card as a tag.
+        let card = to_card(&card_view(), Some("opencode 2h 0m"));
+        assert!(card.tags.iter().any(|(t, _)| t == "opencode 2h 0m"));
     }
 
     #[test]

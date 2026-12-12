@@ -3,7 +3,7 @@
   "name": "devcraft",
   "display_name": "DevCraft",
   "version": "__VERSION__",
-  "description": "DevCraft MCP server (81 tools).",
+  "description": "DevCraft MCP server (83 tools).",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi"
@@ -352,6 +352,14 @@
     {
       "name": "devcraft_claude_sessions",
       "description": "Claude Code sessions newest first with token totals; with an id, one transcript, read-only"
+    },
+    {
+      "name": "devcraft_agents_overview",
+      "description": "Per-agent activity over 14 days, busy-now lists and the newest session per checkout directory, read-only"
+    },
+    {
+      "name": "devcraft_mcp_matrix",
+      "description": "Every MCP server against the five client configs (OpenCode, Antigravity IDE/CLI, Claude Desktop, Cursor), with drift and missing-executable findings, read-only"
     }
   ]
 }

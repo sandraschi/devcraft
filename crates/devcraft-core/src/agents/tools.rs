@@ -20,6 +20,8 @@ pub const TOOLS: &[&str] = &[
     "devcraft_agy_conversations",
     "devcraft_agy_skills",
     "devcraft_claude_sessions",
+    "devcraft_agents_overview",
+    "devcraft_mcp_matrix",
 ];
 
 pub fn handles(name: &str) -> bool {
@@ -200,8 +202,79 @@ pub fn call(name: &str, args: &Value, paths: &AgentPaths) -> Result<Value, Strin
             }
             Ok(json!({ "count": rows.len(), "sessions": rows }))
         }
+        "devcraft_agents_overview" => {
+            let overview = super::overview::build(paths, now_ms());
+            Ok(serde_json::to_value(&overview).map_err(|e| e.to_string())?)
+        }
+        "devcraft_mcp_matrix" => {
+            use super::mcp_matrix::Client;
+            let clients = vec![
+                (
+                    Client::OpenCode,
+                    super::mcp_matrix::parse_client(
+                        Client::OpenCode,
+                        &read_config(&paths.opencode_config),
+                    ),
+                ),
+                (
+                    Client::AntigravityIde,
+                    super::mcp_matrix::parse_client(
+                        Client::AntigravityIde,
+                        &read_config(&paths.agy_mcp_config()),
+                    ),
+                ),
+                (
+                    Client::AntigravityCli,
+                    super::mcp_matrix::parse_client(
+                        Client::AntigravityCli,
+                        &read_config(&paths.agy_cli_mcp_config),
+                    ),
+                ),
+                (
+                    Client::Claude,
+                    super::mcp_matrix::parse_client(
+                        Client::Claude,
+                        &read_config(&paths.claude_desktop_config),
+                    ),
+                ),
+                (
+                    Client::Cursor,
+                    super::mcp_matrix::parse_client(
+                        Client::Cursor,
+                        &read_config(&paths.cursor_mcp),
+                    ),
+                ),
+            ];
+            let registry = registry_names();
+            let mut matrix = super::mcp_matrix::build(clients, &registry);
+            if let Some(server) = text(args, "server") {
+                matrix
+                    .rows
+                    .retain(|r| r.server == server || r.server.eq_ignore_ascii_case(&server));
+                matrix.servers = matrix.rows.iter().map(|r| r.server.clone()).collect();
+            }
+            Ok(serde_json::to_value(&matrix).map_err(|e| e.to_string())?)
+        }
         other => Err(format!("unknown agents tool: {other}")),
     }
+}
+
+/// Read one client config file; missing or broken reads as empty.
+fn read_config(path: &std::path::Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
+/// Load the fleet registry names; a missing registry reads as empty.
+fn registry_names() -> Vec<String> {
+    let path = crate::resolve_workspace_root()
+        .join("mcp-central-docs")
+        .join("operations")
+        .join("fleet-registry.json");
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(_) => return Vec::new(),
+    };
+    super::mcp_matrix::registry_names(&text)
 }
 
 /// One tool: name, description, `[(arg, description)]`.
@@ -266,6 +339,16 @@ pub fn specs() -> Vec<ToolSpec> {
                 ("id", "Session id for one transcript"),
                 ("max_messages", "Max transcript lines (default 200)"),
             ],
+        ),
+        (
+            "devcraft_agents_overview",
+            "Per-agent activity over 14 days, busy-now lists and the newest session per checkout directory, read-only",
+            vec![],
+        ),
+        (
+            "devcraft_mcp_matrix",
+            "Every MCP server against the five client configs (OpenCode, Antigravity IDE/CLI, Claude Desktop, Cursor), with drift and missing-executable findings, read-only",
+            vec![("server", "Only one server. Empty lists all.")],
         ),
     ]
 }
@@ -347,6 +430,40 @@ mod tests {
         let names: Vec<&str> = specs().iter().map(|s| s.0).collect();
         assert_eq!(names, TOOLS);
         assert!(TOOLS.iter().all(|t| is_read_only(t)));
+    }
+
+    #[test]
+    fn overview_reads_missing_stores_as_absent() {
+        let dir =
+            std::env::temp_dir().join(format!("devcraft-agents-tools-p3-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let home_s = dir.display().to_string();
+        let oc_s = dir.join("missing-oc-db").display().to_string();
+        let paths = AgentPaths::from_env(|k: &str| match k {
+            "HOME" => Some(home_s.clone()),
+            "DEVCRAFT_OPENCODE_DB" => Some(oc_s.clone()),
+            "DEVCRAFT_AGY_HOME" => Some(home_s.clone()),
+            "DEVCRAFT_CLAUDE_HOME" => Some(home_s.clone()),
+            _ => None,
+        });
+        // Missing stores: overview reads as absent agents, not an error.
+        let over = super::call("devcraft_agents_overview", &json!({}), &paths).unwrap();
+        assert_eq!(over["days"].as_array().unwrap().len(), 14);
+        assert!(over["agents"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| !a["present"].as_bool().unwrap()));
+        // No configs: rows come from the real fleet registry, with no
+        // findings and no drift.
+        let matrix = super::call("devcraft_mcp_matrix", &json!({}), &paths).unwrap();
+        assert_eq!(
+            matrix["rows"].as_array().unwrap().len(),
+            matrix["servers"].as_array().unwrap().len()
+        );
+        assert!(matrix["findings"].as_array().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
