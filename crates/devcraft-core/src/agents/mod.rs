@@ -6,6 +6,10 @@
 //! - Credentials are never read (see `store::DENIED_TABLES`).
 //! - Paths come from the home folder or an env override, never a drive letter.
 
+pub mod antigravity;
+pub mod claude;
+pub mod cursor;
+pub mod mcp_config;
 pub mod oc_index;
 pub mod opencode;
 pub mod opencode_plugins;

@@ -1,8 +1,8 @@
 //! MCP / CLI tools of the Agents area. The cockpit hands every name that
-//! starts with `devcraft_opencode_` here, so `cockpit.rs` only carries three
+//! one of the `TOOLS` lists here, so `cockpit.rs` only carries three
 //! one-line hooks (dispatch, read-only flag, specs).
 
-use super::{oc_index, opencode, store, AgentPaths};
+use super::{antigravity, claude, oc_index, opencode, store, AgentPaths};
 use std::time::Duration;
 
 /// How long one search call may spend bringing the prose index up to date
@@ -17,6 +17,9 @@ pub const TOOLS: &[&str] = &[
     "devcraft_opencode_session",
     "devcraft_opencode_search",
     "devcraft_opencode_stats",
+    "devcraft_agy_conversations",
+    "devcraft_agy_skills",
+    "devcraft_claude_sessions",
 ];
 
 pub fn handles(name: &str) -> bool {
@@ -58,11 +61,13 @@ fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
 
-/// Run one Agents tool against the agent stores found by `paths`.
+/// Run one Agents tool against the agent stores found by `paths`. Each tool
+/// opens only the store it reads, so a missing OpenCode database does not
+/// break an Antigravity or Claude call.
 pub fn call(name: &str, args: &Value, paths: &AgentPaths) -> Result<Value, String> {
-    let conn = store::open_ro(&paths.opencode_db)?;
     match name {
         "devcraft_opencode_sessions" => {
+            let conn = store::open_ro(&paths.opencode_db)?;
             let filter = opencode::Filter {
                 query: text(args, "query"),
                 project: text(args, "project"),
@@ -74,6 +79,7 @@ pub fn call(name: &str, args: &Value, paths: &AgentPaths) -> Result<Value, Strin
             Ok(json!({ "count": rows.len(), "sessions": rows }))
         }
         "devcraft_opencode_session" => {
+            let conn = store::open_ro(&paths.opencode_db)?;
             let id = text(args, "id").ok_or("id is required")?;
             let row = opencode::session(&conn, &id)?.ok_or_else(|| format!("no session {id}"))?;
             let max = num(args, "max_messages").unwrap_or(200) as usize;
@@ -81,6 +87,7 @@ pub fn call(name: &str, args: &Value, paths: &AgentPaths) -> Result<Value, Strin
             Ok(json!({ "session": row, "lines": lines }))
         }
         "devcraft_opencode_search" => {
+            let conn = store::open_ro(&paths.opencode_db)?;
             let query = text(args, "query").ok_or("query is required")?;
             let limit = num(args, "limit").unwrap_or(20) as usize;
             let days = num(args, "days").map(|d| d.min(3650) as u32);
@@ -140,9 +147,58 @@ pub fn call(name: &str, args: &Value, paths: &AgentPaths) -> Result<Value, Strin
             }))
         }
         "devcraft_opencode_stats" => {
+            let conn = store::open_ro(&paths.opencode_db)?;
             let days = num(args, "days").unwrap_or(30).min(365) as u32;
             let stats = opencode::stats(&conn, days, now_ms())?;
             Ok(json!({ "days": days, "stats": stats }))
+        }
+        "devcraft_agy_conversations" => {
+            let conn = store::open_ro(&paths.agy_summaries_db())?;
+            let limit = num(args, "limit").unwrap_or(50) as usize;
+            // With a query this is a full-text search (LIKE fallback inside);
+            // without one it lists newest first.
+            if let Some(query) = text(args, "query") {
+                let (hits, scope) = antigravity::search(&conn, &query, limit)?;
+                return Ok(json!({
+                    "query": query, "scope": scope,
+                    "count": hits.len(), "hits": hits,
+                }));
+            }
+            let rows = antigravity::list_conversations(&conn, None, limit)?;
+            Ok(json!({ "count": rows.len(), "conversations": rows }))
+        }
+        "devcraft_agy_skills" => {
+            let all = antigravity::skills(
+                &paths.agy_skills_dir(),
+                &paths.agents_dir.join(".skill-lock.json"),
+            );
+            if let Some(name) = text(args, "name") {
+                let skill = all
+                    .iter()
+                    .find(|s| s.name == name)
+                    .ok_or_else(|| format!("no skill {name}"))?;
+                let body = antigravity::skill_body(&paths.agy_skills_dir(), &skill.name)?;
+                return Ok(json!({ "skill": skill, "body": body }));
+            }
+            Ok(json!({ "count": all.len(), "skills": all }))
+        }
+        "devcraft_claude_sessions" => {
+            let rows = claude::list_sessions(
+                &paths.claude_projects(),
+                text(args, "project").as_deref(),
+                num(args, "limit").unwrap_or(50) as usize,
+            )?;
+            if let Some(id) = text(args, "id") {
+                let row = rows
+                    .iter()
+                    .find(|r| r.id == id)
+                    .ok_or_else(|| format!("no session {id}"))?;
+                let path = claude::session_file(&paths.claude_projects(), &row.project, &row.id)?;
+                let max = num(args, "max_messages").unwrap_or(200) as usize;
+                let lines = claude::transcript(&path, max)?;
+                return Ok(json!({ "session": row, "lines": lines }));
+            }
+            Ok(json!({ "count": rows.len(), "sessions": rows }))
         }
         other => Err(format!("unknown agents tool: {other}")),
     }
@@ -187,6 +243,29 @@ pub fn specs() -> Vec<ToolSpec> {
             "devcraft_opencode_stats",
             "OpenCode cost and tokens per day, top projects and models over the last N days, read-only",
             vec![("days", "Window in days (default 30)")],
+        ),
+        (
+            "devcraft_agy_conversations",
+            "Antigravity conversations newest first, or full-text search with a query (titles and bodies, LIKE fallback), read-only",
+            vec![
+                ("query", "Text to find; empty lists newest first"),
+                ("limit", "Max rows (default 50)"),
+            ],
+        ),
+        (
+            "devcraft_agy_skills",
+            "Antigravity skills from ~/.agents/skills with their lock-file source; with a name, the SKILL.md body, read-only",
+            vec![("name", "Skill folder name. Empty lists them.")],
+        ),
+        (
+            "devcraft_claude_sessions",
+            "Claude Code sessions newest first with token totals; with an id, one transcript, read-only",
+            vec![
+                ("project", "Substring of the project slug or directory"),
+                ("limit", "Max rows (default 50)"),
+                ("id", "Session id for one transcript"),
+                ("max_messages", "Max transcript lines (default 200)"),
+            ],
         ),
     ]
 }
@@ -268,5 +347,115 @@ mod tests {
         let names: Vec<&str> = specs().iter().map(|s| s.0).collect();
         assert_eq!(names, TOOLS);
         assert!(TOOLS.iter().all(|t| is_read_only(t)));
+    }
+
+    #[test]
+    fn agy_tools_read_a_fixture_db() {
+        let dir =
+            std::env::temp_dir().join(format!("devcraft-agents-tools-agy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("conversation_summaries.db");
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE conversation_summaries (conversation_id text PRIMARY KEY, title text,
+              preview text, step_count integer, last_modified_time text, workspace_uris text,
+              project_id text, status text, not_fully_idle integer, agent_name text);
+             CREATE VIRTUAL TABLE conversations_fts USING fts5(conversation_id UNINDEXED,
+              chunk_index UNINDEXED, title, user_body, agent_body);
+             INSERT INTO conversation_summaries VALUES ('c9', 'Quokka work', 'prev', 5,
+              '2026-12-12 10:00:00+00:00', '[]', 'p', 'IDLE', 0, 'a');",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO conversations_fts (conversation_id, chunk_index, title, user_body, agent_body)
+             VALUES ('c9', 0, 'Quokka work', 'quokka snacks', 'done')",
+            [],
+        )
+        .unwrap();
+        drop(conn);
+        let home = dir.join("home");
+        std::fs::create_dir_all(home.join(".agents").join("skills").join("demo")).unwrap();
+        std::fs::write(
+            home.join(".agents")
+                .join("skills")
+                .join("demo")
+                .join("SKILL.md"),
+            "# Demo",
+        )
+        .unwrap();
+        let agy = dir.join("agy");
+        std::fs::create_dir_all(&agy).unwrap();
+        std::fs::write(agy.join("mcp_config.json"), r#"{"mcpServers": {}}"#).unwrap();
+        let home_s = home.display().to_string();
+        let agy_s = agy.display().to_string();
+        let paths = AgentPaths::from_env(|k: &str| match k {
+            "HOME" => Some(home_s.clone()),
+            "DEVCRAFT_AGY_HOME" => Some(agy_s.clone()),
+            _ => None,
+        });
+        // The summaries DB lives under the agy home in the test env.
+        std::fs::copy(&db, agy.join("conversation_summaries.db")).unwrap();
+        let listed = super::call("devcraft_agy_conversations", &json!({}), &paths).unwrap();
+        assert_eq!(listed["count"], 1);
+        let found = super::call(
+            "devcraft_agy_conversations",
+            &json!({"query": "quokka"}),
+            &paths,
+        )
+        .unwrap();
+        assert_eq!(found["count"], 1);
+        assert_eq!(found["scope"], "all history (index)");
+        let skills = super::call("devcraft_agy_skills", &json!({}), &paths).unwrap();
+        assert_eq!(skills["count"], 1);
+        let body = super::call("devcraft_agy_skills", &json!({"name": "demo"}), &paths).unwrap();
+        assert!(body["body"].as_str().unwrap().contains("Demo"));
+        assert!(super::call("devcraft_agy_skills", &json!({"name": "nope"}), &paths).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn claude_tool_lists_sessions_and_transcripts() {
+        let dir = std::env::temp_dir().join(format!(
+            "devcraft-agents-tools-claude-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let slug = dir.join("projects").join("D--Dev-repos-demo");
+        std::fs::create_dir_all(&slug).unwrap();
+        std::fs::write(
+            slug.join("ses1.jsonl"),
+            "{\"type\":\"user\",\"cwd\":\"D:\\\\Dev\\\\repos\\\\demo\",\"timestamp\":\"2026-12-12T10:00:00Z\",\
+             \"message\":{\"content\":\"Do the thing\"}}\n\
+             {\"type\":\"assistant\",\"timestamp\":\"2026-12-12T10:01:00Z\",\
+             \"message\":{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\
+             \"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n",
+        )
+        .unwrap();
+        let claude_home = dir.join("claude-home");
+        std::fs::create_dir_all(claude_home.join("projects")).unwrap();
+        // Sessions live one level down: <projects>/<slug>/*.jsonl.
+        std::fs::create_dir_all(claude_home.join("projects").join("D--Dev-repos-demo")).unwrap();
+        std::fs::copy(
+            slug.join("ses1.jsonl"),
+            claude_home
+                .join("projects")
+                .join("D--Dev-repos-demo")
+                .join("ses1.jsonl"),
+        )
+        .unwrap();
+        let home_s = claude_home.display().to_string();
+        let paths = AgentPaths::from_env(|k: &str| match k {
+            "HOME" => Some("/nonexistent-home".to_string()),
+            "DEVCRAFT_CLAUDE_HOME" => Some(home_s.clone()),
+            _ => None,
+        });
+        let listed = super::call("devcraft_claude_sessions", &json!({}), &paths).unwrap();
+        assert_eq!(listed["count"], 1);
+        assert_eq!(listed["sessions"][0]["tokens_input"], 10);
+        let one = super::call("devcraft_claude_sessions", &json!({"id": "ses1"}), &paths).unwrap();
+        assert_eq!(one["lines"].as_array().unwrap().len(), 2);
+        assert!(super::call("devcraft_claude_sessions", &json!({"id": "nope"}), &paths).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
