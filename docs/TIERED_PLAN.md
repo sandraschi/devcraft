@@ -71,6 +71,7 @@ The window does each of these. The Today screenshots are checked by `today_golde
 - [ ] Lunch: read the text of picture sheets (local vision model) so their dishes and prices sit beside the text pages.
 - [ ] Week eating plan (idea, 2026-12-03): home cooking and restaurant meals with cost.
 - [ ] CI watchlist: `devcraft_ci_failures` for a setup-configured owner/repo list, Today CI RED KPI, `ci-red` board tags (unreleased until v0.5.0; opencode handover 2026-12-01 reports it verified live, box left for Sandra to tick).
+- [x] v0.7.0 (2026-12-12): full-window i18n (sidebar, menus, page chrome and bodies in en/de/fr/es/ja/ko/zh from embedded TSV catalogs, `Language` menu with Auto system-locale follow); owner's manual (A5 PDF + EPUB 3) and refreshed screenshots. 78 served tools.
 - [x] v0.6.1 (2026-12-10): Today hero is taller with two explainer lines and the action buttons in their own wrapped row under the title (no more right-edge push on a narrow dashboard); window and exe icon from a checked-in original mark. 78 served tools.
 - [x] v0.6.0 (2026-12-10): Lunch, Inventory and Blogs pages (QoL, optional, off by default), NSSM services page + six tools, Agents Phase 0+1 (read-only OpenCode tab, index-backed search), stig-backed claims, craft Start/Stats drawer. 78 served tools.
 

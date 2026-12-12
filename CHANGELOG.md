@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 - 2026-12-12
+
+- **Full-window i18n across seven locales** (musespark): the sidebar (23 nav entries, 6 group headers), the Fleet menu, File/Edit/View/Window/Help actions, all ten page modules' chrome, and the `main.rs` page bodies translate through `tl!`/`tla!` (259 code keys, audit clean, 0 missing). English is the key and the fallback; de/fr/es are hand-translated and ja/ko/zh ship translated with a bundled CJK face (German umlauts draw from the bundled font). A `Language` menu offers Auto (follows the system locale) plus each locale; chrome repaints at draw time. Deliberately left English: dynamic counters and status lines (`format!` needs literals), paths, command lines, ids, and OS/`gh` error text. Catalogs live in `crates/devcraft-core/i18n/*.tsv`, embedded with `include_str!` so nothing is read from disk at runtime, on the shared `craft-i18n-tsv` engine with CLDR plurals and `{name}` placeholders. No new tools.
+
+- **Owner's manual and release screenshots** (musespark): print-ready A5 PDF and EPUB 3 owner's manual (`docs/booklet/`, attached to the v0.6.1 release after the fact) plus refreshed screenshots.
+
 ## 0.6.1 - 2026-12-10
 
 - **Today hero wraps and explains itself** (muse): the Fleet Console hero card is taller now, with two lines saying what DevCraft is and what Today shows. The action buttons (Release stale claims, Processes, Copy Status JSON) sit in their own wrapped row under the title instead of a right-aligned strip, so a squeezed-narrow dashboard no longer pushes them past the card edge. No new tools.
