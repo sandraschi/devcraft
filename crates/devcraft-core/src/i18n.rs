@@ -100,7 +100,15 @@ static EMBEDDED: &craft_i18n::Embedded = &[
 ];
 
 /// Locales the picker offers: those whose script the bundled font draws.
-pub static OFFERED: &[Lang] = &[Lang::En, Lang::De, Lang::Fr, Lang::Es];
+pub static OFFERED: &[Lang] = &[
+    Lang::En,
+    Lang::De,
+    Lang::Fr,
+    Lang::Es,
+    Lang::Ja,
+    Lang::Ko,
+    Lang::Zh,
+];
 
 static ENGINE: LazyLock<craft_i18n::I18n> = LazyLock::new(|| {
     let offered: Vec<&str> = OFFERED.iter().map(|l| l.code()).collect();

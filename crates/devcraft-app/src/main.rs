@@ -234,12 +234,34 @@ struct DevApp {
 
 impl DevApp {
     fn loc(&self) -> devcraft_core::i18n::Lang {
+        use devcraft_core::i18n::Lang;
         let setting = self.locale.trim().to_ascii_lowercase();
-        if setting.is_empty() || setting == "auto" {
+        let lang = if setting.is_empty() || setting == "auto" {
             devcraft_core::i18n::system_lang()
         } else {
-            devcraft_core::i18n::Lang::from_code(&setting)
+            Lang::from_code(&setting)
+        };
+        // A CJK locale on a machine with no CJK face would draw boxes;
+        // fall back to English rather than offering what cannot render.
+        if matches!(lang, Lang::Ja | Lang::Ko | Lang::Zh)
+            && craft_biz_ui::theme::cjk_fonts_found().is_empty()
+        {
+            Lang::En
+        } else {
+            lang
         }
+    }
+
+    /// Locales the picker offers: complete catalogs, minus any whose script
+    /// this machine cannot draw.
+    fn offered_locales() -> Vec<devcraft_core::i18n::Lang> {
+        use devcraft_core::i18n::Lang;
+        let has_cjk = !craft_biz_ui::theme::cjk_fonts_found().is_empty();
+        devcraft_core::i18n::offered()
+            .iter()
+            .copied()
+            .filter(|lang| !matches!(lang, Lang::Ja | Lang::Ko | Lang::Zh) || has_cjk)
+            .collect()
     }
 
     fn open() -> Result<DevApp, String> {
@@ -4981,7 +5003,7 @@ impl SuiteApp for DevApp {
                 ),
                 Menu::new(
                     tl!(loc, "Language"),
-                    devcraft_core::i18n::offered()
+                    Self::offered_locales()
                         .iter()
                         .map(|lang| Item::action(lang.display_name(), lang.code()))
                         .chain(std::iter::once(Item::action(
@@ -5339,6 +5361,31 @@ fn follower_line(ui: &mut egui::Ui, pts: &[devcraft_core::activity::FollowerPoin
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    /// A locale is offered only when the fonts draw its script. This is the
+    /// standard's rule made executable.
+    #[test]
+    fn every_offered_locale_has_a_font() {
+        use devcraft_core::i18n::Lang;
+        let ctx = egui::Context::default();
+        craft_biz_ui::theme::install_fonts(&ctx);
+        let mut out = ctx.run_ui(Default::default(), |_ctx| {});
+        out.textures_delta.clear();
+        let font = egui::FontId::proportional(16.0);
+        for lang in DevApp::offered_locales() {
+            let sample = match lang {
+                Lang::En | Lang::De | Lang::Fr | Lang::Es => "Aaß€",
+                Lang::Ja => "漢字かな",
+                Lang::Ko => "한글",
+                Lang::Zh => "漢字中文",
+            };
+            let ok = ctx.fonts_mut(|fonts| fonts.has_glyphs(&font, sample));
+            assert!(
+                ok,
+                "{lang:?} is offered but the fonts have no glyph for {sample:?}"
+            );
+        }
+    }
 
     #[test]
     fn every_tool_has_a_place_in_the_window() {

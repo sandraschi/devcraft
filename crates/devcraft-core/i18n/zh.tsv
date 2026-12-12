@@ -1,261 +1,261 @@
 # seed: 40 rows carry English in the translation column (runtime fallback).
 # Fill the third column for zh; placeholders must match.
-	Agents	Agents
-	Audit ports	Audit ports
-	Auto (system)	Auto (system)
-	Blogs	Blogs
-	Chat	Chat
-	Checkouts	Checkouts
-	Claims	Claims
+	Agents	智能体
+	Audit ports	审计端口
+	Auto (system)	自动（系统）
+	Blogs	博客
+	Chat	聊天
+	Checkouts	检出
+	Claims	认领
 	Craft	Craft
-	Craft apps	Craft apps
+	Craft apps	Craft 应用
 	Docker	Docker
-	Fleet	Fleet
+	Fleet	舰队
 	Git	Git
 	GitHub	GitHub
-	Graphs	Graphs
-	Host	Host
-	Inventory	Inventory
-	LLM & Settings	LLM & Settings
-	Language	Language
-	Library	Library
-	Logs	Logs
-	Lunch	Lunch
-	Memory	Memory
-	Morning digest	Morning digest
-	Ops	Ops
-	Ports	Ports
-	Probe Docker	Probe Docker
+	Graphs	图表
+	Host	主机
+	Inventory	清单
+	LLM & Settings	LLM 与设置
+	Language	语言
+	Library	库
+	Logs	日志
+	Lunch	午餐
+	Memory	记忆
+	Morning digest	晨间摘要
+	Ops	运维
+	Ports	端口
+	Probe Docker	探测 Docker
 	QoL	QoL
-	Refresh fleet	Refresh fleet
-	Reports	Reports
-	Sandbox	Sandbox
-	Services	Services
-	Show checkouts JSON	Show checkouts JSON
-	Tasks	Tasks
-	Telemetry	Telemetry
-	Time machine	Time machine
-	Today	Today
-	Upstream	Upstream
-	Week	Week
-	Welcome Screen...	Welcome Screen...
-	Workflows	Workflows
-	< Back	< Back
-	A night sky of checkouts, commit weather, who is shipping, which weekdays the fleet works, a code tide, languages, and releases.	A night sky of checkouts, commit weather, who is shipping, which weekdays the fleet works, a code tide, languages, and releases.
-	A tool listed as not installed was in none of these, and in none of the known install files. Add its folder to DEVCRAFT_INVENTORY_DIRS.	A tool listed as not installed was in none of these, and in none of the known install files. Add its folder to DEVCRAFT_INVENTORY_DIRS.
-	Add	Add
-	Add blogger	Add blogger
-	Add restaurant	Add restaurant
-	Allow once	Allow once
-	Blogger	Blogger
-	CI watch	CI watch
-	Cancel	Cancel
-	Clear	Clear
-	Close	Close
-	Copy	Copy
-	Copy MD	Copy MD
-	Copy id	Copy id
-	Defaults	Defaults
-	Deny	Deny
-	Detect	Detect
-	Digest refresh	Digest refresh
-	Dismiss	Dismiss
-	Enter Workspace ->	Enter Workspace ->
-	Fetch now	Fetch now
-	Fetching feeds	Fetching feeds
-	Fetching menus	Fetching menus
-	Filter	Filter
-	Fleet orchestration, port and checkouts board, and Time Machine checkpoint studio.	Fleet orchestration, port and checkouts board, and Time Machine checkpoint studio.
-	HTML reports	HTML reports
-	Local LLM runtimes	Local LLM runtimes
-	NSSM services	NSSM services
-	New service	New service
-	Next >	Next >
-	No NSSM services to show.	No NSSM services to show.
-	No author names in this window.	No author names in this window.
-	No blogger posts cached yet. Open the Blogs page and press Fetch now.	No blogger posts cached yet. Open the Blogs page and press Fetch now.
-	No bloggers yet	No bloggers yet
-	No checkout had counted source lines.	No checkout had counted source lines.
-	No menus yet	No menus yet
-	No posts cached yet. Press Fetch now.	No posts cached yet. Press Fetch now.
-	No tags in the measured checkouts.	No tags in the measured checkouts.
-	Not built yet	Not built yet
-	Nothing installed in this group.	Nothing installed in this group.
-	One row per feed. Untick to pause a blogger without losing its posts.	One row per feed. Untick to pause a blogger without losing its posts.
-	Open Services	Open Services
-	Open page	Open page
-	Prompt	Prompt
-	Re-check	Re-check
-	Re-scan	Re-scan
-	Reading cost and tokens	Reading cost and tokens
-	Reading services	Reading services
-	Reading the transcript	Reading the transcript
-	Recheck	Recheck
-	Recovery workflow	Recovery workflow
-	Refresh	Refresh
-	Reload	Reload
-	Remove	Remove
-	Restaurants	Restaurants
-	Reveal	Reveal
-	Runs --version on tools that are safe to run. Applies to the next scan.	Runs --version on tools that are safe to run. Applies to the next scan.
-	Save	Save
-	Save as scheduled setup	Save as scheduled setup
-	Scanning this machine. Nothing is started or changed.	Scanning this machine. Nothing is started or changed.
-	Scanning...	Scanning...
-	Scans and probes. Unchecked items stay off everywhere.	Scans and probes. Unchecked items stay off everywhere.
-	Search	Search
-	Send	Send
-	Sessions	Sessions
-	Settings	Settings
-	Show	Show
-	Skip for now	Skip for now
-	Sources	Sources
-	Stale after (h)	Stale after (h)
-	Suggestions	Suggestions
-	Test all	Test all
-	Testing	Testing
-	Text pages list the week with weekday headings; picture sources show the sheet as published.	Text pages list the week with weekday headings; picture sources show the sheet as published.
-	The fleet workspace: the folder holding mcp-central-docs and the checkouts.	The fleet workspace: the folder holding mcp-central-docs and the checkouts.
-	The lowest prompt parts were truncated.	The lowest prompt parts were truncated.
-	The picture could not be read.	The picture could not be read.
-	Timetables and stale hours must be whole numbers.	Timetables and stale hours must be whole numbers.
-	Timetables in minutes (0 = off). Written as real scheduled tasks.	Timetables in minutes (0 = off). Written as real scheduled tasks.
-	Today is not on the page (no lunch today, or the page still shows another week).	Today is not on the page (no lunch today, or the page still shows another week).
-	Use my gh login	Use my gh login
-	Used for live GitHub data and validated against gh auth.	Used for live GitHub data and validated against gh auth.
-	Validate	Validate
-	View prompt	View prompt
-	WENT MISSING	WENT MISSING
-	Waiting for Ollama	Waiting for Ollama
-	Weekly sheet, as published (a picture: DevCraft does not read its text).	Weekly sheet, as published (a picture: DevCraft does not read its text).
-	What happened	What happened
-	What it means	What it means
-	What you will notice	What you will notice
-	not installed	not installed
-	A key such as BC-12. This does not create an issue.	A key such as BC-12. This does not create an issue.
-	Accent bars are this week.	Accent bars are this week.
-	Asking Docker	Asking Docker
-	Asking GitHub about failed runs.	Asking GitHub about failed runs.
-	Audit listeners	Audit listeners
-	Building	Building
-	Cards	Cards
-	Changelog	Changelog
-	Checking which ports answer.	Checking which ports answer.
-	Claim a card from the detail drawer.	Claim a card from the detail drawer.
-	Claims released	Claims released
-	Claude week	Claude week
-	Clear finished	Clear finished
-	Click a card to open it.	Click a card to open it.
-	Code	Code
-	Collapse all	Collapse all
-	Command	Command
-	Commits in the last 24 hours	Commits in the last 24 hours
-	Contributions per day	Contributions per day
-	Copy Status JSON	Copy Status JSON
-	Copy endpoint	Copy endpoint
-	Cursor, Claude, and Antigravity call the same tools over stdio.	Cursor, Claude, and Antigravity call the same tools over stdio.
-	Debug	Debug
-	DevCraft Processes & Stale MCP Workers	DevCraft Processes & Stale MCP Workers
-	DevCraft is the local fleet cockpit: one window over the checkouts, the morning digest, and the port registry.	DevCraft is the local fleet cockpit: one window over the checkouts, the morning digest, and the port registry.
+	Refresh fleet	刷新舰队
+	Reports	报告
+	Sandbox	沙盒
+	Services	服务
+	Show checkouts JSON	显示检出 JSON
+	Tasks	任务
+	Telemetry	遥测
+	Time machine	时光机
+	Today	今天
+	Upstream	上游
+	Week	本周
+	Welcome Screen...	欢迎界面...
+	Workflows	工作流
+	< Back	< 返回
+	A night sky of checkouts, commit weather, who is shipping, which weekdays the fleet works, a code tide, languages, and releases.	由检出、提交天气、谁在发布、舰队工作日、代码潮汐、语言与版本构成的夜空。
+	A tool listed as not installed was in none of these, and in none of the known install files. Add its folder to DEVCRAFT_INVENTORY_DIRS.	一个标记为未安装的工具不在这些文件夹中，也不在已知的安装文件中。请将其文件夹加入 DEVCRAFT_INVENTORY_DIRS。
+	Add	添加
+	Add blogger	添加博主
+	Add restaurant	添加餐厅
+	Allow once	允许一次
+	Blogger	博主
+	CI watch	CI 监视
+	Cancel	取消
+	Clear	清除
+	Close	关闭
+	Copy	复制
+	Copy MD	复制 MD
+	Copy id	复制 ID
+	Defaults	默认值
+	Deny	拒绝
+	Detect	检测
+	Digest refresh	刷新摘要
+	Dismiss	忽略
+	Enter Workspace ->	进入工作区 ->
+	Fetch now	立即获取
+	Fetching feeds	正在获取源
+	Fetching menus	正在获取菜单
+	Filter	筛选
+	Fleet orchestration, port and checkouts board, and Time Machine checkpoint studio.	舰队编排、端口与检出面板，以及时间机器检查点工作室。
+	HTML reports	HTML 报告
+	Local LLM runtimes	本地 LLM 运行时
+	NSSM services	NSSM 服务
+	New service	新建服务
+	Next >	下一步 >
+	No NSSM services to show.	没有可显示的 NSSM 服务。
+	No author names in this window.	此窗口中没有作者姓名。
+	No blogger posts cached yet. Open the Blogs page and press Fetch now.	尚无博主文章缓存。请打开博客页面并按“立即获取”。
+	No bloggers yet	尚无博主
+	No checkout had counted source lines.	没有检出统计过源代码行数。
+	No menus yet	尚无菜单
+	No posts cached yet. Press Fetch now.	尚无文章缓存。请按“立即获取”。
+	No tags in the measured checkouts.	已测检出中没有标签。
+	Not built yet	尚未构建
+	Nothing installed in this group.	此组中未安装任何内容。
+	One row per feed. Untick to pause a blogger without losing its posts.	每个源一行。取消勾选可暂停博主而不丢失其文章。
+	Open Services	打开服务
+	Open page	打开页面
+	Prompt	提示词
+	Re-check	重新检查
+	Re-scan	重新扫描
+	Reading cost and tokens	正在读取成本与令牌
+	Reading services	正在读取服务
+	Reading the transcript	正在读取转写
+	Recheck	重新检查
+	Recovery workflow	恢复工作流
+	Refresh	刷新
+	Reload	重新加载
+	Remove	移除
+	Restaurants	餐厅
+	Reveal	显示
+	Runs --version on tools that are safe to run. Applies to the next scan.	对可安全运行的工具执行 --version。适用于下次扫描。
+	Save	保存
+	Save as scheduled setup	保存为定时设置
+	Scanning this machine. Nothing is started or changed.	正在扫描本机。不会启动或更改任何内容。
+	Scanning...	扫描中...
+	Scans and probes. Unchecked items stay off everywhere.	扫描与探针。未勾选的项在任何地方都保持关闭。
+	Search	搜索
+	Send	发送
+	Sessions	会话
+	Settings	设置
+	Show	显示
+	Skip for now	暂时跳过
+	Sources	来源
+	Stale after (h)	过期时间（小时）
+	Suggestions	建议
+	Test all	全部测试
+	Testing	测试中
+	Text pages list the week with weekday headings; picture sources show the sheet as published.	文本页以星期标题列出一周；图片来源按发布原样显示表格。
+	The fleet workspace: the folder holding mcp-central-docs and the checkouts.	舰队工作区：包含 mcp-central-docs 与各检出的文件夹。
+	The lowest prompt parts were truncated.	提示词最底部的部分已被截断。
+	The picture could not be read.	无法读取该图片。
+	Timetables and stale hours must be whole numbers.	时间表与过期小时数必须是整数。
+	Timetables in minutes (0 = off). Written as real scheduled tasks.	时间表以分钟为单位（0 = 关）。以真实的计划任务形式写入。
+	Today is not on the page (no lunch today, or the page still shows another week).	今天不在页面上（今天没有午餐，或页面仍显示另一周）。
+	Use my gh login	使用我的 gh 登录
+	Used for live GitHub data and validated against gh auth.	用于实时 GitHub 数据，并经 gh auth 验证。
+	Validate	验证
+	View prompt	查看提示词
+	WENT MISSING	已消失
+	Waiting for Ollama	等待 Ollama
+	Weekly sheet, as published (a picture: DevCraft does not read its text).	每周表（按发布原样。一张图片：DevCraft 不读取其文字）。
+	What happened	发生了什么
+	What it means	意味着什么
+	What you will notice	你会注意到的
+	not installed	未安装
+	A key such as BC-12. This does not create an issue.	例如 BC-12 这样的键。这不会创建工单。
+	Accent bars are this week.	强调条表示本周。
+	Asking Docker	正在询问 Docker
+	Asking GitHub about failed runs.	正在向 GitHub 询问失败的运行。
+	Audit listeners	审计监听器
+	Building	构建中
+	Cards	卡片
+	Changelog	变更日志
+	Checking which ports answer.	正在检查哪些端口有响应。
+	Claim a card from the detail drawer.	从详情抽屉认领一张卡片。
+	Claims released	已释放认领
+	Claude week	Claude 周
+	Clear finished	清除已完成
+	Click a card to open it.	单击卡片将其打开。
+	Code	代码
+	Collapse all	全部折叠
+	Command	命令
+	Commits in the last 24 hours	过去 24 小时的提交
+	Contributions per day	每日贡献
+	Copy Status JSON	复制状态 JSON
+	Copy endpoint	复制端点
+	Cursor, Claude, and Antigravity call the same tools over stdio.	Cursor、Claude 与 Antigravity 通过 stdio 调用相同工具。
+	Debug	调试
+	DevCraft Processes & Stale MCP Workers	DevCraft 进程与过期 MCP 工作进程
+	DevCraft is the local fleet cockpit: one window over the checkouts, the morning digest, and the port registry.	DevCraft 是本地舰队驾驶舱：一个窗口管理检出、晨间摘要与端口注册表。
 	Doctor	Doctor
-	Done	Done
-	Due	Due
-	Expand all	Expand all
-	Extra instructions	Extra instructions
-	Fleet refreshed	Fleet refreshed
-	Focus selected here	Focus selected here
-	Followers at each snapshot	Followers at each snapshot
-	From the morning digest. Refresh reads the checkout itself.	From the morning digest. Refresh reads the checkout itself.
-	Git status is still arriving. The bars fill as each checkout is read.	Git status is still arriving. The bars fill as each checkout is read.
-	GitHub account	GitHub account
-	GitHub keeps no follow dates, so each refresh adds one point.	GitHub keeps no follow dates, so each refresh adds one point.
-	Green across the watchlist.	Green across the watchlist.
-	I mean to build	I mean to build
-	Inspect processes	Inspect processes
-	It follows the checkout. A drag is refused.	It follows the checkout. A drag is refused.
-	Kill stale MCP workers	Kill stale MCP workers
-	Listeners among registered ports	Listeners among registered ports
-	Live checkouts	Live checkouts
-	Model	Model
-	Move	Move
-	Name	Name
-	New:	New:
-	No CHANGELOG.md in this clone.	No CHANGELOG.md in this clone.
-	No CI snapshot yet	No CI snapshot yet
-	No activity snapshot yet	No activity snapshot yet
-	No next step in HANDOVER.md.	No next step in HANDOVER.md.
-	No snapshots	No snapshots
-	No tree change against the checkout from 24 hours ago.	No tree change against the checkout from 24 hours ago.
-	None of the known log folders had a file.	None of the known log folders had a file.
-	None.	None.
-	Nothing open. A todo is a title, an optional day and an optional note. There is no calendar or notes page here.	Nothing open. A todo is a title, an optional day and an optional note. There is no calendar or notes page here.
-	Open	Open
-	Open Blogs	Open Blogs
-	Open a report	Open a report
-	Open on GitHub	Open on GitHub
-	Open report	Open report
-	Open workflows	Open workflows
-	OpenCode this week	OpenCode this week
-	Pin	Pin
-	Probe Docker again	Probe Docker again
-	Probe again	Probe again
-	Probe daemon	Probe daemon
-	Processes	Processes
-	Put selected on:	Put selected on:
-	Queue an SOP	Queue an SOP
-	Read again	Read again
-	Reading GitHub through gh, about half a minute	Reading GitHub through gh, about half a minute
-	Reading git history and line counts.	Reading git history and line counts.
-	Reading stats...	Reading stats...
-	Recent 24h	Recent 24h
-	Refresh failed runs	Refresh failed runs
-	Refresh from GitHub	Refresh from GitHub
-	Refresh reads failed runs for the Setup watchlist with gh.	Refresh reads failed runs for the Setup watchlist with gh.
-	Refresh reads two rolling 7-day windows from GitHub with gh.	Refresh reads two rolling 7-day windows from GitHub with gh.
-	Release	Release
-	Release all claims	Release all claims
-	Repo	Repo
-	Repository	Repository
-	Restart	Restart
-	Reveal folder	Reveal folder
-	Reveal selected folder	Reveal selected folder
-	Rows appear as each checkout is read.	Rows appear as each checkout is read.
-	Run	Run
-	Running	Running
-	Save transcripts	Save transcripts
-	Scan	Scan
-	Scan again	Scan again
-	Scan freshness	Scan freshness
-	Scanning craft checkouts	Scanning craft checkouts
-	Select a checkout first	Select a checkout first
-	Service name	Service name
-	Service: advanced-memory-mcp-daemon. Start it with NSSM when down; DevCraft never opens the DB directly.	Service: advanced-memory-mcp-daemon. Start it with NSSM when down; DevCraft never opens the DB directly.
-	Set key	Set key
-	Snapshot this repo	Snapshot this repo
-	Snapshot written	Snapshot written
-	Snooze 24 hours	Snooze 24 hours
-	Stats	Stats
-	Task	Task
-	TaskCraft key	TaskCraft key
-	Test connection	Test connection
-	The Blogs page is off; it is not in the sidebar.	The Blogs page is off; it is not in the sidebar.
-	The Lunch page is off; it is not in the sidebar.	The Lunch page is off; it is not in the sidebar.
-	The button writes the first one.	The button writes the first one.
-	The file list is still being built.	The file list is still being built.
-	The first probe starts with the window.	The first probe starts with the window.
-	The full three-month history lives on the Blogs page.	The full three-month history lives on the Blogs page.
-	The morning digest has no rows here.	The morning digest has no rows here.
-	The scheduler query is running.	The scheduler query is running.
-	This task does not write a report file.	This task does not write a report file.
-	This week vs last week	This week vs last week
-	Today shows the digest totals, the live checkout state, and the reports already on disk. The git scan fills in the board as it finishes.	Today shows the digest totals, the live checkout state, and the reports already on disk. The git scan fills in the board as it finishes.
-	Todo added	Todo added
-	Todo moved	Todo moved
-	Workspace root, GitHub account, and which scans run. Same answers as first-run setup.	Workspace root, GitHub account, and which scans run. Same answers as first-run setup.
-	Writes a request under .devcraft/workflows for the selected checkout.	Writes a request under .devcraft/workflows for the selected checkout.
-	_upstream has no Storytold craft checkout.	_upstream has no Storytold craft checkout.
+	Done	完成
+	Due	到期
+	Expand all	全部展开
+	Extra instructions	额外说明
+	Fleet refreshed	舰队已刷新
+	Focus selected here	在此聚焦所选
+	Followers at each snapshot	每个快照的关注者
+	From the morning digest. Refresh reads the checkout itself.	来自晨间摘要。刷新会读取检出本身。
+	Git status is still arriving. The bars fill as each checkout is read.	Git 状态仍在到达。各检出被读取时条形图逐渐填满。
+	GitHub account	GitHub 账户
+	GitHub keeps no follow dates, so each refresh adds one point.	GitHub 不保存关注日期，因此每次刷新新增一个数据点。
+	Green across the watchlist.	监视列表全绿。
+	I mean to build	我打算构建
+	Inspect processes	检查进程
+	It follows the checkout. A drag is refused.	它跟随检出。拖拽会被拒绝。
+	Kill stale MCP workers	终止过期 MCP 工作进程
+	Listeners among registered ports	已注册端口中的监听器
+	Live checkouts	实时检出
+	Model	模型
+	Move	移动
+	Name	名称
+	New:	新建：
+	No CHANGELOG.md in this clone.	此克隆中没有 CHANGELOG.md。
+	No CI snapshot yet	尚无 CI 快照
+	No activity snapshot yet	尚无活动快照
+	No next step in HANDOVER.md.	HANDOVER.md 中没有下一步。
+	No snapshots	没有快照
+	No tree change against the checkout from 24 hours ago.	与 24 小时前的检出相比，文件树无变化。
+	None of the known log folders had a file.	已知日志文件夹中没有一个包含文件。
+	None.	无。
+	Nothing open. A todo is a title, an optional day and an optional note. There is no calendar or notes page here.	没有打开的内容。待办由标题、可选日期与可选备注组成。这里没有日历页或笔记页。
+	Open	打开
+	Open Blogs	打开博客
+	Open a report	打开报告
+	Open on GitHub	在 GitHub 打开
+	Open report	打开报告
+	Open workflows	打开工作流
+	OpenCode this week	本周 OpenCode
+	Pin	固定
+	Probe Docker again	再次探测 Docker
+	Probe again	再次探测
+	Probe daemon	探测守护进程
+	Processes	进程
+	Put selected on:	将所选放入：
+	Queue an SOP	将 SOP 入队
+	Read again	重新读取
+	Reading GitHub through gh, about half a minute	通过 gh 读取 GitHub，约需半分钟
+	Reading git history and line counts.	正在读取 git 历史与行数。
+	Reading stats...	正在读取统计...
+	Recent 24h	最近 24 小时
+	Refresh failed runs	刷新失败的运行
+	Refresh from GitHub	从 GitHub 刷新
+	Refresh reads failed runs for the Setup watchlist with gh.	刷新通过 gh 读取 Setup 监视列表中失败的运行。
+	Refresh reads two rolling 7-day windows from GitHub with gh.	刷新通过 gh 读取 GitHub 的两个滚动 7 天窗口。
+	Release	释放
+	Release all claims	释放全部认领
+	Repo	仓库
+	Repository	仓库
+	Restart	重启
+	Reveal folder	显示文件夹
+	Reveal selected folder	显示所选文件夹
+	Rows appear as each checkout is read.	每个检出被读取时行随之出现。
+	Run	运行
+	Running	运行中
+	Save transcripts	保存转写
+	Scan	扫描
+	Scan again	再次扫描
+	Scan freshness	扫描新鲜度
+	Scanning craft checkouts	正在扫描 craft 检出
+	Select a checkout first	请先选择一个检出
+	Service name	服务名称
+	Service: advanced-memory-mcp-daemon. Start it with NSSM when down; DevCraft never opens the DB directly.	服务：advanced-memory-mcp-daemon。停机时用 NSSM 启动；DevCraft 从不直接打开数据库。
+	Set key	设置密钥
+	Snapshot this repo	给此仓库拍快照
+	Snapshot written	快照已写入
+	Snooze 24 hours	24 小时后提醒
+	Stats	统计
+	Task	任务
+	TaskCraft key	TaskCraft 密钥
+	Test connection	测试连接
+	The Blogs page is off; it is not in the sidebar.	博客页面已关闭；它不在侧边栏中。
+	The Lunch page is off; it is not in the sidebar.	午餐页面已关闭；它不在侧边栏中。
+	The button writes the first one.	该按钮写入第一个。
+	The file list is still being built.	文件列表仍在构建中。
+	The first probe starts with the window.	第一次探测随窗口启动。
+	The full three-month history lives on the Blogs page.	完整的三个月历史位于博客页面。
+	The morning digest has no rows here.	晨间摘要在此没有行。
+	The scheduler query is running.	调度查询正在运行。
+	This task does not write a report file.	此任务不写报告文件。
+	This week vs last week	本周与上周对比
+	Today shows the digest totals, the live checkout state, and the reports already on disk. The git scan fills in the board as it finishes.	今天显示摘要总数、实时检出状态以及磁盘上已有的报告。Git 扫描进行时逐步填满看板。
+	Todo added	待办已添加
+	Todo moved	待办已移动
+	Workspace root, GitHub account, and which scans run. Same answers as first-run setup.	工作区根目录、GitHub 账户以及运行哪些扫描。与首次设置的答案相同。
+	Writes a request under .devcraft/workflows for the selected checkout.	为所选检出在 .devcraft/workflows 下写入请求。
+	_upstream has no Storytold craft checkout.	_upstream 中没有 Storytold 的 craft 检出。
 	devcraft-mcp --mcp	devcraft-mcp --mcp
-	last week	last week
-	open run	open run
-	sc.exe query and restart. Nothing restarts until the button is pressed.	sc.exe query and restart. Nothing restarts until the button is pressed.
-	this week	this week
+	last week	上周
+	open run	打开运行
+	sc.exe query and restart. Nothing restarts until the button is pressed.	sc.exe 查询与重启。按下按钮前不会重启任何内容。
+	this week	本周
