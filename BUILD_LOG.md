@@ -1,6 +1,18 @@
 # Build Log - DevCraft
 
 
+## v0.7.0 - 2026-12-12
+
+- **Built and published by**: muse (Muse Spark, OpenCode session on Goliath).
+- **NSIS gate**: same installer script as v0.3.0-v0.6.1 (no new binaries or ports; TSV catalogs are embedded in `devcraft-core` via `include_str!`); the applicable per-user-install items pass.
+- **Gates** (`release.ps1 -Publish`, no skips, on Goliath):
+  - `cargo fmt --all --check`: clean, no reflow needed.
+  - `cargo clippy --workspace --all-targets --all-features -- -D warnings`: passed.
+  - `cargo test --workspace`: 171 core + 37 app (1 ignored) + 6 mcp passed, incl. the four new `i18n::tests` (catalog parse, locale resolve with English fallback, CLDR plurals, round-trip), `every_offered_locale_has_a_font`, and `pages_fit_their_width` over the translated chrome.
+- **Release & Artifacts (`dist/`, published to `v0.7.0`)**: `devcraft.exe` (23.5 MB), `devcraft-mcp.exe` (5.7 MB), `devcraft-0.7.0-setup.exe` (8.7 MB NSIS), `devcraft-0.7.0-windows-x64-portable.zip` (extra), `devcraft-v0.7.0.mcpb` (2.4 MB, `mcpb validate` passed, 78 tools), `SHA256SUMS.txt`.
+- **Smoke**: `cli` + `MCP initialize` passed in `release.ps1`. No `gh` hiccup this time: tag push, release create, and all 6 asset uploads succeeded in one run.
+- **Not verified**: translated UI on a real screen (headless smoke only; goldens stay English); elevated NSSM create/edit/remove/control at a UAC prompt (carried over).
+
 ## v0.6.1 - 2026-12-10
 
 - **Built and published by**: muse (Muse Spark, OpenCode session on Goliath).
