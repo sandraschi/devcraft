@@ -1,7 +1,7 @@
 # seed: 40 rows carry English in the translation column (runtime fallback).
 # Fill the third column for de; placeholders must match.
 	Agents	Agenten
-	Audit ports	Ports pruefen
+	Audit ports	Ports prüfen
 	Auto (system)	Automatisch (System)
 	Blogs	Blogs
 	Chat	Chat
@@ -21,11 +21,11 @@
 	Library	Bibliothek
 	Logs	Protokolle
 	Lunch	Mittagessen
-	Memory	Gedaechtnis
+	Memory	Gedächtnis
 	Morning digest	Morgenbericht
 	Ops	Betrieb
 	Ports	Ports
-	Probe Docker	Docker pruefen
+	Probe Docker	Docker prüfen
 	QoL	Komfort
 	Refresh fleet	Flotte aktualisieren
 	Reports	Berichte
@@ -39,19 +39,19 @@
 	Upstream	Upstream
 	Week	Woche
 	Welcome Screen...	Willkommen...
-	Workflows	Arbeitsablaeufe
-	< Back	< Zurueck
+	Workflows	Arbeitsabläufe
+	< Back	< Zurück
 	A night sky of checkouts, commit weather, who is shipping, which weekdays the fleet works, a code tide, languages, and releases.	Ein Nachthimmel aus Checkouts, Commit-Wetter, wer ausliefert, an welchen Wochentagen die Flotte arbeitet, eine Code-Flut, Sprachen und Releases.
-	A tool listed as not installed was in none of these, and in none of the known install files. Add its folder to DEVCRAFT_INVENTORY_DIRS.	Ein als nicht installiert gelistetes Werkzeug war in keinem dieser Ordner und in keiner bekannten Installationsdatei. Ordner zu DEVCRAFT_INVENTORY_DIRS hinzufuegen.
-	Add	Hinzufuegen
-	Add blogger	Blogger hinzufuegen
-	Add restaurant	Restaurant hinzufuegen
+	A tool listed as not installed was in none of these, and in none of the known install files. Add its folder to DEVCRAFT_INVENTORY_DIRS.	Ein als nicht installiert gelistetes Werkzeug war in keinem dieser Ordner und in keiner bekannten Installationsdatei. Ordner zu DEVCRAFT_INVENTORY_DIRS hinzufügen.
+	Add	Hinzufügen
+	Add blogger	Blogger hinzufügen
+	Add restaurant	Restaurant hinzufügen
 	Allow once	Einmal erlauben
 	Blogger	Blogger
 	CI watch	CI-Beobachtung
 	Cancel	Abbrechen
 	Clear	Leeren
-	Close	Schliessen
+	Close	Schließen
 	Copy	Kopieren
 	Copy MD	MD kopieren
 	Copy id	Id kopieren
@@ -60,10 +60,10 @@
 	Detect	Erkennen
 	Digest refresh	Bericht aktualisieren
 	Dismiss	Verwerfen
-	Enter Workspace ->	Arbeitsbereich oeffnen ->
+	Enter Workspace ->	Arbeitsbereich öffnen ->
 	Fetch now	Jetzt laden
 	Fetching feeds	Feeds werden geladen
-	Fetching menus	Speiseplaene werden geladen
+	Fetching menus	Speisepläne werden geladen
 	Filter	Filter
 	Fleet orchestration, port and checkouts board, and Time Machine checkpoint studio.	Flottenorchestrierung, Port- und Checkout-Board und Zeitmaschinen-Studio.
 	HTML reports	HTML-Berichte
@@ -73,105 +73,105 @@
 	Next >	Weiter >
 	No NSSM services to show.	Keine NSSM-Dienste anzuzeigen.
 	No author names in this window.	Keine Autorennamen in diesem Fenster.
-	No blogger posts cached yet. Open the Blogs page and press Fetch now.	Noch keine Blogger-Beitraege im Cache. Blogs-Seite oeffnen und Jetzt laden druecken.
+	No blogger posts cached yet. Open the Blogs page and press Fetch now.	Noch keine Blogger-Beiträge im Cache. Blogs-Seite öffnen und Jetzt laden drücken.
 	No bloggers yet	Noch keine Blogger
-	No checkout had counted source lines.	Kein Checkout hatte gezaehlte Quellzeilen.
-	No menus yet	Noch keine Speiseplaene
-	No posts cached yet. Press Fetch now.	Noch keine Beitraege im Cache. Jetzt laden druecken.
+	No checkout had counted source lines.	Kein Checkout hatte gezählte Quellzeilen.
+	No menus yet	Noch keine Speisepläne
+	No posts cached yet. Press Fetch now.	Noch keine Beiträge im Cache. Jetzt laden drücken.
 	No tags in the measured checkouts.	Keine Tags in den gemessenen Checkouts.
 	Not built yet	Noch nicht gebaut
 	Nothing installed in this group.	In dieser Gruppe ist nichts installiert.
-	One row per feed. Untick to pause a blogger without losing its posts.	Eine Zeile pro Feed. Abwaehlen pausiert einen Blogger, ohne Beitraege zu verlieren.
-	Open Services	Dienste oeffnen
-	Open page	Seite oeffnen
+	One row per feed. Untick to pause a blogger without losing its posts.	Eine Zeile pro Feed. Abwählen pausiert einen Blogger, ohne Beiträge zu verlieren.
+	Open Services	Dienste öffnen
+	Open page	Seite öffnen
 	Prompt	Prompt
-	Re-check	Erneut pruefen
+	Re-check	Erneut prüfen
 	Re-scan	Erneut scannen
 	Reading cost and tokens	Kosten und Tokens lesen
 	Reading services	Dienste werden gelesen
 	Reading the transcript	Transkript wird gelesen
-	Recheck	Erneut pruefen
+	Recheck	Erneut prüfen
 	Recovery workflow	Wiederherstellungsablauf
 	Refresh	Aktualisieren
 	Reload	Neu laden
 	Remove	Entfernen
 	Restaurants	Restaurants
 	Reveal	Anzeigen
-	Runs --version on tools that are safe to run. Applies to the next scan.	Fuehrt --version bei sicheren Werkzeugen aus. Gilt fuer den naechsten Scan.
+	Runs --version on tools that are safe to run. Applies to the next scan.	Führt --version bei sicheren Werkzeugen aus. Gilt für den nächsten Scan.
 	Save	Speichern
 	Save as scheduled setup	Als geplante Einrichtung speichern
-	Scanning this machine. Nothing is started or changed.	Dieser Rechner wird gescannt. Nichts wird gestartet oder geaendert.
+	Scanning this machine. Nothing is started or changed.	Dieser Rechner wird gescannt. Nichts wird gestartet oder geändert.
 	Scanning...	Scannen...
-	Scans and probes. Unchecked items stay off everywhere.	Scannt und prueft. Nicht angehakte Eintraege bleiben ueberall aus.
+	Scans and probes. Unchecked items stay off everywhere.	Scannt und prüft. Nicht angehakte Einträge bleiben überall aus.
 	Search	Suchen
 	Send	Senden
 	Sessions	Sitzungen
 	Settings	Einstellungen
 	Show	Zeigen
-	Skip for now	Vorerst ueberspringen
+	Skip for now	Vorerst überspringen
 	Sources	Quellen
 	Stale after (h)	Veraltet nach (h)
-	Suggestions	Vorschlaege
+	Suggestions	Vorschläge
 	Test all	Alle testen
 	Testing	Testen
-	Text pages list the week with weekday headings; picture sources show the sheet as published.	Textseiten listen die Woche mit Wochentagsueberschriften; Bildquellen zeigen den Plan wie veroeffentlicht.
+	Text pages list the week with weekday headings; picture sources show the sheet as published.	Textseiten listen die Woche mit Wochentagsüberschriften; Bildquellen zeigen den Plan wie veröffentlicht.
 	The fleet workspace: the folder holding mcp-central-docs and the checkouts.	Der Flotten-Arbeitsbereich: der Ordner mit mcp-central-docs und den Checkouts.
-	The lowest prompt parts were truncated.	Die untersten Prompt-Teile wurden gekuerzt.
+	The lowest prompt parts were truncated.	Die untersten Prompt-Teile wurden gekürzt.
 	The picture could not be read.	Das Bild konnte nicht gelesen werden.
-	Timetables and stale hours must be whole numbers.	Zeitplaene und Veraltungsstunden muessen ganze Zahlen sein.
-	Timetables in minutes (0 = off). Written as real scheduled tasks.	Zeitplaene in Minuten (0 = aus). Werden als echte geplante Aufgaben geschrieben.
+	Timetables and stale hours must be whole numbers.	Zeitpläne und Veraltungsstunden müssen ganze Zahlen sein.
+	Timetables in minutes (0 = off). Written as real scheduled tasks.	Zeitpläne in Minuten (0 = aus). Werden als echte geplante Aufgaben geschrieben.
 	Today is not on the page (no lunch today, or the page still shows another week).	Heute steht nicht auf der Seite (kein Mittagessen heute oder die Seite zeigt noch eine andere Woche).
 	Use my gh login	Meine gh-Anmeldung verwenden
-	Used for live GitHub data and validated against gh auth.	Wird fuer Live-GitHub-Daten genutzt und gegen gh auth geprueft.
-	Validate	Pruefen
+	Used for live GitHub data and validated against gh auth.	Wird für Live-GitHub-Daten genutzt und gegen gh auth geprüft.
+	Validate	Prüfen
 	View prompt	Prompt ansehen
 	WENT MISSING	VERSCHWUNDEN
 	Waiting for Ollama	Warte auf Ollama
-	Weekly sheet, as published (a picture: DevCraft does not read its text).	Wochenplan wie veroeffentlicht (ein Bild: DevCraft liest den Text nicht).
+	Weekly sheet, as published (a picture: DevCraft does not read its text).	Wochenplan wie veröffentlicht (ein Bild: DevCraft liest den Text nicht).
 	What happened	Was passiert ist
 	What it means	Was es bedeutet
 	What you will notice	Was du merken wirst
 	not installed	nicht installiert
-	A key such as BC-12. This does not create an issue.	Ein Schluessel wie BC-12. Das legt kein Issue an.
+	A key such as BC-12. This does not create an issue.	Ein Schlüssel wie BC-12. Das legt kein Issue an.
 	Accent bars are this week.	Akzentbalken sind diese Woche.
 	Asking Docker	Docker wird gefragt
-	Asking GitHub about failed runs.	GitHub wird nach fehlgeschlagenen Laeufen gefragt.
-	Audit listeners	Listener pruefen
+	Asking GitHub about failed runs.	GitHub wird nach fehlgeschlagenen Läufen gefragt.
+	Audit listeners	Listener prüfen
 	Building	Bauen
 	Cards	Karten
-	Changelog	Aenderungsprotokoll
-	Checking which ports answer.	Es wird geprueft, welche Ports antworten.
+	Changelog	Änderungsprotokoll
+	Checking which ports answer.	Es wird geprüft, welche Ports antworten.
 	Claim a card from the detail drawer.	Karte im Detailbereich belegen.
 	Claims released	Belegungen freigegeben
 	Claude week	Claude-Woche
 	Clear finished	Erledigte entfernen
-	Click a card to open it.	Karte anklicken, um sie zu oeffnen.
+	Click a card to open it.	Karte anklicken, um sie zu öffnen.
 	Code	Code
 	Collapse all	Alle einklappen
 	Command	Befehl
 	Commits in the last 24 hours	Commits der letzten 24 Stunden
-	Contributions per day	Beitraege pro Tag
+	Contributions per day	Beiträge pro Tag
 	Copy Status JSON	Status-JSON kopieren
 	Copy endpoint	Endpunkt kopieren
-	Cursor, Claude, and Antigravity call the same tools over stdio.	Cursor, Claude und Antigravity rufen dieselben Werkzeuge ueber stdio auf.
+	Cursor, Claude, and Antigravity call the same tools over stdio.	Cursor, Claude und Antigravity rufen dieselben Werkzeuge über stdio auf.
 	Debug	Debug
 	DevCraft Processes & Stale MCP Workers	DevCraft-Prozesse und alte MCP-Worker
-	DevCraft is the local fleet cockpit: one window over the checkouts, the morning digest, and the port registry.	DevCraft ist das lokale Flottencockpit: ein Fenster ueber die Checkouts, den Morgenbericht und die Portliste.
+	DevCraft is the local fleet cockpit: one window over the checkouts, the morning digest, and the port registry.	DevCraft ist das lokale Flottencockpit: ein Fenster über die Checkouts, den Morgenbericht und die Portliste.
 	Doctor	Doctor
 	Done	Fertig
-	Due	Faellig
+	Due	Fällig
 	Expand all	Alle ausklappen
-	Extra instructions	Zusaetzliche Anweisungen
+	Extra instructions	Zusätzliche Anweisungen
 	Fleet refreshed	Flotte aktualisiert
 	Focus selected here	Auswahl hier fokussieren
 	Followers at each snapshot	Follower je Schnappschuss
 	From the morning digest. Refresh reads the checkout itself.	Aus dem Morgenbericht. Aktualisieren liest den Checkout selbst.
-	Git status is still arriving. The bars fill as each checkout is read.	Git-Status kommt noch. Die Balken fuellen sich, waehrend jeder Checkout gelesen wird.
+	Git status is still arriving. The bars fill as each checkout is read.	Git-Status kommt noch. Die Balken füllen sich, während jeder Checkout gelesen wird.
 	GitHub account	GitHub-Konto
-	GitHub keeps no follow dates, so each refresh adds one point.	GitHub speichert keine Follow-Daten, daher fuegt jede Aktualisierung einen Punkt hinzu.
-	Green across the watchlist.	Alles gruen in der Beobachtungsliste.
+	GitHub keeps no follow dates, so each refresh adds one point.	GitHub speichert keine Follow-Daten, daher fügt jede Aktualisierung einen Punkt hinzu.
+	Green across the watchlist.	Alles grün in der Beobachtungsliste.
 	I mean to build	Ich will bauen
-	Inspect processes	Prozesse pruefen
+	Inspect processes	Prozesse prüfen
 	It follows the checkout. A drag is refused.	Es folgt dem Checkout. Ein Ziehen wird abgelehnt.
 	Kill stale MCP workers	Alte MCP-Worker beenden
 	Listeners among registered ports	Listener unter den registrierten Ports
@@ -182,35 +182,35 @@
 	New:	Neu:
 	No CHANGELOG.md in this clone.	Kein CHANGELOG.md in diesem Klon.
 	No CI snapshot yet	Noch kein CI-Schnappschuss
-	No activity snapshot yet	Noch kein Aktivitaets-Schnappschuss
-	No next step in HANDOVER.md.	Kein naechster Schritt in HANDOVER.md.
-	No snapshots	Keine Schnappschuesse
-	No tree change against the checkout from 24 hours ago.	Keine Baum-Aenderung gegenueber dem Checkout von vor 24 Stunden.
+	No activity snapshot yet	Noch kein Aktivitäts-Schnappschuss
+	No next step in HANDOVER.md.	Kein nächster Schritt in HANDOVER.md.
+	No snapshots	Keine Schnappschüsse
+	No tree change against the checkout from 24 hours ago.	Keine Baum-Änderung gegenüber dem Checkout von vor 24 Stunden.
 	None of the known log folders had a file.	Keiner der bekannten Log-Ordner enthielt eine Datei.
 	None.	Keine.
 	Nothing open. A todo is a title, an optional day and an optional note. There is no calendar or notes page here.	Nichts offen. Ein Todo ist ein Titel, ein optionaler Tag und eine optionale Notiz. Kalender oder Notizseite gibt es hier nicht.
-	Open	Oeffnen
-	Open Blogs	Blogs oeffnen
-	Open a report	Bericht oeffnen
-	Open on GitHub	Auf GitHub oeffnen
-	Open report	Bericht oeffnen
-	Open workflows	Arbeitsablaeufe oeffnen
+	Open	Öffnen
+	Open Blogs	Blogs öffnen
+	Open a report	Bericht öffnen
+	Open on GitHub	Auf GitHub öffnen
+	Open report	Bericht öffnen
+	Open workflows	Arbeitsabläufe öffnen
 	OpenCode this week	OpenCode diese Woche
 	Pin	Anheften
-	Probe Docker again	Docker erneut pruefen
-	Probe again	Erneut pruefen
-	Probe daemon	Daemon pruefen
+	Probe Docker again	Docker erneut prüfen
+	Probe again	Erneut prüfen
+	Probe daemon	Daemon prüfen
 	Processes	Prozesse
 	Put selected on:	Auswahl setzen auf:
 	Queue an SOP	SOP einreihen
 	Read again	Erneut lesen
-	Reading GitHub through gh, about half a minute	GitHub wird ueber gh gelesen, etwa eine halbe Minute
+	Reading GitHub through gh, about half a minute	GitHub wird über gh gelesen, etwa eine halbe Minute
 	Reading git history and line counts.	Git-Historie und Zeilenzahlen werden gelesen.
 	Reading stats...	Statistiken werden gelesen...
 	Recent 24h	Letzte 24h
-	Refresh failed runs	Fehlgeschlagene Laeufe aktualisieren
+	Refresh failed runs	Fehlgeschlagene Läufe aktualisieren
 	Refresh from GitHub	Von GitHub aktualisieren
-	Refresh reads failed runs for the Setup watchlist with gh.	Aktualisieren liest fehlgeschlagene Laeufe fuer die Setup-Beobachtungsliste mit gh.
+	Refresh reads failed runs for the Setup watchlist with gh.	Aktualisieren liest fehlgeschlagene Läufe für die Setup-Beobachtungsliste mit gh.
 	Refresh reads two rolling 7-day windows from GitHub with gh.	Aktualisieren liest zwei rollierende 7-Tage-Fenster von GitHub mit gh.
 	Release	Freigeben
 	Release all claims	Alle Belegungen freigeben
@@ -218,25 +218,25 @@
 	Repository	Repository
 	Restart	Neu starten
 	Reveal folder	Ordner anzeigen
-	Reveal selected folder	Ausgewaehlten Ordner anzeigen
-	Rows appear as each checkout is read.	Zeilen erscheinen, waehrend jeder Checkout gelesen wird.
+	Reveal selected folder	Ausgewählten Ordner anzeigen
+	Rows appear as each checkout is read.	Zeilen erscheinen, während jeder Checkout gelesen wird.
 	Run	Starten
-	Running	Laeuft
+	Running	Läuft
 	Save transcripts	Transkripte speichern
 	Scan	Scannen
 	Scan again	Erneut scannen
 	Scan freshness	Frische scannen
 	Scanning craft checkouts	Craft-Checkouts werden gescannt
-	Select a checkout first	Zuerst einen Checkout waehlen
+	Select a checkout first	Zuerst einen Checkout wählen
 	Service name	Dienstname
-	Service: advanced-memory-mcp-daemon. Start it with NSSM when down; DevCraft never opens the DB directly.	Dienst: advanced-memory-mcp-daemon. Bei Ausfall mit NSSM starten; DevCraft oeffnet die DB nie direkt.
-	Set key	Schluessel setzen
+	Service: advanced-memory-mcp-daemon. Start it with NSSM when down; DevCraft never opens the DB directly.	Dienst: advanced-memory-mcp-daemon. Bei Ausfall mit NSSM starten; DevCraft öffnet die DB nie direkt.
+	Set key	Schlüssel setzen
 	Snapshot this repo	Dieses Repo sichern
 	Snapshot written	Schnappschuss geschrieben
-	Snooze 24 hours	24 Stunden spaeter erinnern
+	Snooze 24 hours	24 Stunden später erinnern
 	Stats	Statistiken
 	Task	Aufgabe
-	TaskCraft key	TaskCraft-Schluessel
+	TaskCraft key	TaskCraft-Schlüssel
 	Test connection	Verbindung testen
 	The Blogs page is off; it is not in the sidebar.	Die Blogs-Seite ist aus; sie steht nicht in der Seitenleiste.
 	The Lunch page is off; it is not in the sidebar.	Die Mittagessen-Seite ist aus; sie steht nicht in der Seitenleiste.
@@ -245,17 +245,17 @@
 	The first probe starts with the window.	Die erste Probe startet mit dem Fenster.
 	The full three-month history lives on the Blogs page.	Die volle Dreimonatshistorie liegt auf der Blogs-Seite.
 	The morning digest has no rows here.	Der Morgenbericht hat hier keine Zeilen.
-	The scheduler query is running.	Die Scheduler-Abfrage laeuft.
+	The scheduler query is running.	Die Scheduler-Abfrage läuft.
 	This task does not write a report file.	Diese Aufgabe schreibt keine Berichtsdatei.
 	This week vs last week	Diese Woche gegen letzte Woche
-	Today shows the digest totals, the live checkout state, and the reports already on disk. The git scan fills in the board as it finishes.	Heute zeigt die Berichtssummen, den Live-Checkout-Status und die bereits vorhandenen Berichte. Der Git-Scan fuellt das Board, waehrend er laeuft.
-	Todo added	Todo hinzugefuegt
+	Today shows the digest totals, the live checkout state, and the reports already on disk. The git scan fills in the board as it finishes.	Heute zeigt die Berichtssummen, den Live-Checkout-Status und die bereits vorhandenen Berichte. Der Git-Scan füllt das Board, während er läuft.
+	Todo added	Todo hinzugefügt
 	Todo moved	Todo verschoben
 	Workspace root, GitHub account, and which scans run. Same answers as first-run setup.	Arbeitsbereich, GitHub-Konto und welche Scans laufen. Dieselben Antworten wie bei der Ersteinrichtung.
-	Writes a request under .devcraft/workflows for the selected checkout.	Schreibt eine Anfrage unter .devcraft/workflows fuer den gewaehlten Checkout.
-	_upstream has no Storytold craft checkout.	_upstream enthaelt keinen Storytold-Craft-Checkout.
+	Writes a request under .devcraft/workflows for the selected checkout.	Schreibt eine Anfrage unter .devcraft/workflows für den gewählten Checkout.
+	_upstream has no Storytold craft checkout.	_upstream enthält keinen Storytold-Craft-Checkout.
 	devcraft-mcp --mcp	devcraft-mcp --mcp
 	last week	letzte Woche
-	open run	Lauf oeffnen
-	sc.exe query and restart. Nothing restarts until the button is pressed.	sc.exe abfragen und neu starten. Nichts startet neu, bis der Knopf gedrueckt wird.
+	open run	Lauf öffnen
+	sc.exe query and restart. Nothing restarts until the button is pressed.	sc.exe abfragen und neu starten. Nichts startet neu, bis der Knopf gedrückt wird.
 	this week	this week
