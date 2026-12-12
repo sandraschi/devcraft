@@ -9,6 +9,7 @@
 
 use super::mcp_config;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 /// One client column of the matrix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -340,6 +341,196 @@ pub fn build(clients: Vec<(Client, Vec<ServerEntry>)>, registry: &[String]) -> M
     }
 }
 
+/// Parse a client name as the tab and the tools spell it (`opencode`,
+/// `antigravity-ide`, `antigravity-cli`, `claude`, `claude desktop`,
+/// `cursor`; hyphens and spaces are equivalent, case does not matter).
+pub fn parse_client_name(name: &str) -> Option<Client> {
+    let norm = name.trim().to_ascii_lowercase().replace('-', " ");
+    match norm.as_str() {
+        "opencode" => Some(Client::OpenCode),
+        "antigravity ide" | "antigravity" => Some(Client::AntigravityIde),
+        "antigravity cli" => Some(Client::AntigravityCli),
+        "claude" | "claude desktop" => Some(Client::Claude),
+        "cursor" => Some(Client::Cursor),
+        _ => None,
+    }
+}
+
+/// Split a command line the way a shell would (double or single quotes
+/// group), for writing OpenCode's `command` arrays.
+fn split_argv(command: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut quote: Option<char> = None;
+    for c in command.chars() {
+        match (quote, c) {
+            (None, '"') | (None, '\'') => quote = Some(c),
+            (Some(q), c) if c == q => quote = None,
+            (None, c) if c.is_whitespace() => {
+                if !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+            }
+            _ => cur.push(c),
+        }
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+/// Render one normalized entry in a client's own shape (no `client` field,
+/// never `env` or full argument lists from elsewhere: only what the entry
+/// carries).
+pub fn render_entry(client: Client, entry: &ServerEntry) -> serde_json::Value {
+    let mut map = serde_json::Map::new();
+    match client {
+        Client::OpenCode => {
+            if entry.url.is_empty() {
+                map.insert("type".to_string(), "local".into());
+                let argv: Vec<serde_json::Value> = split_argv(&entry.command)
+                    .into_iter()
+                    .map(serde_json::Value::String)
+                    .collect();
+                map.insert("command".to_string(), serde_json::Value::Array(argv));
+            } else {
+                map.insert("type".to_string(), "remote".into());
+                map.insert(
+                    "url".to_string(),
+                    serde_json::Value::String(entry.url.clone()),
+                );
+            }
+            map.insert(
+                "enabled".to_string(),
+                serde_json::Value::Bool(!entry.disabled),
+            );
+        }
+        _ => {
+            if !entry.command.is_empty() {
+                map.insert(
+                    "command".to_string(),
+                    serde_json::Value::String(entry.command.clone()),
+                );
+            }
+            if !entry.url.is_empty() {
+                map.insert(
+                    "url".to_string(),
+                    serde_json::Value::String(entry.url.clone()),
+                );
+            }
+            map.insert(
+                "disabled".to_string(),
+                serde_json::Value::Bool(entry.disabled),
+            );
+        }
+    }
+    serde_json::Value::Object(map)
+}
+
+/// Navigate (creating) to the server map inside a client doc. OpenCode keeps
+/// its servers directly under `mcp` (or `mcp.servers`); the other four use
+/// a top-level `mcpServers` object.
+fn server_map_mut(
+    client: Client,
+    doc: &mut serde_json::Value,
+) -> Result<&mut serde_json::Map<String, serde_json::Value>, String> {
+    let obj = doc
+        .as_object_mut()
+        .ok_or_else(|| "the config is not a JSON object".to_string())?;
+    match client {
+        Client::OpenCode => {
+            let mcp = obj
+                .entry("mcp")
+                .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
+            let mcp_obj = mcp
+                .as_object_mut()
+                .ok_or_else(|| "the opencode mcp section is not an object".to_string())?;
+            for key in ["servers", "mcpServers"] {
+                if mcp_obj.contains_key(key) {
+                    return mcp_obj
+                        .get_mut(key)
+                        .and_then(|v| v.as_object_mut())
+                        .ok_or_else(|| format!("the opencode mcp.{key} section is not an object"));
+                }
+            }
+            Ok(mcp_obj)
+        }
+        _ => {
+            let servers = obj
+                .entry("mcpServers")
+                .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
+            servers
+                .as_object_mut()
+                .ok_or_else(|| "the mcpServers section is not an object".to_string())
+        }
+    }
+}
+
+/// The before/after for copying one server: `before` is `Null` when the
+/// target does not configure it yet. Nothing is written.
+pub fn copy_preview(
+    from_text: &str,
+    from: Client,
+    to_text: &str,
+    to: Client,
+    server: &str,
+) -> Result<(serde_json::Value, serde_json::Value), String> {
+    let found: Vec<ServerEntry> = parse_client(from, from_text)
+        .into_iter()
+        .filter(|e| e.server == server)
+        .collect();
+    let entry = found
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("{server} is not configured in {}", from.label()))?;
+    let mut to_doc: serde_json::Value = serde_json::from_str(to_text)
+        .unwrap_or_else(|_| serde_json::Value::Object(Default::default()));
+    let before = server_map_mut(to, &mut to_doc)
+        .ok()
+        .and_then(|map| map.get(server).cloned())
+        .unwrap_or(serde_json::Value::Null);
+    let after = render_entry(to, &entry);
+    Ok((before, after))
+}
+
+/// Backup a client file beside itself (`<name>.json.<stamp>.bak`) and write
+/// the new text through a temp file and a rename. Returns the backup path.
+pub fn backup_and_write(path: &Path, text: &str) -> Result<String, String> {
+    let stamp = chrono::Utc::now().format("%Y%m%d_%H%M%S").to_string();
+    let backup = if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+        path.with_file_name(format!("{name}.{stamp}.bak"))
+    } else {
+        return Err("not a file path".into());
+    };
+    if path.is_file() {
+        std::fs::copy(path, &backup).map_err(|e| e.to_string())?;
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())?;
+    Ok(backup.display().to_string())
+}
+
+/// Copy one server's rendered entry into the target doc text.
+pub fn copy_apply(
+    to_text: &str,
+    to: Client,
+    server: &str,
+    rendered: &serde_json::Value,
+) -> Result<String, String> {
+    let mut to_doc: serde_json::Value = serde_json::from_str(to_text)
+        .unwrap_or_else(|_| serde_json::Value::Object(Default::default()));
+    if !to_doc.is_object() {
+        return Err("the target config is not a JSON object".into());
+    }
+    server_map_mut(to, &mut to_doc)?.insert(server.to_string(), rendered.clone());
+    serde_json::to_string_pretty(&to_doc).map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -404,6 +595,67 @@ mod tests {
         let names = registry_names(r#"{"fleet": [{"id": "a"}, {"name": "b"}, {}]}"#);
         assert_eq!(names, vec!["a".to_string(), "b".to_string()]);
         assert!(registry_names("broken").is_empty());
+    }
+
+    #[test]
+    fn client_names_parse_loosely() {
+        assert_eq!(parse_client_name("opencode"), Some(Client::OpenCode));
+        assert_eq!(parse_client_name("Claude Desktop"), Some(Client::Claude));
+        assert_eq!(
+            parse_client_name("antigravity-cli"),
+            Some(Client::AntigravityCli)
+        );
+        assert_eq!(parse_client_name("nope"), None);
+    }
+
+    #[test]
+    fn renders_match_each_client_shape() {
+        let entry = ServerEntry {
+            server: "x".into(),
+            client: String::new(),
+            command: "uv run x".into(),
+            url: String::new(),
+            disabled: false,
+            missing_exe: false,
+        };
+        let oc = render_entry(Client::OpenCode, &entry);
+        assert_eq!(oc["type"], "local");
+        assert_eq!(oc["command"][1], "run");
+        assert_eq!(oc["enabled"], true);
+        let remote = ServerEntry {
+            url: "http://127.0.0.1:1/mcp".into(),
+            command: String::new(),
+            ..entry.clone()
+        };
+        assert_eq!(render_entry(Client::OpenCode, &remote)["type"], "remote");
+        let claude = render_entry(Client::Claude, &entry);
+        assert_eq!(claude["command"], "uv run x");
+        assert_eq!(claude["disabled"], false);
+        assert!(claude.get("env").is_none());
+    }
+
+    #[test]
+    fn copy_preview_then_apply() {
+        let from =
+            r#"{"mcp": {"x": {"type": "local", "command": ["uv", "run", "x"], "enabled": true}}}"#;
+        let (before, after) = copy_preview(
+            from,
+            Client::OpenCode,
+            r#"{"mcpServers": {}}"#,
+            Client::Cursor,
+            "x",
+        )
+        .unwrap();
+        assert!(before.is_null());
+        assert_eq!(after["command"], "uv run x");
+        let applied = copy_apply(r#"{"mcpServers": {}}"#, Client::Cursor, "x", &after).unwrap();
+        let doc: serde_json::Value = serde_json::from_str(&applied).unwrap();
+        assert_eq!(doc["mcpServers"]["x"]["command"], "uv run x");
+        // Overwriting shows the before value.
+        let (before, _) =
+            copy_preview(from, Client::OpenCode, &applied, Client::Cursor, "x").unwrap();
+        assert_eq!(before["command"], "uv run x");
+        assert!(copy_preview(from, Client::OpenCode, "{}", Client::Cursor, "missing").is_err());
     }
 
     #[test]

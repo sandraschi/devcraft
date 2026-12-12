@@ -1,4 +1,6 @@
-//! OpenCode 2.x sessions, transcripts, search and cost, read-only.
+//! OpenCode 2.x sessions, transcripts, search and cost, read-only — plus
+//! the Phase 4 write actions, which shell out to the `opencode` CLI the
+//! same way DevCraft shells out to `gh`.
 //!
 //! Tables: `session_v2`, `session_message`, `session_part`. A 2.x database
 //! still holds the 1.x tables `session` / `message` / `part`, frozen at the
@@ -462,6 +464,17 @@ pub fn search(
 /// (`opencode -s <id> <directory>`). The id must look like an OpenCode id,
 /// so nothing odd ever reaches the command line.
 pub fn resume_args(id: &str, directory: &str) -> Result<Vec<String>, String> {
+    check_id(id)?;
+    let mut args = vec!["-s".to_string(), id.to_string()];
+    if !directory.trim().is_empty() {
+        args.push(directory.to_string());
+    }
+    Ok(args)
+}
+
+/// A session id is letters, digits, `_` and `-`, at most 64 chars: anything
+/// else never reaches the `opencode` command line.
+pub fn check_id(id: &str) -> Result<(), String> {
     let ok = !id.is_empty()
         && id.len() <= 64
         && id
@@ -470,11 +483,114 @@ pub fn resume_args(id: &str, directory: &str) -> Result<Vec<String>, String> {
     if !ok {
         return Err(format!("not an OpenCode session id: {id}"));
     }
-    let mut args = vec!["-s".to_string(), id.to_string()];
-    if !directory.trim().is_empty() {
-        args.push(directory.to_string());
+    Ok(())
+}
+
+/// Arguments for `opencode api PATCH /api/session/<id>` with a JSON body.
+/// Only `title` and `archived` are settable; anything else is refused.
+pub fn session_update_args(
+    id: &str,
+    title: Option<&str>,
+    archived: Option<bool>,
+) -> Result<Vec<String>, String> {
+    check_id(id)?;
+    let mut body = serde_json::Map::new();
+    if let Some(title) = title.map(str::trim).filter(|t| !t.is_empty()) {
+        if title.chars().count() > 200 {
+            return Err("the title holds 200 characters at most".into());
+        }
+        body.insert(
+            "title".to_string(),
+            serde_json::Value::String(title.to_string()),
+        );
     }
-    Ok(args)
+    if let Some(archived) = archived {
+        body.insert("archived".to_string(), serde_json::Value::Bool(archived));
+    }
+    if body.is_empty() {
+        return Err("nothing to change: pass a title, archived, or both".into());
+    }
+    Ok(vec![
+        "api".to_string(),
+        "PATCH".to_string(),
+        format!("/api/session/{id}"),
+        "--data".to_string(),
+        serde_json::Value::Object(body).to_string(),
+    ])
+}
+
+/// Arguments for `opencode session delete <id>` (plus its child sessions).
+pub fn session_delete_args(id: &str) -> Result<Vec<String>, String> {
+    check_id(id)?;
+    Ok(vec![
+        "session".to_string(),
+        "delete".to_string(),
+        id.to_string(),
+    ])
+}
+
+/// Arguments for `opencode service start`.
+pub fn service_start_args() -> Vec<String> {
+    vec!["service".to_string(), "start".to_string()]
+}
+
+/// How long a CLI call may take before it counts as hung.
+const CLI_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Run the `opencode` CLI and return its stdout. Stderr (capped) becomes the
+/// error; when the background service is not answering, the error says how
+/// to start it. Never touches the database.
+pub fn run_cli(args: &[String]) -> Result<String, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let args = args.to_vec();
+    std::thread::spawn(move || {
+        let mut cmd = std::process::Command::new("opencode");
+        cmd.args(&args);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let _ = tx.send(cmd.output());
+    });
+    let output = match rx.recv_timeout(CLI_TIMEOUT) {
+        Ok(Ok(output)) => output,
+        Ok(Err(e)) => return Err(format!("opencode did not run: {e}")),
+        Err(_) => return Err("opencode took over 60 seconds; is its service wedged?".into()),
+    };
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if output.status.success() {
+        return Ok(stdout.trim().to_string());
+    }
+    let mut detail: String = stderr.trim().chars().take(400).collect();
+    if detail.is_empty() {
+        detail = format!("exit {}", output.status);
+    }
+    if is_service_down(&detail) {
+        return Err(format!(
+            "the OpenCode background service is not answering ({detail}). Start it with `opencode service start`."
+        ));
+    }
+    Err(detail)
+}
+
+/// The CLI cannot reach its background service: connection refused, no
+/// server there, or the http client giving up.
+fn is_service_down(detail: &str) -> bool {
+    let lower = detail.to_ascii_lowercase();
+    [
+        "connection refused",
+        "econnrefused",
+        "failed to connect",
+        "could not connect",
+        "no connection could be made",
+        "fetch failed",
+        "network unreachable",
+        "no such host",
+    ]
+    .iter()
+    .any(|w| lower.contains(w))
 }
 
 fn local_day(ms: i64) -> String {
@@ -908,6 +1024,36 @@ mod tests {
         assert_eq!(resume_args("ses_a", "").unwrap(), vec!["-s", "ses_a"]);
         assert!(resume_args("ses_a & calc", "").is_err());
         assert!(resume_args("", "/x").is_err());
+    }
+
+    #[test]
+    fn update_delete_and_service_args() {
+        let update = session_update_args("ses_1", Some("New title"), Some(true)).unwrap();
+        assert_eq!(&update[..3], ["api", "PATCH", "/api/session/ses_1"]);
+        let body: serde_json::Value = serde_json::from_str(&update[4]).unwrap();
+        assert_eq!(body["title"], "New title");
+        assert_eq!(body["archived"], true);
+        let archived_only = session_update_args("ses_1", None, Some(false)).unwrap();
+        let body: serde_json::Value = serde_json::from_str(&archived_only[4]).unwrap();
+        assert!(body.get("title").is_none());
+        assert!(session_update_args("ses_1", None, None).is_err());
+        assert!(session_update_args("ses 1", Some("x"), None).is_err());
+        assert_eq!(
+            session_delete_args("ses_1").unwrap(),
+            vec!["session", "delete", "ses_1"]
+        );
+        assert!(session_delete_args("ses 1").is_err());
+        assert_eq!(service_start_args(), vec!["service", "start"]);
+    }
+
+    #[test]
+    fn service_down_is_recognized() {
+        assert!(is_service_down("fetch failed"));
+        assert!(is_service_down(
+            "Error: connect ECONNREFUSED 127.0.0.1:28894"
+        ));
+        assert!(!is_service_down("session not found"));
+        assert!(!is_service_down(""));
     }
 
     #[test]

@@ -11,7 +11,8 @@ const INDEX_BUDGET: Duration = Duration::from_secs(20);
 const DAY_MS: i64 = 86_400_000;
 use serde_json::{json, Value};
 
-/// Tool names served by this module, all read-only.
+/// Tool names served by this module. The five write tools need
+/// `confirm=true`; everything else is read-only.
 pub const TOOLS: &[&str] = &[
     "devcraft_opencode_sessions",
     "devcraft_opencode_session",
@@ -22,6 +23,21 @@ pub const TOOLS: &[&str] = &[
     "devcraft_claude_sessions",
     "devcraft_agents_overview",
     "devcraft_mcp_matrix",
+    "devcraft_opencode_session_update",
+    "devcraft_opencode_session_delete",
+    "devcraft_agy_skill_install",
+    "devcraft_agy_skill_delete",
+    "devcraft_mcp_copy_server",
+];
+
+/// Write tools: excluded from `is_read_only`, so the chat dock asks Allow
+/// once, and they need `confirm=true` on top.
+pub const WRITE_TOOLS: &[&str] = &[
+    "devcraft_opencode_session_update",
+    "devcraft_opencode_session_delete",
+    "devcraft_agy_skill_install",
+    "devcraft_agy_skill_delete",
+    "devcraft_mcp_copy_server",
 ];
 
 pub fn handles(name: &str) -> bool {
@@ -29,7 +45,7 @@ pub fn handles(name: &str) -> bool {
 }
 
 pub fn is_read_only(name: &str) -> bool {
-    handles(name)
+    handles(name) && !WRITE_TOOLS.contains(&name)
 }
 
 /// A number given as a JSON number or as a numeric string (`--args limit=5`).
@@ -61,6 +77,41 @@ fn text(args: &Value, key: &str) -> Option<String> {
 
 fn now_ms() -> i64 {
     chrono::Utc::now().timestamp_millis()
+}
+
+/// A flag that may be absent: true, false, or not given.
+fn opt_flag(args: &Value, key: &str) -> Option<bool> {
+    match args.get(key)? {
+        Value::Bool(b) => Some(*b),
+        Value::String(s) => match s.trim().to_ascii_lowercase().as_str() {
+            "true" | "1" | "yes" => Some(true),
+            "false" | "0" | "no" => Some(false),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Write tools need an explicit `confirm=true`: changing agent state is
+/// never a default.
+fn require_confirm(args: &Value) -> Result<(), String> {
+    if flag(args, "confirm") {
+        Ok(())
+    } else {
+        Err("confirm=true is required: this tool changes agent state".into())
+    }
+}
+
+/// The client config file for one MCP matrix client.
+fn client_config_path(paths: &AgentPaths, client: super::mcp_matrix::Client) -> std::path::PathBuf {
+    use super::mcp_matrix::Client;
+    match client {
+        Client::OpenCode => paths.opencode_config.clone(),
+        Client::AntigravityIde => paths.agy_mcp_config(),
+        Client::AntigravityCli => paths.agy_cli_mcp_config.clone(),
+        Client::Claude => paths.claude_desktop_config.clone(),
+        Client::Cursor => paths.cursor_mcp.clone(),
+    }
 }
 
 /// Run one Agents tool against the agent stores found by `paths`. Each tool
@@ -255,6 +306,83 @@ pub fn call(name: &str, args: &Value, paths: &AgentPaths) -> Result<Value, Strin
             }
             Ok(serde_json::to_value(&matrix).map_err(|e| e.to_string())?)
         }
+        "devcraft_opencode_session_update" => {
+            require_confirm(args)?;
+            let id = text(args, "id").ok_or("id is required")?;
+            let title = text(args, "title");
+            let archived = opt_flag(args, "archived");
+            let out = opencode::run_cli(&opencode::session_update_args(
+                &id,
+                title.as_deref(),
+                archived,
+            )?)?;
+            Ok(json!({ "id": id, "updated": out }))
+        }
+        "devcraft_opencode_session_delete" => {
+            require_confirm(args)?;
+            let id = text(args, "id").ok_or("id is required")?;
+            let out = opencode::run_cli(&opencode::session_delete_args(&id)?)?;
+            Ok(json!({ "id": id, "deleted": out }))
+        }
+        "devcraft_agy_skill_install" => {
+            require_confirm(args)?;
+            let repo = text(args, "repo").ok_or("repo is required")?;
+            let name = text(args, "name");
+            let skill = antigravity::skill_install(
+                &paths.agy_skills_dir(),
+                &paths.agents_dir.join(".skill-lock.json"),
+                &repo,
+                name.as_deref(),
+            )?;
+            Ok(json!({ "installed": skill }))
+        }
+        "devcraft_agy_skill_delete" => {
+            require_confirm(args)?;
+            let name = text(args, "name").ok_or("name is required")?;
+            let trash = antigravity::skill_delete(
+                &paths.agy_skills_dir(),
+                &paths.agents_dir.join(".skill-lock.json"),
+                &name,
+            )?;
+            Ok(json!({ "name": name, "moved_to": trash }))
+        }
+        "devcraft_mcp_copy_server" => {
+            let server = text(args, "server").ok_or("server is required")?;
+            let from = text(args, "from").ok_or("from is required")?;
+            let to = text(args, "to").ok_or("to is required")?;
+            let from_client = super::mcp_matrix::parse_client_name(&from)
+                .ok_or_else(|| format!("unknown client: {from}"))?;
+            let to_client = super::mcp_matrix::parse_client_name(&to)
+                .ok_or_else(|| format!("unknown client: {to}"))?;
+            if from_client == to_client {
+                return Err("from and to are the same client".into());
+            }
+            let from_path = client_config_path(paths, from_client);
+            let to_path = client_config_path(paths, to_client);
+            let from_text = read_config(&from_path);
+            let to_text = read_config(&to_path);
+            let (before, after) = super::mcp_matrix::copy_preview(
+                &from_text,
+                from_client,
+                &to_text,
+                to_client,
+                &server,
+            )?;
+            if !flag(args, "confirm") {
+                return Ok(json!({
+                    "server": server, "from": from, "to": to,
+                    "applied": false, "before": before, "after": after,
+                    "note": "preview only: pass confirm=true to back up the target and write",
+                }));
+            }
+            let applied = super::mcp_matrix::copy_apply(&to_text, to_client, &server, &after)?;
+            let backup = super::mcp_matrix::backup_and_write(&to_path, &applied)?;
+            Ok(json!({
+                "server": server, "from": from, "to": to,
+                "applied": true, "backup": backup,
+                "before": before, "after": after,
+            }))
+        }
         other => Err(format!("unknown agents tool: {other}")),
     }
 }
@@ -350,6 +478,45 @@ pub fn specs() -> Vec<ToolSpec> {
             "Every MCP server against the five client configs (OpenCode, Antigravity IDE/CLI, Claude Desktop, Cursor), with drift and missing-executable findings, read-only",
             vec![("server", "Only one server. Empty lists all.")],
         ),
+        (
+            "devcraft_opencode_session_update",
+            "Rename (title) and/or archive an OpenCode session through its CLI. Needs confirm=true.",
+            vec![
+                ("id", "Session id"),
+                ("title", "New title (max 200 chars)"),
+                ("archived", "true to archive, false to unarchive"),
+                ("confirm", "true to change"),
+            ],
+        ),
+        (
+            "devcraft_opencode_session_delete",
+            "Delete an OpenCode session and its child sessions through its CLI. Needs confirm=true.",
+            vec![("id", "Session id"), ("confirm", "true to delete")],
+        ),
+        (
+            "devcraft_agy_skill_install",
+            "Install an Antigravity skill from a GitHub repo URL (shallow clone, SKILL.md at the top). Needs confirm=true.",
+            vec![
+                ("repo", "https GitHub URL of the skill repo"),
+                ("name", "Folder name. Empty derives it from the URL."),
+                ("confirm", "true to install"),
+            ],
+        ),
+        (
+            "devcraft_agy_skill_delete",
+            "Delete an Antigravity skill: moves its folder to _to_delete and drops its lock entry. Needs confirm=true.",
+            vec![("name", "Skill folder name"), ("confirm", "true to delete")],
+        ),
+        (
+            "devcraft_mcp_copy_server",
+            "Copy one MCP server entry from one client config to another. Without confirm it only previews before/after; with confirm=true it backs the target up and writes. Never touches the fleet registry.",
+            vec![
+                ("server", "Server name"),
+                ("from", "opencode, antigravity-ide, antigravity-cli, claude or cursor"),
+                ("to", "opencode, antigravity-ide, antigravity-cli, claude or cursor"),
+                ("confirm", "true to write (backup first)"),
+            ],
+        ),
     ]
 }
 
@@ -429,7 +596,62 @@ mod tests {
     fn specs_cover_every_tool() {
         let names: Vec<&str> = specs().iter().map(|s| s.0).collect();
         assert_eq!(names, TOOLS);
-        assert!(TOOLS.iter().all(|t| is_read_only(t)));
+        for tool in super::WRITE_TOOLS {
+            assert!(super::handles(tool));
+            assert!(!super::is_read_only(tool), "{tool}");
+        }
+        assert!(
+            TOOLS.iter().filter(|t| super::is_read_only(t)).count() + super::WRITE_TOOLS.len()
+                == TOOLS.len()
+        );
+    }
+
+    #[test]
+    fn write_tools_need_confirm_and_validate_first() {
+        let paths =
+            AgentPaths::from_env(|k: &str| (k == "HOME").then(|| "/nonexistent-home".to_string()));
+        // No confirm, no call: validation happens before any CLI runs.
+        let err = super::call(
+            "devcraft_opencode_session_update",
+            &json!({"id": "s1", "title": "x"}),
+            &paths,
+        )
+        .unwrap_err();
+        assert!(err.contains("confirm"), "{err}");
+        // Bad ids are refused without touching the CLI.
+        let err = super::call(
+            "devcraft_opencode_session_delete",
+            &json!({"id": "s 1", "confirm": true}),
+            &paths,
+        )
+        .unwrap_err();
+        assert!(err.contains("session id"), "{err}");
+        let err = super::call(
+            "devcraft_agy_skill_install",
+            &json!({"repo": "ftp://x/y", "confirm": true}),
+            &paths,
+        )
+        .unwrap_err();
+        assert!(err.contains("https"), "{err}");
+        assert!(super::call(
+            "devcraft_agy_skill_delete",
+            &json!({"name": "../x", "confirm": true}),
+            &paths
+        )
+        .unwrap_err()
+        .contains("no such skill"));
+        assert!(super::call(
+            "devcraft_mcp_copy_server",
+            &json!({"server": "a", "from": "nope", "to": "cursor"}),
+            &paths
+        )
+        .unwrap_err()
+        .contains("unknown client"));
+        // Write tools are not read-only.
+        for tool in super::WRITE_TOOLS {
+            assert!(super::handles(tool));
+            assert!(!super::is_read_only(tool), "{tool}");
+        }
     }
 
     #[test]
@@ -463,6 +685,64 @@ mod tests {
             matrix["servers"].as_array().unwrap().len()
         );
         assert!(matrix["findings"].as_array().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mcp_copy_previews_then_writes_with_backup() {
+        let dir =
+            std::env::temp_dir().join(format!("devcraft-agents-tools-copy-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let oc_dir = dir.join(".config").join("opencode");
+        std::fs::create_dir_all(&oc_dir).unwrap();
+        std::fs::write(
+            oc_dir.join("opencode.json"),
+            r#"{"mcp": {"demo": {"type": "local", "command": ["uv", "run", "x"], "enabled": true}}}"#,
+        )
+        .unwrap();
+        let cursor_dir = dir.join(".cursor");
+        std::fs::create_dir_all(&cursor_dir).unwrap();
+        std::fs::write(cursor_dir.join("mcp.json"), r#"{"mcpServers": {}}"#).unwrap();
+        let home_s = dir.display().to_string();
+        let paths = AgentPaths::from_env(|k: &str| match k {
+            "HOME" => Some(home_s.clone()),
+            _ => None,
+        });
+        // Preview only: nothing is written.
+        let preview = super::call(
+            "devcraft_mcp_copy_server",
+            &json!({"server": "demo", "from": "opencode", "to": "cursor"}),
+            &paths,
+        )
+        .unwrap();
+        assert_eq!(preview["applied"], false);
+        assert!(preview["before"].is_null());
+        assert_eq!(preview["after"]["command"], "uv run x");
+        assert!(preview["after"].get("env").is_none());
+        assert_eq!(
+            std::fs::read_to_string(cursor_dir.join("mcp.json")).unwrap(),
+            r#"{"mcpServers": {}}"#
+        );
+        // Same client twice is refused.
+        assert!(super::call(
+            "devcraft_mcp_copy_server",
+            &json!({"server": "demo", "from": "cursor", "to": "cursor", "confirm": true}),
+            &paths
+        )
+        .is_err());
+        // With confirm: backup beside the target, then the write.
+        let done = super::call(
+            "devcraft_mcp_copy_server",
+            &json!({"server": "demo", "from": "opencode", "to": "cursor", "confirm": true}),
+            &paths,
+        )
+        .unwrap();
+        assert_eq!(done["applied"], true);
+        assert!(std::path::Path::new(done["backup"].as_str().unwrap()).is_file());
+        let written: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(cursor_dir.join("mcp.json")).unwrap())
+                .unwrap();
+        assert_eq!(written["mcpServers"]["demo"]["command"], "uv run x");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -394,6 +394,260 @@ pub fn skill_body(skills_dir: &Path, name: &str) -> Result<String, String> {
     Ok(text.chars().take(SKILL_BODY_CAP).collect())
 }
 
+/// A skill folder name: letters, digits, `-` and `_`, at most 64 chars.
+fn skill_name_ok(name: &str) -> bool {
+    !name.trim().is_empty()
+        && name.len() <= 64
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+/// Resolve a skill name to its folder, refusing path escapes.
+fn skill_dir(skills_dir: &Path, name: &str) -> Result<std::path::PathBuf, String> {
+    if !skill_name_ok(name) || name.contains("..") {
+        return Err("no such skill".to_string());
+    }
+    let canonical_dir = skills_dir
+        .canonicalize()
+        .map_err(|_| "no such skill".to_string())?;
+    let path = skills_dir.join(name);
+    let canonical = path
+        .canonicalize()
+        .map_err(|_| "no such skill".to_string())?;
+    if !canonical.starts_with(&canonical_dir) {
+        return Err("no such skill".to_string());
+    }
+    Ok(canonical)
+}
+
+/// `20261212_154422` for backup and trash names.
+fn stamp() -> String {
+    chrono::Utc::now().format("%Y%m%d_%H%M%S").to_string()
+}
+
+/// Clone a repo (GitHub https, or a local path for tests) shallowly into
+/// `dest`, which must not exist yet.
+pub fn fetch_repo(url: &str, dest: &Path) -> Result<(), String> {
+    if dest.exists() {
+        return Err(format!("{} is in the way", dest.display()));
+    }
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let mut cmd = std::process::Command::new("git");
+    cmd.args(["clone", "--depth", "1", url]);
+    cmd.arg(dest);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let output = cmd.output().map_err(|e| format!("git did not run: {e}"))?;
+    if !output.status.success() {
+        let detail: String = String::from_utf8_lossy(&output.stderr)
+            .trim()
+            .chars()
+            .take(300)
+            .collect();
+        return Err(if detail.is_empty() {
+            "git clone failed".to_string()
+        } else {
+            detail
+        });
+    }
+    Ok(())
+}
+
+/// Install a skill from an already-fetched folder: find `SKILL.md` (top
+/// level or one level down), refuse when the target exists, copy it in, and
+/// record the lock file (timestamped backup first). Returns the new row.
+pub fn install_from_dir(
+    skills_dir: &Path,
+    lock_path: &Path,
+    fetched: &Path,
+    name: &str,
+    source_url: &str,
+) -> Result<Skill, String> {
+    if !skill_name_ok(name) {
+        return Err("no such skill".to_string());
+    }
+    let target = skills_dir.join(name);
+    if target.exists() {
+        return Err(format!("{name} is already installed"));
+    }
+    let src = find_skill_root(fetched)?;
+    std::fs::create_dir_all(skills_dir).map_err(|e| e.to_string())?;
+    copy_dir(&src, &target)?;
+    let mut lock = read_lock(lock_path);
+    let now = chrono::Utc::now().to_rfc3339();
+    let mut entry = serde_json::Map::new();
+    entry.insert(
+        "source".to_string(),
+        serde_json::Value::String(source_url.to_string()),
+    );
+    entry.insert(
+        "sourceType".to_string(),
+        serde_json::Value::String("github".to_string()),
+    );
+    entry.insert(
+        "sourceUrl".to_string(),
+        serde_json::Value::String(source_url.to_string()),
+    );
+    entry.insert(
+        "skillPath".to_string(),
+        serde_json::Value::String("SKILL.md".to_string()),
+    );
+    entry.insert(
+        "installedAt".to_string(),
+        serde_json::Value::String(now.clone()),
+    );
+    entry.insert("updatedAt".to_string(), serde_json::Value::String(now));
+    lock.as_object_mut()
+        .ok_or_else(|| "the lock file is not an object".to_string())?
+        .entry("skills")
+        .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()))
+        .as_object_mut()
+        .ok_or_else(|| "the lock file skills are not an object".to_string())?
+        .insert(name.to_string(), serde_json::Value::Object(entry));
+    write_lock(lock_path, &lock)?;
+    Ok(Skill {
+        name: name.to_string(),
+        source: source_url.to_string(),
+        source_type: "github".to_string(),
+        path: target.display().to_string(),
+        has_skill_md: true,
+        body_chars: 0,
+    })
+}
+
+/// Install a skill from a GitHub repo URL into the skills dir. The name
+/// comes from the caller or the repo's last path segment.
+pub fn skill_install(
+    skills_dir: &Path,
+    lock_path: &Path,
+    repo_url: &str,
+    name_override: Option<&str>,
+) -> Result<Skill, String> {
+    let url = repo_url.trim();
+    if !(url.starts_with("https://") || url.starts_with("file://")) {
+        return Err("the repo URL must be https (or file:// in tests)".into());
+    }
+    let name = match name_override.map(str::trim).filter(|n| !n.is_empty()) {
+        Some(name) => name.to_string(),
+        None => url
+            .trim_end_matches('/')
+            .rsplit('/')
+            .next()
+            .unwrap_or("")
+            .trim_end_matches(".git")
+            .to_string(),
+    };
+    if !skill_name_ok(&name) {
+        return Err(format!("not a skill name: {name}"));
+    }
+    let tmp = std::env::temp_dir().join(format!("devcraft-agy-skill-{}", stamp()));
+    fetch_repo(url, &tmp)?;
+    let installed = install_from_dir(skills_dir, lock_path, &tmp, &name, url);
+    let _ = std::fs::remove_dir_all(&tmp);
+    installed
+}
+
+/// Delete a skill: move its folder to `<skills>/_to_delete/<name>-<stamp>`
+/// and drop its lock entry (timestamped backup first). Returns the trash path.
+pub fn skill_delete(skills_dir: &Path, lock_path: &Path, name: &str) -> Result<String, String> {
+    let dir = skill_dir(skills_dir, name)?;
+    let trash = skills_dir.join("_to_delete");
+    std::fs::create_dir_all(&trash).map_err(|e| e.to_string())?;
+    let mut dest = trash.join(format!("{name}-{}", stamp()));
+    let mut n = 1;
+    while dest.exists() {
+        n += 1;
+        dest = trash.join(format!("{name}-{}-{n}", stamp()));
+    }
+    std::fs::rename(&dir, &dest).map_err(|e| e.to_string())?;
+    let lock = read_lock(lock_path);
+    if lock.get("skills").and_then(|s| s.get(name)).is_some() {
+        let mut lock = lock;
+        if let Some(skills) = lock.get_mut("skills").and_then(|s| s.as_object_mut()) {
+            skills.remove(name);
+        }
+        write_lock(lock_path, &lock)?;
+    }
+    Ok(dest.display().to_string())
+}
+
+/// `SKILL.md` at the top of the fetched tree, or in its single child folder.
+fn find_skill_root(fetched: &Path) -> Result<std::path::PathBuf, String> {
+    if fetched.join("SKILL.md").is_file() {
+        return Ok(fetched.to_path_buf());
+    }
+    let entries = std::fs::read_dir(fetched).map_err(|e| e.to_string())?;
+    let mut candidates = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() && path.join("SKILL.md").is_file() {
+            candidates.push(path);
+        }
+    }
+    if candidates.len() == 1 {
+        return Ok(candidates.remove(0));
+    }
+    Err("no SKILL.md at the top of the repo".into())
+}
+
+/// Copy a directory tree (files only; symlinks are skipped).
+fn copy_dir(src: &Path, dest: &Path) -> Result<(), String> {
+    for entry in walkdir::WalkDir::new(src)
+        .min_depth(1)
+        .into_iter()
+        .filter_map(Result::ok)
+    {
+        let relative = entry.path().strip_prefix(src).map_err(|e| e.to_string())?;
+        let target = dest.join(relative);
+        if entry.file_type().is_dir() {
+            std::fs::create_dir_all(&target).map_err(|e| e.to_string())?;
+        } else if entry.file_type().is_file() {
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+            }
+            std::fs::copy(entry.path(), &target).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn read_lock(lock_path: &Path) -> serde_json::Value {
+    std::fs::read_to_string(lock_path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_else(|| {
+            let mut root = serde_json::Map::new();
+            root.insert("version".to_string(), serde_json::Value::from(3));
+            root.insert(
+                "skills".to_string(),
+                serde_json::Value::Object(serde_json::Map::new()),
+            );
+            serde_json::Value::Object(root)
+        })
+}
+
+/// Write the lock file, keeping a timestamped backup of the previous one.
+fn write_lock(lock_path: &Path, lock: &serde_json::Value) -> Result<(), String> {
+    if lock_path.is_file() {
+        let backup = lock_path.with_extension(format!("json.{}.bak", stamp()));
+        std::fs::copy(lock_path, &backup).map_err(|e| e.to_string())?;
+    }
+    if let Some(parent) = lock_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let text = serde_json::to_string_pretty(lock).map_err(|e| e.to_string())?;
+    let tmp = lock_path.with_extension("json.tmp");
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, lock_path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// Count the IDE MCP servers against the ~50-tool budget. Credential blocks
 /// and argument lists never leave the file (see `mcp_config`).
 pub fn mcp_config(path: &Path) -> McpConfig {
@@ -547,6 +801,110 @@ mod tests {
         assert!(body.contains("Demo"));
         assert!(skill_body(&dir.join("skills"), "../lock").is_err());
         assert!(skill_body(&dir.join("skills"), "missing").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn install_and_delete_round_trip() {
+        let dir = std::env::temp_dir().join(format!(
+            "devcraft-agy-install-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let skills_dir = dir.join("skills");
+        let lock = dir.join(".skill-lock.json");
+        // A pre-existing lock file gets a backup on first write.
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&lock, r#"{"skills": {}}"#).unwrap();
+        let fetched = dir.join("fetched");
+        std::fs::create_dir_all(&fetched).unwrap();
+        std::fs::write(fetched.join("SKILL.md"), "# Demo skill").unwrap();
+        let skill = install_from_dir(
+            &skills_dir,
+            &lock,
+            &fetched,
+            "demo",
+            "https://example.com/r.git",
+        )
+        .unwrap();
+        assert_eq!(skill.name, "demo");
+        assert!(skills_dir.join("demo").join("SKILL.md").is_file());
+        let lock_text = std::fs::read_to_string(&lock).unwrap();
+        assert!(lock_text.contains("https://example.com/r.git"));
+        // Re-installing the same name refuses.
+        assert!(install_from_dir(
+            &skills_dir,
+            &lock,
+            &fetched,
+            "demo",
+            "https://example.com/r.git"
+        )
+        .is_err());
+        // Bad names never reach the disk.
+        assert!(install_from_dir(
+            &skills_dir,
+            &lock,
+            &fetched,
+            "../x",
+            "https://example.com/r.git"
+        )
+        .is_err());
+        // Delete moves the folder to trash and drops the lock entry.
+        let trash = skill_delete(&skills_dir, &lock, "demo").unwrap();
+        assert!(!skills_dir.join("demo").exists());
+        assert!(std::path::Path::new(&trash).is_dir());
+        assert!(!std::fs::read_to_string(&lock).unwrap().contains("demo"));
+        assert!(skill_delete(&skills_dir, &lock, "demo").is_err());
+        assert!(skill_delete(&skills_dir, &lock, "../x").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn clone_and_install_from_a_local_repo() {
+        let dir = std::env::temp_dir().join(format!(
+            "devcraft-agy-clone-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let origin = dir.join("origin");
+        std::fs::create_dir_all(&origin).unwrap();
+        let git = |args: &[&str]| {
+            let mut cmd = std::process::Command::new("git");
+            cmd.args(args).current_dir(&origin);
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                cmd.creation_flags(0x0800_0000);
+            }
+            let out = cmd.output().expect("git must run for this test");
+            assert!(
+                out.status.success(),
+                "{args:?}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        };
+        git(&["init"]);
+        std::fs::write(origin.join("SKILL.md"), "# Cloned").unwrap();
+        git(&["add", "SKILL.md"]);
+        git(&[
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "user.name=t",
+            "commit",
+            "-m",
+            "x",
+        ]);
+        let skills_dir = dir.join("skills");
+        let lock = dir.join(".skill-lock.json");
+        let url = format!("file://{}", origin.display()).replace('\\', "/");
+        let skill = skill_install(&skills_dir, &lock, &url, Some("cloned")).unwrap();
+        assert_eq!(skill.name, "cloned");
+        assert!(skills_dir.join("cloned").join("SKILL.md").is_file());
+        // A repo URL that is not https (and not a test file://) is refused.
+        assert!(skill_install(&skills_dir, &lock, "ftp://x/y.git", None).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
