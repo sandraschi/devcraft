@@ -39,9 +39,12 @@ macro_rules! tln {
 }
 
 mod agents_ui;
+mod antigravity_ui;
 mod blogs_ui;
 mod cards;
 mod chat_dock;
+mod claude_ui;
+mod cursor_ui;
 mod graphs_ui;
 mod inventory_ui;
 mod lunch_ui;
@@ -110,6 +113,17 @@ fn settings_db() -> PathBuf {
 
 fn num(value: Option<u32>) -> String {
     value.map(|n| n.to_string()).unwrap_or_else(|| "n/a".into())
+}
+
+/// 1_234_567 tokens to "1.2M", 987 to "987".
+fn compact_tokens(n: i64) -> String {
+    if n >= 1_000_000 {
+        format!("{:.1}M", n as f64 / 1_000_000.0)
+    } else if n >= 1_000 {
+        format!("{:.1}k", n as f64 / 1_000.0)
+    } else {
+        n.max(0).to_string()
+    }
 }
 
 /// Short byte size for the craft detail drawer (12.4 MB, 900 KB, 12 B).
@@ -275,6 +289,7 @@ impl DevApp {
         let lunch = lunch_ui::LunchPage::new(&pit.root);
         let blogs = blogs_ui::BlogsPage::new(&pit.root);
         let inventory = inventory_ui::InventoryPage::new(&pit.root);
+        let agents = agents_ui::AgentsPage::new(&pit.root);
         let folded = cards::Collapsed::load(&pit.root);
         Ok(DevApp {
             pit,
@@ -291,7 +306,7 @@ impl DevApp {
             services: services_ui::ServicesPage::default(),
             lunch,
             blogs,
-            agents: agents_ui::AgentsPage::new(),
+            agents,
             inventory,
             folded,
             todo_due: TodoDue::Today,
@@ -902,7 +917,13 @@ impl DevApp {
         });
         ui.add_space(6.0);
         let (pace, offset) = self.claude_pace();
-        claude_week_card(ui, &palette, &pace, offset);
+        let mut claude_refresh = false;
+        claude_week_card(ui, &palette, &pace, offset, &mut claude_refresh);
+        if claude_refresh {
+            // Drop the cached pace so the next frame re-reads the file.
+            self.claude_pace = None;
+            ui.ctx().request_repaint();
+        }
         ui.add_space(6.0);
         if self.agents.opencode.has_database() {
             self.agents.opencode.start();
@@ -921,8 +942,20 @@ impl DevApp {
                     ui.separator();
                     match self.agents.opencode.week() {
                         Some((sessions, cost)) => {
+                            let tokens = self
+                                .agents
+                                .opencode
+                                .week_tokens()
+                                .map(|(tin, tout)| {
+                                    format!(
+                                        ", {} in / {} out",
+                                        compact_tokens(tin),
+                                        compact_tokens(tout)
+                                    )
+                                })
+                                .unwrap_or_default();
                             ui.label(
-                                RichText::new(format!("{sessions} sessions, ${cost:.2}"))
+                                RichText::new(format!("{sessions} sessions, ${cost:.2}{tokens}"))
                                     .strong()
                                     .color(palette.text_primary),
                             );
@@ -934,6 +967,50 @@ impl DevApp {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button(tla!("Sessions")).clicked() {
                             self.agents.tab = agents_ui::Tab::OpenCode;
+                            f.goto(V_AGENTS);
+                        }
+                    });
+                });
+            });
+            ui.add_space(6.0);
+        }
+        if self.agents.agy.has_database() {
+            self.agents.agy.start();
+            if self.agents.agy.poll() {
+                ui.ctx().request_repaint_after(Duration::from_millis(300));
+            }
+            skins::skin_card(ui, &palette, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    skins::status_led(ui, palette.accent_a);
+                    ui.label(
+                        RichText::new(tla!("Antigravity this week"))
+                            .strong()
+                            .color(palette.text_primary),
+                    );
+                    ui.separator();
+                    match self.agents.agy.week() {
+                        Some((conversations, steps, busy)) => {
+                            let mut text = format!("{conversations} conversations, {steps} steps");
+                            if busy > 0 {
+                                text.push_str(&format!(", {busy} busy now"));
+                            }
+                            if let Some((count, over)) = self.agents.agy.mcp_budget() {
+                                text.push_str(&format!(
+                                    ", MCP {count}/{}{}",
+                                    devcraft_core::agents::antigravity::MCP_BUDGET,
+                                    if over { " over budget" } else { "" }
+                                ));
+                            }
+                            ui.label(RichText::new(text).strong().color(palette.text_primary));
+                        }
+                        None => {
+                            ui.spinner();
+                        }
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button(tla!("Sessions")).clicked() {
+                            self.agents.tab = agents_ui::Tab::Antigravity;
                             f.goto(V_AGENTS);
                         }
                     });
@@ -4020,12 +4097,14 @@ fn pace_bar(
 }
 
 /// Today's "Claude week" card: how far through the week, how much of the
-/// weekly limit is used, and whether that is ahead of an even burn.
+/// weekly limit is used, and whether that is ahead of an even burn. Sets
+/// `refresh` when the person asks for a fresh read of the snapshot file.
 fn claude_week_card(
     ui: &mut egui::Ui,
     palette: &skins::SkinPalette,
     pace: &devcraft_core::usage::Pace,
     offset: chrono::FixedOffset,
+    refresh: &mut bool,
 ) {
     use devcraft_core::usage::{format_remaining, verdict_text, Verdict};
     let tone = match pace.verdict {
@@ -4064,6 +4143,11 @@ fn claude_week_card(
                 ))
                 .color(palette.text_secondary),
             );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.small_button(tla!("Refresh")).clicked() {
+                    *refresh = true;
+                }
+            });
         });
         ui.add_space(4.0);
         pace_bar(
@@ -4721,6 +4805,12 @@ const COVERAGE: &[(&str, &str)] = &[
         "Agents page, OpenCode transcript drawer",
     ),
     ("devcraft_opencode_search", "Agents page, OpenCode search"),
+    (
+        "devcraft_agy_conversations",
+        "Agents page, Antigravity conversations",
+    ),
+    ("devcraft_agy_skills", "Agents page, Antigravity skills"),
+    ("devcraft_claude_sessions", "Agents page, Claude sessions"),
     (
         "devcraft_opencode_stats",
         "Agents page, OpenCode last 7 days; Today, OpenCode this week",
@@ -6088,7 +6178,8 @@ Repos scanned: 2
                         ui.ctx().set_visuals(craft_biz_ui::theme::visuals(true));
                         let palette = skins::SkinState::load("devcraft").palette();
                         let allowed = ui.max_rect().right();
-                        claude_week_card(ui, &palette, &shown, vienna());
+                        let mut refresh = false;
+                        claude_week_card(ui, &palette, &shown, vienna(), &mut refresh);
                         *sink.lock().unwrap() = ui.min_rect().right() - allowed;
                     });
                 harness.run_steps(3);

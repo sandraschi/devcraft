@@ -3,7 +3,7 @@
   "name": "devcraft",
   "display_name": "DevCraft",
   "version": "__VERSION__",
-  "description": "DevCraft MCP server (78 tools).",
+  "description": "DevCraft MCP server (81 tools).",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi"
@@ -340,6 +340,18 @@
     {
       "name": "devcraft_opencode_stats",
       "description": "OpenCode cost and tokens per day, top projects and models over the last N days, read-only"
+    },
+    {
+      "name": "devcraft_agy_conversations",
+      "description": "Antigravity conversations newest first, or full-text search with a query (titles and bodies, LIKE fallback), read-only"
+    },
+    {
+      "name": "devcraft_agy_skills",
+      "description": "Antigravity skills from ~/.agents/skills with their lock-file source; with a name, the SKILL.md body, read-only"
+    },
+    {
+      "name": "devcraft_claude_sessions",
+      "description": "Claude Code sessions newest first with token totals; with an id, one transcript, read-only"
     }
   ]
 }

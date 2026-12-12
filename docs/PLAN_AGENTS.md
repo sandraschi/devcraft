@@ -144,19 +144,21 @@ The Window > Chat dock runs read-only tools without asking and waits for Allow o
 
 ## Phase 2 - Antigravity and Claude read-only (1 day)
 
+Done 2026-12-12 (muse): 81 served tools; Today gains an Antigravity card (conversations, steps, busy now, MCP count vs budget) and OpenCode token totals, and the Claude week card grows a Refresh button.
+
 ### Task 2.1: Antigravity reader and tab
 **Files:** new `crates/devcraft-core/src/agents/antigravity.rs`
-- [ ] Conversations list, FTS search with LIKE fallback, skills list and SKILL.md read, MCP server count vs budget.
-- [ ] Tools `devcraft_agy_conversations`, `devcraft_agy_skills`; tab as specified.
+- [x] Conversations list, FTS search with LIKE fallback, skills list and SKILL.md read, MCP server count vs budget.
+- [x] Tools `devcraft_agy_conversations`, `devcraft_agy_skills`; tab as specified.
 
 ### Task 2.2: Claude reader and tab
 **Files:** new `crates/devcraft-core/src/agents/claude.rs`
-- [ ] JSONL transcript reader (streaming, skips malformed lines), project slug to directory mapping, session rows, transcript text.
-- [ ] Claude Desktop MCP server list plus error counts from the logs `ops` already finds.
-- [ ] Tool `devcraft_claude_sessions`; tab with the existing Claude week card at the top.
+- [x] JSONL transcript reader (streaming, skips malformed lines), project slug to directory mapping, session rows, transcript text.
+- [x] Claude Desktop MCP server list plus error counts from the logs `ops` already finds.
+- [x] Tool `devcraft_claude_sessions`; tab with the existing Claude week card at the top.
 
 ### Task 2.3: Cursor tab
-- [ ] `~/.cursor/mcp.json` servers, cursor-mcp inbox list with the message in the drawer, the D3 note.
+- [x] `~/.cursor/mcp.json` servers, cursor-mcp inbox list with the message in the drawer, the D3 note.
 
 ## Phase 3 - Cross-agent (1 day)
 

@@ -5,6 +5,9 @@
 //! readers come in later phases (docs/PLAN_AGENTS.md) and each tab says
 //! which one.
 
+use crate::antigravity_ui::AntigravityView;
+use crate::claude_ui::ClaudeView;
+use crate::cursor_ui::CursorView;
 pub use crate::opencode_ui::Action;
 use crate::opencode_ui::OpenCodeView;
 use craft_biz_ui::skins::SkinPalette;
@@ -12,6 +15,8 @@ use craft_biz_ui::theme::Tone;
 use craft_biz_ui::widgets;
 use devcraft_core::agents::{AgentPaths, Source};
 use eframe::egui::{self, RichText};
+#[cfg(test)]
+use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -63,12 +68,7 @@ impl Tab {
             Tab::Overview => {
                 "Per-agent activity, OpenCode cost this week, the Claude week and what is busy now arrive in Phase 3."
             }
-            Tab::OpenCode => return None,
-            Tab::Antigravity => "Conversations with full-text search, skills and the MCP tool budget arrive in Phase 2.",
-            Tab::Claude => "Claude Code sessions and Claude Desktop's MCP servers arrive in Phase 2.",
-            Tab::Cursor => {
-                "Cursor's MCP servers and the cursor-mcp inbox arrive in Phase 2. Spend and cloud agents are not read."
-            }
+            Tab::OpenCode | Tab::Antigravity | Tab::Claude | Tab::Cursor => return None,
             Tab::McpConfigs => {
                 "One grid of every MCP server against the five client configs, with drift findings, arrives in Phase 3."
             }
@@ -89,25 +89,36 @@ pub struct AgentsPage {
     pub tab: Tab,
     sources: Vec<Source>,
     pub opencode: OpenCodeView,
+    pub agy: AntigravityView,
+    claude: ClaudeView,
+    cursor: CursorView,
 }
 
 impl Default for AgentsPage {
     fn default() -> Self {
-        Self::new()
+        Self::with_paths_and_root(&AgentPaths::discover(), std::path::Path::new("."))
     }
 }
 
 impl AgentsPage {
-    pub fn new() -> Self {
-        Self::with_paths(&AgentPaths::discover())
+    pub fn new(root: &std::path::Path) -> Self {
+        Self::with_paths_and_root(&AgentPaths::discover(), root)
     }
 
-    /// Fixed paths for tests.
+    /// Fixed paths for tests (workspace root reads as the current dir).
+    #[cfg(test)]
     pub fn with_paths(paths: &AgentPaths) -> Self {
+        Self::with_paths_and_root(paths, &PathBuf::from("."))
+    }
+
+    fn with_paths_and_root(paths: &AgentPaths, root: &std::path::Path) -> Self {
         Self {
             tab: Tab::Overview,
             sources: paths.sources(),
             opencode: OpenCodeView::new(paths.clone()),
+            agy: AntigravityView::new(paths.clone()),
+            claude: ClaudeView::new(paths.clone(), root),
+            cursor: CursorView::new(paths.clone()),
         }
     }
 
@@ -138,6 +149,24 @@ impl AgentsPage {
             ui.add_space(8.0);
             self.sources_list(ui, palette, tab);
             return action;
+        }
+        if tab == Tab::Antigravity {
+            self.agy.ui(ui, palette);
+            ui.add_space(8.0);
+            self.sources_list(ui, palette, tab);
+            return None;
+        }
+        if tab == Tab::Claude {
+            self.claude.ui(ui, palette);
+            ui.add_space(8.0);
+            self.sources_list(ui, palette, tab);
+            return None;
+        }
+        if tab == Tab::Cursor {
+            self.cursor.ui(ui, palette);
+            ui.add_space(8.0);
+            self.sources_list(ui, palette, tab);
+            return None;
         }
         self.sources_list(ui, palette, tab);
         if let Some(coming) = tab.coming() {
@@ -223,8 +252,22 @@ mod tests {
     fn every_unbuilt_tab_says_what_is_coming() {
         for tab in Tab::ALL {
             match tab.coming() {
-                Some(text) => assert!(text.contains("Phase"), "{}", tab.label()),
-                None => assert_eq!(tab, Tab::OpenCode),
+                Some(text) => {
+                    assert!(text.contains("Phase"), "{}", tab.label());
+                    assert!(
+                        matches!(tab, Tab::Overview | Tab::McpConfigs),
+                        "{} is built but still says coming",
+                        tab.label()
+                    );
+                }
+                None => assert!(
+                    matches!(
+                        tab,
+                        Tab::OpenCode | Tab::Antigravity | Tab::Claude | Tab::Cursor
+                    ),
+                    "{} is built",
+                    tab.label()
+                ),
             }
         }
     }

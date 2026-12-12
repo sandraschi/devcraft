@@ -135,6 +135,15 @@ impl OpenCodeView {
         self.week.as_ref().map(|s| (s.sessions, s.cost))
     }
 
+    /// Input and output tokens over the last 7 days, once loaded.
+    pub fn week_tokens(&self) -> Option<(i64, i64)> {
+        self.week.as_ref().map(|s| {
+            let tin: i64 = s.days.iter().map(|d| d.tokens_input).sum();
+            let tout: i64 = s.days.iter().map(|d| d.tokens_output).sum();
+            (tin, tout)
+        })
+    }
+
     pub fn has_database(&self) -> bool {
         self.present()
     }
