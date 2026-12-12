@@ -27,11 +27,13 @@ M = 30.0  # Margin in pt
 
 
 def clean_md(text: str) -> str:
+    text = re.sub(r"\[!\[[^\]]*\]\([^)]+\)\]\([^)]+\)", "", text)  # linked badges
     text = re.sub(r"!\[[^\]]*\]\([^)]+\)", "", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
     text = re.sub(r"\*\*([^*]+)\*\*", r"\1", text)
     text = re.sub(r"\*([^*]+)\*", r"\1", text)
     text = re.sub(r"`([^`]+)`", r"\1", text)
+    text = re.sub(r"\\([\\`*_{}\[\]()#+\-.!$|])", r"\1", text)  # markdown escapes such as \$
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -91,14 +93,23 @@ def detect_title_and_tagline(repo: Path) -> tuple[str, str]:
             or not s
             or s.startswith("#")
             or s.startswith("![")
+            or s.startswith("[![")
             or s.startswith("<")
             or s.startswith(">")
             or s.startswith("|")
         ):
             continue
         cleaned = clean_md(s)
-        if cleaned.lower().startswith(
-            ("tell claude", "tell cursor", "installs the windows", "from a local checkout", "powershell ", "cargo ")
+        if cleaned.endswith(":") or cleaned.lower().startswith(
+            (
+                "tell claude",
+                "tell cursor",
+                "installs the windows",
+                "from a local checkout",
+                "or from a local checkout",
+                "powershell ",
+                "cargo ",
+            )
         ):
             continue
         if len(cleaned) >= 25:
@@ -183,14 +194,14 @@ def match_chapter_screenshot(ch_file: str, ch_title: str, shots: list[Path]) -> 
     for s in shots:
         if s.stem.lower() == ch_stem:
             return s
-    # Keyword & domain-alias overlap (e.g. audio/mixing -> console/4deck, skins/midi -> lcars/settings)
+    # Keyword & domain-alias overlap (e.g. audio/mixing -> console/4deck, skins/midi -> panel/settings)
     aliases = {
         "audio": ("console", "4deck", "battle", "mixer"),
         "mixing": ("console", "4deck", "battle"),
         "crates": ("crates", "crate", "split", "prep"),
-        "skins": ("lcars", "settings", "daylight"),
-        "midi": ("settings", "lcars", "console"),
-        "lighting": ("battle", "daylight", "lcars"),
+        "skins": ("panel", "settings", "daylight"),
+        "midi": ("settings", "panel", "console"),
+        "lighting": ("battle", "daylight", "panel"),
         "fleet": ("battle", "console", "split"),
         "organ": ("organ", "pipe"),
     }
