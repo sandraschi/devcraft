@@ -78,7 +78,7 @@ DevCraft includes a DJCraft-inspired skin engine (`crates/devcraft-app/src/skins
 | Upstream Storytold Tracker, Graphs, Ports, Services, Sandbox | Implemented | Read-only `_upstream` scan; `sc.exe` service control; confirmed sandbox |
 | Dev-focus QoL tools (focus, find, recent, reveal, doctor) | Implemented | One-call claim+pin+open; fuzzy find; recent commits; Explorer reveal; env check |
 | Memory page + read-only ADN connector | Implemented | Daemon health on `127.0.0.1:10732`, `adn_search` via streamable HTTP; never opens the DB |
-| Agents area: OpenCode, Antigravity, Claude, Cursor tabs (read-only) | Partial | Sessions, transcripts, search (OpenCode index-backed, Antigravity FTS with LIKE fallback), skills, MCP configs, Desktop log errors; 7 `devcraft_agy_*` / `devcraft_claude_sessions` tools; Overview and MCP-configs tabs arrive in Phase 3 |
+| Agents area: OpenCode, Antigravity, Claude, Cursor tabs (mostly read-only) | Partial | Sessions, transcripts, token totals, search (OpenCode index-backed, Antigravity FTS with LIKE fallback), skills, Desktop MCP log errors, 14-day Overview, MCP matrix with drift findings, newest-session board badges; 9 read-only `devcraft_*` tools plus 5 confirm-gated write tools (OpenCode rename/archive/delete, skill install/delete, MCP copy-server with backup) |
 | Local Ollama Chat Dock (`Ctrl+J`) & Bundled Skills | Implemented | Read-only tools auto-run; mutating tools require confirmation |
 | TaskCraft issue create/edit sync | Planned | Card keys are local labels in `.devcraft/tasks.json` |
 

@@ -78,6 +78,11 @@ pub struct OpenCodeView {
     transcript: Vec<Line>,
     transcript_rx: Option<Receiver<Result<Vec<Line>, String>>>,
     lookup_rx: Option<Receiver<Result<Option<SessionRow>, String>>>,
+    rename_open: bool,
+    rename_text: String,
+    confirm_delete: bool,
+    op_rx: Option<Receiver<Result<String, String>>>,
+    op_done: String,
     query: String,
     hits: Vec<Hit>,
     scope: String,
@@ -105,6 +110,11 @@ impl OpenCodeView {
             transcript: Vec::new(),
             transcript_rx: None,
             lookup_rx: None,
+            rename_open: false,
+            rename_text: String::new(),
+            confirm_delete: false,
+            op_rx: None,
+            op_done: String::new(),
             query: String::new(),
             hits: Vec::new(),
             scope: String::new(),
@@ -182,10 +192,27 @@ impl OpenCodeView {
         let id = row.id.clone();
         self.selected = Some(row);
         self.transcript.clear();
+        self.rename_open = false;
+        self.confirm_delete = false;
+        self.op_done.clear();
         self.transcript_rx = Some(spawn(move || {
             let conn = store::open_ro(&db)?;
             opencode::transcript(&conn, &id, 2000)
         }));
+    }
+
+    /// Run validated CLI args on a worker thread; validation errors land in
+    /// the note without spawning anything.
+    fn run_op(&mut self, args: Result<Vec<String>, String>) {
+        let args = match args {
+            Ok(args) => args,
+            Err(e) => {
+                self.note = e;
+                return;
+            }
+        };
+        self.op_done.clear();
+        self.op_rx = Some(spawn(move || opencode::run_cli(&args)));
     }
 
     fn open_session_id(&mut self, id: &str) {
@@ -267,6 +294,16 @@ impl OpenCodeView {
                 Err(e) => self.note = e,
             }
         }
+        if let Some(got) = take(&mut self.op_rx) {
+            match got {
+                Ok(line) => {
+                    self.op_done = line;
+                    self.load_sessions();
+                    self.load_stats();
+                }
+                Err(e) => self.note = e,
+            }
+        }
         if let Some(rx) = &self.search_rx {
             loop {
                 match rx.try_recv() {
@@ -296,6 +333,7 @@ impl OpenCodeView {
             || self.week_rx.is_some()
             || self.transcript_rx.is_some()
             || self.lookup_rx.is_some()
+            || self.op_rx.is_some()
             || self.search_rx.is_some()
     }
 
@@ -324,6 +362,18 @@ impl OpenCodeView {
                 );
                 if ui.small_button(tla!("Dismiss")).clicked() {
                     self.note.clear();
+                }
+            });
+        }
+        if self.note.contains("opencode service start") {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(tla!("The background service is not answering."))
+                        .color(palette.text_primary),
+                );
+                if widgets::primary(ui, &tla!("Start service")).clicked() {
+                    self.note.clear();
+                    self.run_op(Ok(opencode::service_start_args()));
                 }
             });
         }
@@ -567,10 +617,72 @@ impl OpenCodeView {
                 if !row.directory.is_empty() && ui.button(tla!("Reveal")).clicked() {
                     action = Some(Action::Reveal(row.directory.clone()));
                 }
+                if ui
+                    .button(if row.archived { "Unarchive" } else { "Archive" })
+                    .on_hover_text("Archive or unarchive through the OpenCode CLI")
+                    .clicked()
+                {
+                    self.run_op(opencode::session_update_args(
+                        &row.id,
+                        None,
+                        Some(!row.archived),
+                    ));
+                }
+                if ui.button(tla!("Rename")).clicked() {
+                    self.rename_open = !self.rename_open;
+                    self.rename_text = row.title.clone();
+                    self.confirm_delete = false;
+                }
+                let delete_label = if self.confirm_delete {
+                    "Confirm delete"
+                } else {
+                    "Delete"
+                };
+                if ui
+                    .button(delete_label)
+                    .on_hover_text("Delete the session and its child sessions (asks twice)")
+                    .clicked()
+                {
+                    if self.confirm_delete {
+                        self.confirm_delete = false;
+                        self.rename_open = false;
+                        if let Ok(args) = opencode::session_delete_args(&row.id) {
+                            self.run_op(Ok(args));
+                            close = true;
+                        }
+                    } else {
+                        self.confirm_delete = true;
+                        self.rename_open = false;
+                    }
+                }
                 if ui.button(tla!("Close")).clicked() {
                     close = true;
                 }
             });
+            if self.rename_open {
+                ui.horizontal_wrapped(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.rename_text)
+                            .hint_text("New title")
+                            .desired_width(240.0),
+                    );
+                    if widgets::primary(ui, &tla!("Apply")).clicked() {
+                        self.rename_open = false;
+                        self.confirm_delete = false;
+                        self.run_op(opencode::session_update_args(
+                            &row.id,
+                            Some(self.rename_text.trim()),
+                            None,
+                        ));
+                    }
+                });
+            }
+            if !self.op_done.is_empty() {
+                ui.add(
+                    egui::Label::new(RichText::new(&self.op_done).color(palette.text_secondary))
+                        .wrap(),
+                );
+            }
             ui.separator();
             if self.transcript_rx.is_some() {
                 ui.horizontal(|ui| {
@@ -613,6 +725,9 @@ impl OpenCodeView {
         if close {
             self.selected = None;
             self.transcript.clear();
+            self.rename_open = false;
+            self.confirm_delete = false;
+            self.op_done.clear();
         }
         action
     }

@@ -173,12 +173,14 @@ Done 2026-12-12 (muse): 83 served tools. The Agents page grows an Overview tab (
 - [x] `devcraft_agents_overview` built from the three readers (one cached index in memory, refreshed on page open and Reload, never during smoke).
 - [x] Overview tab; newest-session badge on Checkouts cards.
 
-## Phase 4 - Actions (1 day, only items approved under D4)
+## Phase 4 - Actions (1 day, D4 decided 2026-12-12: all items approved)
 
-- [ ] OpenCode rename / archive / unarchive via `opencode api` (PATCH `/api/session/{id}` with `title` or `archived`), delete via `opencode session delete <id>`. Confirm dialog for delete. If the background service is not running, say so and offer to start it with `opencode service start`.
-- [ ] Antigravity skill install from GitHub (git clone into a temp dir, copy, update lock file the way agy-mcp does) and delete (confirm, moves to a `_to_delete` folder first).
-- [ ] MCP copy-server: writes the target client file after a timestamped backup beside it, shows the diff before confirm. Never edits the fleet registry.
-- [ ] Write tools excluded from `tool_read_only`; Chat dock asks Allow once.
+Done 2026-12-12 (muse): 88 served tools. The five write tools need `confirm=true` on top of the chat dock asking Allow once; every file write keeps a timestamped backup; the fleet registry is never written.
+
+- [x] OpenCode rename / archive / unarchive via `opencode api` (PATCH `/api/session/{id}` with `title`/`archived`; verified flags against the 2.4.5 CLI), delete via `opencode session delete <id>`. Drawer buttons with two-step delete; a dead service offers `opencode service start`. Tools `devcraft_opencode_session_update`, `devcraft_opencode_session_delete`.
+- [x] Antigravity skill install from GitHub (shallow clone into a temp dir, SKILL.md at top or one level down, lock entry with timestamped backup) and delete (moves to `_to_delete`, drops the lock entry). Tools `devcraft_agy_skill_install`, `devcraft_agy_skill_delete`.
+- [x] MCP copy-server: preview shows before/after, Apply backs the target up beside it and writes; per-client shapes (OpenCode `type`/`command[]`/`url`/`enabled`, the other four `mcpServers`). Tool `devcraft_mcp_copy_server`. Never edits the fleet registry.
+- [x] Write tools excluded from `tool_read_only`; Chat dock asks Allow once.
 
 ## Phase 5 - Release (0.5 day)
 

@@ -3,7 +3,7 @@
   "name": "devcraft",
   "display_name": "DevCraft",
   "version": "__VERSION__",
-  "description": "DevCraft MCP server (83 tools).",
+  "description": "DevCraft MCP server (88 tools).",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi"
@@ -360,6 +360,26 @@
     {
       "name": "devcraft_mcp_matrix",
       "description": "Every MCP server against the five client configs (OpenCode, Antigravity IDE/CLI, Claude Desktop, Cursor), with drift and missing-executable findings, read-only"
+    },
+    {
+      "name": "devcraft_opencode_session_update",
+      "description": "Rename (title) and/or archive an OpenCode session through its CLI. Needs confirm=true."
+    },
+    {
+      "name": "devcraft_opencode_session_delete",
+      "description": "Delete an OpenCode session and its child sessions through its CLI. Needs confirm=true."
+    },
+    {
+      "name": "devcraft_agy_skill_install",
+      "description": "Install an Antigravity skill from a GitHub repo URL (shallow clone, SKILL.md at the top). Needs confirm=true."
+    },
+    {
+      "name": "devcraft_agy_skill_delete",
+      "description": "Delete an Antigravity skill: moves its folder to _to_delete and drops its lock entry. Needs confirm=true."
+    },
+    {
+      "name": "devcraft_mcp_copy_server",
+      "description": "Copy one MCP server entry from one client config to another. Without confirm it only previews before/after; with confirm=true it backs the target up and writes. Never touches the fleet registry."
     }
   ]
 }

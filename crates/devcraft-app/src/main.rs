@@ -4850,6 +4850,23 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_agents_overview", "Agents page, Overview"),
     ("devcraft_mcp_matrix", "Agents page, MCP configs"),
     (
+        "devcraft_opencode_session_update",
+        "Agents page, OpenCode rename and archive",
+    ),
+    (
+        "devcraft_opencode_session_delete",
+        "Agents page, OpenCode delete",
+    ),
+    (
+        "devcraft_agy_skill_install",
+        "Agents page, Antigravity skill install",
+    ),
+    (
+        "devcraft_agy_skill_delete",
+        "Agents page, Antigravity skill delete",
+    ),
+    ("devcraft_mcp_copy_server", "Agents page, MCP configs copy"),
+    (
         "devcraft_opencode_stats",
         "Agents page, OpenCode last 7 days; Today, OpenCode this week",
     ),

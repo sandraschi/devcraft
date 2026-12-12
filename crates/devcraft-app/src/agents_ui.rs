@@ -102,6 +102,11 @@ pub struct AgentsPage {
     overview_note: String,
     matrix: Option<devcraft_core::agents::mcp_matrix::Matrix>,
     matrix_filter: String,
+    copy_server: String,
+    copy_from: &'static str,
+    copy_to: &'static str,
+    copy_preview: Option<(String, String, String, String, String)>,
+    matrix_note: String,
 }
 
 impl Default for AgentsPage {
@@ -134,6 +139,11 @@ impl AgentsPage {
             overview_note: String::new(),
             matrix: None,
             matrix_filter: String::new(),
+            copy_server: String::new(),
+            copy_from: "opencode",
+            copy_to: "cursor",
+            copy_preview: None,
+            matrix_note: String::new(),
         }
     }
 
@@ -368,6 +378,10 @@ impl AgentsPage {
         if reload {
             self.matrix = Some(load_matrix());
         }
+        if !self.matrix_note.is_empty() {
+            ui.label(RichText::new(&self.matrix_note).color(palette.accent_warn));
+        }
+        self.copy_panel(ui, palette);
         let Some(matrix) = self.matrix.clone() else {
             return;
         };
@@ -437,6 +451,89 @@ impl AgentsPage {
                     .wrap(),
                 );
             }
+        }
+    }
+
+    /// Copy one server between client configs: preview shows before/after,
+    /// Apply writes behind a timestamped backup. Never touches the registry.
+    fn copy_panel(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
+        use devcraft_core::agents::mcp_matrix::Client;
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(tla!("Copy server")).color(palette.text_primary));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.copy_server)
+                    .hint_text("name")
+                    .desired_width(140.0),
+            );
+            egui::ComboBox::from_id_salt("mcp_copy_from")
+                .selected_text(self.copy_from)
+                .show_ui(ui, |ui| {
+                    for client in Client::ALL {
+                        ui.selectable_value(&mut self.copy_from, client.label(), client.label());
+                    }
+                });
+            ui.label(RichText::new("->").color(palette.text_secondary));
+            egui::ComboBox::from_id_salt("mcp_copy_to")
+                .selected_text(self.copy_to)
+                .show_ui(ui, |ui| {
+                    for client in Client::ALL {
+                        ui.selectable_value(&mut self.copy_to, client.label(), client.label());
+                    }
+                });
+            if ui.button(tla!("Preview")).clicked() {
+                match preview_copy(
+                    self.copy_server.trim(),
+                    self.copy_from,
+                    self.copy_to,
+                ) {
+                    Some(p) => {
+                        self.copy_preview = Some(p);
+                        self.matrix_note.clear();
+                    }
+                    None => {
+                        self.copy_preview = None;
+                        self.matrix_note = "Nothing to preview: the server name, or the source client, does not configure it.".into();
+                    }
+                }
+            }
+            let can_apply = match &self.copy_preview {
+                Some((server, from, to, _, _)) => {
+                    server == self.copy_server.trim() && *from == self.copy_from && *to == self.copy_to
+                }
+                None => false,
+            };
+            if ui
+                .add_enabled(can_apply, egui::Button::new(tla!("Apply")))
+                .on_hover_text("Back the target up, then write; preview first")
+                .clicked()
+            {
+                match apply_copy(
+                    self.copy_server.trim(),
+                    self.copy_from,
+                    self.copy_to,
+                ) {
+                    Ok(backup) => {
+                        self.matrix_note =
+                            format!("Wrote {} (backup {}).", self.copy_to, backup);
+                        self.copy_preview = None;
+                        self.matrix = Some(load_matrix());
+                    }
+                    Err(e) => self.matrix_note = e,
+                }
+            }
+        });
+        if let Some((_, _, _, before, after)) = &self.copy_preview {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(tla!("Before")).color(palette.text_secondary));
+                    ui.add(egui::Label::new(RichText::new(before).monospace().size(11.0)).wrap());
+                });
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(tla!("After")).color(palette.text_secondary));
+                    ui.add(egui::Label::new(RichText::new(after).monospace().size(11.0)).wrap());
+                });
+            });
         }
     }
 
@@ -554,6 +651,78 @@ fn cell_hover(cell: &devcraft_core::agents::mcp_matrix::ServerEntry) -> String {
         parts.push("executable not found".to_string());
     }
     parts.join("\n")
+}
+
+/// Read both client files and render the before/after for one server.
+/// Returns the key plus pretty-printed before/after, or nothing with the
+/// reason already resolved by the caller reading `matrix_note`.
+fn preview_copy(
+    server: &str,
+    from: &str,
+    to: &str,
+) -> Option<(String, String, String, String, String)> {
+    use devcraft_core::agents::{mcp_matrix, AgentPaths};
+    let paths = AgentPaths::discover();
+    let read = |p: &std::path::Path| std::fs::read_to_string(p).unwrap_or_default();
+    let from_client = mcp_matrix::parse_client_name(from)?;
+    let to_client = mcp_matrix::parse_client_name(to)?;
+    if from_client == to_client || server.trim().is_empty() {
+        return None;
+    }
+    let from_text = read(&config_path(&paths, from_client));
+    let to_text = read(&config_path(&paths, to_client));
+    let (before, after) =
+        mcp_matrix::copy_preview(&from_text, from_client, &to_text, to_client, server.trim())
+            .ok()?;
+    Some((
+        server.trim().to_string(),
+        from.to_string(),
+        to.to_string(),
+        pretty(&before),
+        pretty(&after),
+    ))
+}
+
+fn apply_copy(server: &str, from: &str, to: &str) -> Result<String, String> {
+    use devcraft_core::agents::{mcp_matrix, AgentPaths};
+    let paths = AgentPaths::discover();
+    let read = |p: &std::path::Path| std::fs::read_to_string(p).unwrap_or_default();
+    let from_client =
+        mcp_matrix::parse_client_name(from).ok_or_else(|| format!("unknown client: {from}"))?;
+    let to_client =
+        mcp_matrix::parse_client_name(to).ok_or_else(|| format!("unknown client: {to}"))?;
+    if from_client == to_client {
+        return Err("from and to are the same client".into());
+    }
+    let to_path = config_path(&paths, to_client);
+    let to_text = read(&to_path);
+    let from_text = read(&config_path(&paths, from_client));
+    let (_, after) =
+        mcp_matrix::copy_preview(&from_text, from_client, &to_text, to_client, server.trim())?;
+    let applied = mcp_matrix::copy_apply(&to_text, to_client, server.trim(), &after)?;
+    mcp_matrix::backup_and_write(&to_path, &applied)
+}
+
+fn config_path(
+    paths: &devcraft_core::agents::AgentPaths,
+    client: devcraft_core::agents::mcp_matrix::Client,
+) -> std::path::PathBuf {
+    use devcraft_core::agents::mcp_matrix::Client;
+    match client {
+        Client::OpenCode => paths.opencode_config.clone(),
+        Client::AntigravityIde => paths.agy_mcp_config(),
+        Client::AntigravityCli => paths.agy_cli_mcp_config.clone(),
+        Client::Claude => paths.claude_desktop_config.clone(),
+        Client::Cursor => paths.cursor_mcp.clone(),
+    }
+}
+
+fn pretty(value: &serde_json::Value) -> String {
+    if value.is_null() {
+        "(not configured)".to_string()
+    } else {
+        serde_json::to_string_pretty(value).unwrap_or_else(|_| "(unprintable)".to_string())
+    }
 }
 
 #[cfg(test)]

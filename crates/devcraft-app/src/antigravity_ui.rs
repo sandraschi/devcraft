@@ -42,6 +42,11 @@ pub struct AntigravityView {
     selected_skill: Option<Skill>,
     skill_body: String,
     skill_rx: Option<Receiver<Result<String, String>>>,
+    install_open: bool,
+    install_repo: String,
+    install_name: String,
+    confirm_delete: bool,
+    op_rx: Option<Receiver<Result<String, String>>>,
     selected: Option<Conversation>,
     note: String,
 }
@@ -65,6 +70,11 @@ impl AntigravityView {
             selected_skill: None,
             skill_body: String::new(),
             skill_rx: None,
+            install_open: false,
+            install_repo: String::new(),
+            install_name: String::new(),
+            confirm_delete: false,
+            op_rx: None,
             selected: None,
             note: String::new(),
         }
@@ -169,10 +179,20 @@ impl AntigravityView {
                 Err(e) => self.note = e,
             }
         }
+        if let Some(got) = Self::take(&mut self.op_rx) {
+            match got {
+                Ok(line) => {
+                    self.note = line;
+                    self.reload_skills();
+                }
+                Err(e) => self.note = e,
+            }
+        }
         self.convos_rx.is_some()
             || self.week_rx.is_some()
             || self.search_rx.is_some()
             || self.skill_rx.is_some()
+            || self.op_rx.is_some()
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
@@ -404,8 +424,52 @@ impl AntigravityView {
         }
     }
 
+    /// Re-read the skills list and lock after an install or delete.
+    fn reload_skills(&mut self) {
+        self.skills = antigravity::skills(
+            &self.paths.agy_skills_dir(),
+            &self.paths.agents_dir.join(".skill-lock.json"),
+        );
+        self.selected_skill = None;
+        self.skill_body.clear();
+        self.confirm_delete = false;
+    }
+
     fn inspector(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
         widgets::section(ui, &tla!("Skills"), Some(self.skills.len()));
+        if ui.button(tla!("Install skill")).clicked() {
+            self.install_open = !self.install_open;
+        }
+        if self.install_open {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.install_repo)
+                    .hint_text("https://github.com/org/skill-repo")
+                    .desired_width(ui.available_width().min(420.0)),
+            );
+            ui.add(
+                egui::TextEdit::singleline(&mut self.install_name)
+                    .hint_text("Folder name (empty takes the repo name)")
+                    .desired_width(ui.available_width().min(420.0)),
+            );
+            ui.horizontal_wrapped(|ui| {
+                if widgets::primary(ui, &tla!("Install")).clicked() {
+                    let skills = self.paths.agy_skills_dir();
+                    let lock = self.paths.agents_dir.join(".skill-lock.json");
+                    let repo = self.install_repo.trim().to_string();
+                    let name = Some(self.install_name.trim().to_string()).filter(|n| !n.is_empty());
+                    self.install_open = false;
+                    self.install_repo.clear();
+                    self.install_name.clear();
+                    self.op_rx = Some(spawn(move || {
+                        antigravity::skill_install(&skills, &lock, &repo, name.as_deref())
+                            .map(|skill| format!("Installed {} from {}.", skill.name, skill.source))
+                    }));
+                }
+                if self.op_rx.is_some() {
+                    ui.spinner();
+                }
+            });
+        }
         let mut open_skill = None;
         ScrollArea::vertical()
             .id_salt("agy_skills")
@@ -449,6 +513,7 @@ impl AntigravityView {
             self.selected_skill = Some(skill.clone());
             self.selected = None;
             self.skill_body.clear();
+            self.confirm_delete = false;
             let dir = self.paths.agy_skills_dir();
             let name = skill.name.clone();
             self.skill_rx = Some(spawn(move || antigravity::skill_body(&dir, &name)));
@@ -470,6 +535,32 @@ impl AntigravityView {
                     )
                     .wrap(),
                 );
+                ui.horizontal_wrapped(|ui| {
+                    let delete_label = if self.confirm_delete {
+                        "Confirm delete"
+                    } else {
+                        "Delete"
+                    };
+                    if ui
+                        .button(delete_label)
+                        .on_hover_text("Move the skill folder to _to_delete and drop its lock entry (asks twice)")
+                        .clicked()
+                    {
+                        if self.confirm_delete {
+                            self.confirm_delete = false;
+                            let skills = self.paths.agy_skills_dir();
+                            let lock = self.paths.agents_dir.join(".skill-lock.json");
+                            let name = skill.name.clone();
+                            self.op_rx = Some(spawn(move || {
+                                antigravity::skill_delete(&skills, &lock, &name).map(|trash| {
+                                    format!("Moved {name} to {trash}.")
+                                })
+                            }));
+                        } else {
+                            self.confirm_delete = true;
+                        }
+                    }
+                });
                 if self.skill_rx.is_some() {
                     ui.horizontal(|ui| {
                         ui.spinner();
