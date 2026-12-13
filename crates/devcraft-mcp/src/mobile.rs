@@ -209,7 +209,7 @@ fn css() -> &'static str {
      .top{display:flex;align-items:center;gap:8px}.top h1{flex:1}"
 }
 
-fn nav(token: &str, active: &str) -> String {
+fn nav(active: &str) -> String {
     let tabs = [
         ("today", "Today", "/"),
         ("board", "Board", "/board"),
@@ -220,24 +220,53 @@ fn nav(token: &str, active: &str) -> String {
     let mut out = String::from("<nav>");
     for (id, label, path) in tabs {
         let on = if id == active { " class=\"on\"" } else { "" };
-        out.push_str(&format!("<a{on} href=\"{path}?token={token}\">{label}</a>"));
+        out.push_str(&format!("<a{on} href=\"{path}\">{label}</a>"));
     }
     out.push_str("</nav>");
     out
 }
 
-fn shell(token: &str, active: &str, title: &str, body: &str, vars: &str) -> String {
+fn shell(active: &str, title: &str, body: &str, vars: &str) -> String {
     format!(
         "<!doctype html><html><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\
          <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\
          <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\
          <meta name=\"apple-mobile-web-app-title\" content=\"DevCraft\">\
-         <link rel=\"manifest\" href=\"/manifest.json\">\
+         <link rel=\"manifest\" href=\"/manifest.webmanifest\">\
+         <link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\">\
+         <meta name=\"theme-color\" content=\"#0b1220\">\
          <title>DevCraft {title}</title><style>{vars}{}</style></head>\
          <body>{body}{}</body></html>",
         css(),
-        nav(token, active),
+        nav(active),
+    )
+}
+
+/// Sign-in page: a password field the iPad can save, posting to `/login`.
+pub fn login_page(vars: &str, failed: bool) -> String {
+    let note = if failed {
+        "<div class=\"banner warn\">That token did not match.</div>"
+    } else {
+        ""
+    };
+    format!(
+        "<!doctype html><html><head><meta charset=\"utf-8\">\
+         <meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\
+         <meta name=\"apple-mobile-web-app-capable\" content=\"yes\">\
+         <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\">\
+         <meta name=\"apple-mobile-web-app-title\" content=\"DevCraft\">\
+         <meta name=\"theme-color\" content=\"#0b1220\">\
+         <link rel=\"manifest\" href=\"/manifest.webmanifest\">\
+         <link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\">\
+         <title>DevCraft sign in</title><style>{vars}{}</style></head>\
+         <body><h1>DevCraft</h1>{note}\
+         <div class=\"card\"><form method=\"post\" action=\"/login\">\
+         <p class=\"muted\">Paste the token from .devcraft/mobile.token on Goliath. Save it as a password and the iPad fills it in next time.</p>\
+         <input type=\"text\" name=\"username\" value=\"devcraft\" autocomplete=\"username\" readonly>\
+         <input type=\"password\" name=\"token\" placeholder=\"token\" autocomplete=\"current-password\" autocapitalize=\"off\" autocorrect=\"off\" required>\
+         <button type=\"submit\">Sign in</button></form></div></body></html>",
+        css()
     )
 }
 
@@ -281,13 +310,11 @@ fn scan_line(pit: &Cockpit) -> String {
 }
 
 /// Today: digest KPIs, reply/dirty/drift, todos preview.
-pub fn today(pit: &Cockpit, token: &str, open_todos: usize, vars: &str) -> String {
+pub fn today(pit: &Cockpit, open_todos: usize, vars: &str) -> String {
     let d = pit.digest();
     let stale = d.age_hours.is_some_and(|h| h > 26);
-    let mut body = format!(
-        "<div class=\"top\"><h1>Today</h1>\
-         <form method=\"post\" action=\"/api/refresh?token={token}\"><button class=\"ghost\" type=\"submit\">Refresh</button></form></div>"
-    );
+    let mut body = "<div class=\"top\"><h1>Today</h1>\
+         <form method=\"post\" action=\"/api/refresh\"><button class=\"ghost\" type=\"submit\">Refresh</button></form></div>".to_string();
     if !d.present {
         body.push_str(&format!(
             "<div class=\"banner warn\">No morning digest: {}</div>",
@@ -362,20 +389,16 @@ pub fn today(pit: &Cockpit, token: &str, open_todos: usize, vars: &str) -> Strin
         }
     }
     body.push_str(&scan_line(pit));
-    body.push_str(&format!(
-        "<p><a href=\"/todos?token={token}\">Open todos</a> · \
-         <a href=\"/board?token={token}\">Board</a> · \
-         <a href=\"/github?token={token}\">GitHub detail</a></p>"
-    ));
-    shell(token, "today", "Today", &body, vars)
+    body.push_str("<p><a href=\"/todos\">Open todos</a> · \
+         <a href=\"/board\">Board</a> · \
+         <a href=\"/github\">GitHub detail</a></p>");
+    shell("today", "Today", &body, vars)
 }
 
 /// Board: columns with cards.
-pub fn board(pit: &Cockpit, token: &str, vars: &str) -> String {
-    let mut body = format!(
-        "<div class=\"top\"><h1>Board</h1>\
-         <form method=\"post\" action=\"/api/refresh?token={token}\"><button class=\"ghost\" type=\"submit\">Refresh</button></form></div>"
-    );
+pub fn board(pit: &Cockpit, vars: &str) -> String {
+    let mut body = "<div class=\"top\"><h1>Board</h1>\
+         <form method=\"post\" action=\"/api/refresh\"><button class=\"ghost\" type=\"submit\">Refresh</button></form></div>".to_string();
     let cards = pit.cards();
     if cards.is_empty() {
         body.push_str("<div class=\"card\">No cards yet. The git scan is still running, or everything is quiet.</div>");
@@ -431,11 +454,11 @@ pub fn board(pit: &Cockpit, token: &str, vars: &str) -> String {
         body.push_str("</div>");
     }
     body.push_str(&scan_line(pit));
-    shell(token, "board", "Board", &body, vars)
+    shell("board", "Board", &body, vars)
 }
 
 /// Todos: full list with add/done/clear.
-pub fn todos(pit: &Cockpit, token: &str, vars: &str) -> String {
+pub fn todos(pit: &Cockpit, vars: &str) -> String {
     let today = devcraft_core::todos::today_local();
     let mut items = String::new();
     let mut open = 0;
@@ -451,7 +474,7 @@ pub fn todos(pit: &Cockpit, token: &str, vars: &str) -> String {
             format!(" <span class=\"muted\">· {}</span>", escape(&due))
         };
         items.push_str(&format!(
-            "<div class=\"card\"><form method=\"post\" action=\"/api/todos/done?token={token}\">\
+            "<div class=\"card\"><form method=\"post\" action=\"/api/todos/done\">\
              <div class=\"row\"><button type=\"submit\">Done</button>\
              <input type=\"hidden\" name=\"id\" value=\"{}\">\
              <div class=\"grow\"><b>{}</b>{due}</div></div></form></div>",
@@ -464,27 +487,23 @@ pub fn todos(pit: &Cockpit, token: &str, vars: &str) -> String {
     }
     let finished = pit.todos().iter().filter(|t| t.done).count();
     let mut body = format!("<h1>Todos ({open} open)</h1>{items}");
-    body.push_str(&format!(
-        "<h2>Add</h2><form class=\"inline\" method=\"post\" action=\"/api/todos?token={token}\">\
+    body.push_str("<h2>Add</h2><form class=\"inline\" method=\"post\" action=\"/api/todos\">\
          <input type=\"text\" name=\"title\" placeholder=\"New todo\" autocomplete=\"off\">\
          <input type=\"hidden\" name=\"due\" value=\"today\">\
-         <button type=\"submit\">Add</button></form>"
-    ));
+         <button type=\"submit\">Add</button></form>");
     if finished > 0 {
         body.push_str(&format!(
-            "<form method=\"post\" action=\"/api/todos/clear?token={token}\">\
+            "<form method=\"post\" action=\"/api/todos/clear\">\
              <button class=\"ghost\" type=\"submit\">Clear {finished} finished</button></form>"
         ));
     }
-    shell(token, "todos", "Todos", &body, vars)
+    shell("todos", "Todos", &body, vars)
 }
 
 /// Git: live checkouts.
-pub fn git(pit: &Cockpit, token: &str, vars: &str) -> String {
-    let mut body = format!(
-        "<div class=\"top\"><h1>Git</h1>\
-         <form method=\"post\" action=\"/api/refresh?token={token}\"><button class=\"ghost\" type=\"submit\">Refresh</button></form></div>"
-    );
+pub fn git(pit: &Cockpit, vars: &str) -> String {
+    let mut body = "<div class=\"top\"><h1>Git</h1>\
+         <form method=\"post\" action=\"/api/refresh\"><button class=\"ghost\" type=\"submit\">Refresh</button></form></div>".to_string();
     let mut rows: Vec<_> = pit.repos().iter().filter(|r| r.has_git).collect();
     rows.sort_by_key(|r| r.name.to_lowercase());
     if rows.is_empty() {
@@ -525,7 +544,7 @@ pub fn git(pit: &Cockpit, token: &str, vars: &str) -> String {
         ));
     }
     body.push_str(&scan_line(pit));
-    shell(token, "git", "Git", &body, vars)
+    shell("git", "Git", &body, vars)
 }
 
 fn gh_list(title: &str, rows: &[devcraft_core::digest::GhLine], empty: &str) -> String {
@@ -552,7 +571,7 @@ fn gh_list(title: &str, rows: &[devcraft_core::digest::GhLine], empty: &str) -> 
 }
 
 /// GitHub: digest detail.
-pub fn github(pit: &Cockpit, token: &str, vars: &str) -> String {
+pub fn github(pit: &Cockpit, vars: &str) -> String {
     let d = pit.digest();
     let mut body = String::from("<h1>GitHub</h1>");
     if !d.present {
@@ -578,11 +597,11 @@ pub fn github(pit: &Cockpit, token: &str, vars: &str) -> String {
     body.push_str(&gh_list("Stale PRs", &d.stale_prs, "None."));
     body.push_str(&gh_list("Stale issues", &d.stale_issues, "None."));
     body.push_str(&gh_list("Unanswered questions", &d.unanswered, "None."));
-    shell(token, "more", "GitHub", &body, vars)
+    shell("more", "GitHub", &body, vars)
 }
 
 /// Crafts: app checkouts with binary/handover state.
-pub fn crafts(pit: &Cockpit, token: &str, vars: &str) -> String {
+pub fn crafts(pit: &Cockpit, vars: &str) -> String {
     let mut body = String::from("<h1>Craft apps</h1>");
     if pit.crafts().is_empty() {
         body.push_str("<div class=\"card\">No craft checkouts found next to this repo.</div>");
@@ -609,11 +628,11 @@ pub fn crafts(pit: &Cockpit, token: &str, vars: &str) -> String {
             escape(&craft.tagline),
         ));
     }
-    shell(token, "more", "Crafts", &body, vars)
+    shell("more", "Crafts", &body, vars)
 }
 
 /// Tasks: scheduled fleet jobs.
-pub fn tasks(token: &str, value: &Value, vars: &str) -> String {
+pub fn tasks(value: &Value, vars: &str) -> String {
     let empty = Vec::new();
     let rows = value.as_array().unwrap_or(&empty);
     let mut body = String::from("<h1>Fleet tasks</h1>");
@@ -640,11 +659,11 @@ pub fn tasks(token: &str, value: &Value, vars: &str) -> String {
             escape(result),
         ));
     }
-    shell(token, "more", "Tasks", &body, vars)
+    shell("more", "Tasks", &body, vars)
 }
 
 /// Reports: fleet reports with freshness.
-pub fn reports(pit: &Cockpit, token: &str, vars: &str) -> String {
+pub fn reports(pit: &Cockpit, vars: &str) -> String {
     let mut body = String::from("<h1>Reports</h1>");
     for report in pit.reports() {
         let (pill, label) = if !report.present {
@@ -662,11 +681,11 @@ pub fn reports(pit: &Cockpit, token: &str, vars: &str) -> String {
             escape(&report.title),
         ));
     }
-    shell(token, "more", "Reports", &body, vars)
+    shell("more", "Reports", &body, vars)
 }
 
 /// More: index of secondary pages + scan controls + skin picker.
-pub fn more(pit: &Cockpit, token: &str, vars: &str) -> String {
+pub fn more(pit: &Cockpit, vars: &str) -> String {
     let mut body = format!(
         "<h1>More</h1><div class=\"card\">{}<br>\
          <span class=\"muted\">Digest: {}</span></div>",
@@ -680,25 +699,23 @@ pub fn more(pit: &Cockpit, token: &str, vars: &str) -> String {
         ("Reports", "/reports", "freshness of fleet files"),
     ] {
         body.push_str(&format!(
-            "<div class=\"card\"><a href=\"{path}?token={token}\"><b>{label}</b></a>\
+            "<div class=\"card\"><a href=\"{path}\"><b>{label}</b></a>\
              <div class=\"muted small\">{desc}</div></div>"
         ));
     }
     body.push_str("<h2>Skin</h2><div class=\"card\"><div class=\"skins\">");
     for (query, label) in SKINS {
         body.push_str(&format!(
-            "<a href=\"/?token={token}&skin={query}\">{label}</a>"
+            "<a href=\"/?skin={query}\">{label}</a>"
         ));
     }
     body.push_str("</div><p class=\"muted small\">Matches the desktop skin automatically; tap to override.</p></div>");
-    body.push_str(&format!(
-        "<form method=\"post\" action=\"/api/refresh?token={token}\">\
+    body.push_str("<form method=\"post\" action=\"/api/refresh\">\
          <button type=\"submit\">Rescan fleet now</button></form>\
-         <p><a href=\"/api/board?token={token}\">Board JSON</a> · \
-         <a href=\"/api/digest?token={token}\">Digest JSON</a> · \
-         <a href=\"/api/todos?token={token}\">Todos JSON</a></p>"
-    ));
-    shell(token, "more", "More", &body, vars)
+         <p><a href=\"/api/board\">Board JSON</a> · \
+         <a href=\"/api/digest\">Digest JSON</a> · \
+         <a href=\"/api/todos\">Todos JSON</a></p>");
+    shell("more", "More", &body, vars)
 }
 
 #[cfg(test)]

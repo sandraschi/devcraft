@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **iPad companion: sessions, HTTPS-ready, installable** (2026-12-13): `devcraft-mcp serve` no
+  longer puts the token in every link. Sign in at `/login` (a password field the iPad can save)
+  and a session cookie (HttpOnly, SameSite=Strict, Secure behind an HTTPS proxy) carries it;
+  `?token=` on a page URL now signs in once and redirects to the clean URL. Cookie posts from
+  other sites are refused. Optional Tailscale identity sign-in from `.devcraft/mobile.allow`,
+  honoured only on the loopback proxy connection. Bearer tokens for scripts are unchanged. PWA
+  manifest at `/manifest.webmanifest` with PNG icons and an apple-touch-icon, so the iPad
+  installs it with a real icon. New tokens come from the OS random generator; an existing token
+  file is kept. Requests are read until Content-Length is satisfied, with a 10 second timeout.
+  `useless_format` clean-ups in `mobile.rs`. 17 new tests. See HELP.md, "Tailnet companion".
+
 - **Stable automation ids** (2026-12-13): UI Automation now reports an `AutomationId` for the
   controls a driver needs, so demos and tests find them in any language. 45 of the 65
   interactive controls on the Today view carry one: the 23 nav tabs (`nav.<view>`, now also

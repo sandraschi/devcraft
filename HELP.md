@@ -172,11 +172,13 @@ cargo run -p devcraft-mcp -- serve
 ```
 
 - **Binds** `127.0.0.1` plus the Tailscale IPv4 on port `11259`. Never `0.0.0.0`, never Funnel. `--bind localhost` for desktop-only testing.
-- **Auth**: token in `{workspace}/.devcraft/mobile.token` (created on first run), passed as `?token=` or `Authorization: Bearer`. Missing/bad token returns `401`.
+- **Auth**: sign in once at `/login` with the token in `{workspace}/.devcraft/mobile.token` (created on first run); the form is a password field, so the iPad can save it. That starts a session cookie (HttpOnly, SameSite=Strict, Secure behind HTTPS). `?token=` on a page URL still works once: it sets the cookie and redirects to the clean URL, so the token does not stay in history or links. Scripts use `Authorization: Bearer` (or `?token=` on `/api/` paths) and get no cookie. Posts that rely on the cookie are refused when they come from another site. Missing/bad token returns `401`; delete `mobile.token` to rotate it.
+- **Tailscale identity (optional)**: list Tailscale logins, one per line, in `{workspace}/.devcraft/mobile.allow`. Behind `tailscale serve` those users sign in with no token. The identity header is honoured only on the loopback connection from the proxy and ignored everywhere else. No file means off.
+- **HTTPS**: run `devcraft-mcp serve --bind localhost`, then `tailscale serve --bg --https=11259 http://127.0.0.1:11259` and open `https://<goliath>.<tailnet>.ts.net:11259/`. Tailnet only; do not use Funnel. Undo with `tailscale serve --https=11259 off`. Plain HTTP on the Tailscale IP still works, but without HTTPS the cookie cannot be marked Secure.
 - **Routes**: pages `GET /` (Today digest), `/board`, `/todos`, `/git`, `/github`, `/crafts`, `/tasks`, `/reports`, `/more`; JSON `GET /api/status|digest|board|git|crafts|todos`; `POST /api/refresh` (background rescan), `POST /api/todos|todos/done|todos/clear`.
-- **Skins & PWA**: pages theme from CSS `:root` variables mapped to the desktop `skin.json` (9 palettes); `?skin=` overrides per load and the More page has a picker. `GET /manifest.json` plus Apple web-app meta tags let iPads install it home-screen as a standalone app.
+- **Skins & PWA**: pages theme from CSS `:root` variables mapped to the desktop `skin.json` (9 palettes); `?skin=` overrides per load and the More page has a picker. `GET /manifest.webmanifest`, the icons and Apple web-app meta tags let iPads install it home-screen as a standalone app. There is no service worker (the pages are live server-rendered data, so offline caching would show stale boards, and iOS installs without one), and no JavaScript. An installed iPad app keeps its own cookies, so sign in again inside it once.
 - **Public probe**: `GET /api/health` needs no token (liveness only, reveals nothing) for fleet health checks.
-- **iPad**: bookmark `http://<goliath-tailnet-ip>:11259/todos?token=<token>` in Safari. Desktop, MCP, and iPad all read/write the same file.
+- **iPad**: open the HTTPS address (or `http://<goliath-tailnet-ip>:11259/`), sign in, then Share, Add to Home Screen. Desktop, MCP, and iPad all read/write the same file.
 
 ### MCP `stdio` Server (`devcraft-mcp --mcp`)
 
@@ -202,7 +204,7 @@ Configure your IDE (`Cursor`, `Antigravity`, `Claude`, `OpenCode`) to launch `de
 - **Fast Read-Only Status**: Call `devcraft_status` before `devcraft_refresh` when you only need cached counts, claims, stale alerts, and digest age - `devcraft_status` does not walk all sibling git directories.
 - **Skins & Daylight Mode**: Use the top-bar `Skin` button + Sun/Moon toggle (or **LLM & Settings**) to switch across 9 studio palettes and 5 card frame decorations. Animated backdrops live only inside the content area; if the motion bothers the GPU, uncheck **Animate backdrop** in the skin card to freeze one still frame.
 - **Stale MCP Process Cleanup**: Open **Services** (or run `devcraft-mcp tool devcraft_kill_stale_processes`) to inspect running `devcraft-mcp` instances and stop stale duplicates without affecting the active session.
-- **iPad Todos on the Tailnet**: Run `devcraft-mcp serve` on the desktop, then open `http://<tailnet-ip>:11259/todos?token=<token>` in iPad Safari. Same `todos.json` as the Today You section; `GET /api/health` stays public for fleet probes.
+- **iPad Todos on the Tailnet**: Run `devcraft-mcp serve` on the desktop, then open `http://<tailnet-ip>:11259/` (or the HTTPS address, see the Tailnet companion section) in iPad Safari and sign in. Same `todos.json` as the Today You section; `GET /api/health` stays public for fleet probes.
 - **Upstream Never Fetches**: `Upstream` and `devcraft_upstream` read local git history in `_upstream/*` (last 24h commits, diff stats, latest tag, `CHANGELOG.md` tail) without touching the network.
 - **Keyboard-First Navigation**:
   - `Ctrl+K`: Open Command Palette

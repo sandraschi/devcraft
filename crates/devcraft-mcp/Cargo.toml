@@ -16,6 +16,8 @@ serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 clap.workspace = true
+# Random session ids and the mobile token. Already in the tree (craft-host uses the same release).
+getrandom = "0.4"
 
 [lints]
 workspace = true
