@@ -527,7 +527,7 @@ mod tests {
         )
         .unwrap();
         let main = serde_json::json!([
-            {"parentUuid": null, "type": "user", "cwd": "D:\\Dev\\repos\\demo",
+            {"parentUuid": null, "type": "user", "cwd": "C:\\fleet\\demo",
              "timestamp": "2026-12-12T10:00:00Z",
              "message": {"content": "Build the splat pipeline please"}},
             {"type": "assistant", "timestamp": "2026-12-12T10:01:00Z",
@@ -553,8 +553,8 @@ mod tests {
     #[test]
     fn slug_decodes_drives() {
         assert_eq!(
-            slug_to_dir("D--Dev-repos-demo").replace('\\', "/"),
-            "D:/Dev/repos/demo"
+            slug_to_dir("C--fleet-demo").replace('\\', "/"),
+            "C:/fleet/demo"
         );
         assert_eq!(slug_to_dir(""), "");
         assert_eq!(slug_to_dir("nodrive"), "");
@@ -569,7 +569,7 @@ mod tests {
         assert_eq!(row.id, "ses1");
         assert_eq!(row.title, "Build the splat pipeline please");
         assert_eq!(row.messages, 2);
-        assert_eq!(row.directory, "D:\\Dev\\repos\\demo");
+        assert_eq!(row.directory, "C:\\fleet\\demo");
         assert_eq!(row.tokens_input, 100);
         assert_eq!(row.tokens_output, 20);
         assert!(row.last_ms > 0);

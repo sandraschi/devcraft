@@ -822,7 +822,7 @@ mod tests {
         std::fs::create_dir_all(&slug).unwrap();
         std::fs::write(
             slug.join("ses1.jsonl"),
-            "{\"type\":\"user\",\"cwd\":\"D:\\\\Dev\\\\repos\\\\demo\",\"timestamp\":\"2026-12-12T10:00:00Z\",\
+            "{\"type\":\"user\",\"cwd\":\"C:\\\\fleet\\\\demo\",\"timestamp\":\"2026-12-12T10:00:00Z\",\
              \"message\":{\"content\":\"Do the thing\"}}\n\
              {\"type\":\"assistant\",\"timestamp\":\"2026-12-12T10:01:00Z\",\
              \"message\":{\"content\":[{\"type\":\"text\",\"text\":\"ok\"}],\

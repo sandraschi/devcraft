@@ -5678,7 +5678,7 @@ mod tests {
         let repo = board::Facts {
             id: "demo".to_string(),
             name: "demo".to_string(),
-            path: "D:\\Dev\\repos\\demo".to_string(),
+            path: "C:\\fleet\\demo".to_string(),
             has_git: true,
             branch: "main".to_string(),
             dirty: 0,
@@ -5699,7 +5699,7 @@ mod tests {
             craft: false,
         };
         let newest = vec![DirActivity {
-            dir: "d:/dev/repos/demo".to_string(),
+            dir: "c:/fleet/demo".to_string(),
             agent: "opencode".to_string(),
             last_ms: 1_796_126_400_000,
         }];

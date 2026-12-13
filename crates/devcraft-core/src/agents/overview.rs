@@ -302,7 +302,7 @@ mod tests {
 
     #[test]
     fn dirs_normalize_and_uris_decode() {
-        assert_eq!(norm_dir("D:\\Dev\\Repos\\X\\"), "d:/dev/repos/x");
+        assert_eq!(norm_dir("C:\\Work\\Repos\\X\\"), "c:/work/repos/x");
         assert_eq!(uri_to_path("\"file:///repos/splat\""), "/repos/splat");
         assert_eq!(uri_to_path("file:///D:/Dev/x"), "D:/Dev/x");
         assert_eq!(
