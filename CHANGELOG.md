@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Stable automation ids** (2026-12-13): UI Automation now reports an `AutomationId` for the
+  controls a driver needs, so demos and tests find them in any language. 45 of the 65
+  interactive controls on the Today view carry one: the 23 nav tabs (`nav.<view>`, now also
+  labelled for screen readers), the menu titles (`file`, `edit`, `view`, `fleet`, `language`,
+  `window`, `help`) and their items (`run.<tool>`, `action.<id>`), the shell buttons
+  (`shell.commands`, `shell.search`, `shell.signals`, `shell.theme_toggle`, `shell.zoom_reset`,
+  `shell.skin_cycle`, `shell.skin_daylight`) and `devcraft.refresh_fleet` plus the todo form
+  (`devcraft.todo_*`). Buttons inside the other views have none yet. Built on
+  `craft_biz_ui::a11y`. No behaviour change.
+
 ## 0.7.0 - 2026-12-12
 
 - **Full-window i18n across seven locales** (musespark): the sidebar (23 nav entries, 6 group headers), the Fleet menu, File/Edit/View/Window/Help actions, all ten page modules' chrome, and the `main.rs` page bodies translate through `tl!`/`tla!` (259 code keys, audit clean, 0 missing). English is the key and the fallback; de/fr/es are hand-translated and ja/ko/zh ship translated with a bundled CJK face (German umlauts draw from the bundled font). A `Language` menu offers Auto (follows the system locale) plus each locale; chrome repaints at draw time. Deliberately left English: dynamic counters and status lines (`format!` needs literals), paths, command lines, ids, and OS/`gh` error text. Catalogs live in `crates/devcraft-core/i18n/*.tsv`, embedded with `include_str!` so nothing is read from disk at runtime, on the shared `craft-i18n-tsv` engine with CLDR plurals and `{name}` placeholders. No new tools.

@@ -51,6 +51,7 @@ mod lunch_ui;
 mod onboard;
 mod opencode_ui;
 mod services_ui;
+use craft_biz_ui::a11y::AutomationId;
 use craft_biz_ui::skins;
 mod welcome;
 
@@ -833,7 +834,9 @@ impl DevApp {
 
     fn header(&mut self, ui: &mut egui::Ui, title: &str, subtitle: &str, f: &mut Frame) {
         widgets::page_header(ui, title, subtitle, |ui| {
-            if widgets::primary(ui, "Refresh fleet").clicked() {
+            let refresh =
+                widgets::primary(ui, "Refresh fleet").automation_id("devcraft.refresh_fleet");
+            if refresh.clicked() {
                 f.run(tla!("Fleet refreshed"), "devcraft_refresh", json!({}));
             }
         });
@@ -1315,35 +1318,42 @@ impl DevApp {
                                 .hint_text("What needs doing")
                                 .desired_width(ui.available_width() - 90.0),
                         );
+                        let edit = edit.automation_id("devcraft.todo_input");
                         enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                        if widgets::primary(ui, "Add").clicked() {
+                        if widgets::primary(ui, "Add")
+                            .automation_id("devcraft.todo_add")
+                            .clicked()
+                        {
                             enter = true;
                         }
                     });
                     ui.horizontal_wrapped(|ui| {
                         ui.label(RichText::new(tla!("Due")).color(palette.text_secondary));
-                        for (choice, label) in [
-                            (TodoDue::Today, "Today"),
-                            (TodoDue::Tomorrow, "Tomorrow"),
-                            (TodoDue::NextWeek, "In a week"),
-                            (TodoDue::Date, "Date"),
-                            (TodoDue::None, "No day"),
+                        for (choice, label, id) in [
+                            (TodoDue::Today, "Today", "devcraft.todo_due_today"),
+                            (TodoDue::Tomorrow, "Tomorrow", "devcraft.todo_due_tomorrow"),
+                            (TodoDue::NextWeek, "In a week", "devcraft.todo_due_week"),
+                            (TodoDue::Date, "Date", "devcraft.todo_due_date"),
+                            (TodoDue::None, "No day", "devcraft.todo_due_none"),
                         ] {
-                            ui.selectable_value(&mut self.todo_due, choice, label);
+                            ui.selectable_value(&mut self.todo_due, choice, label)
+                                .automation_id(id);
                         }
                         if self.todo_due == TodoDue::Date {
                             ui.add(
                                 egui::TextEdit::singleline(&mut self.todo_date)
                                     .hint_text("YYYY-MM-DD")
                                     .desired_width(100.0),
-                            );
+                            )
+                            .automation_id("devcraft.todo_date");
                         }
                     });
                     ui.add(
                         egui::TextEdit::singleline(&mut self.todo_detail)
                             .hint_text("Note (optional)")
                             .desired_width(ui.available_width()),
-                    );
+                    )
+                    .automation_id("devcraft.todo_note");
                     if enter {
                         let due = match self.todo_due {
                             TodoDue::Today => "today".to_string(),
@@ -1411,7 +1421,11 @@ impl DevApp {
                         ui.separator();
                         ui.horizontal(|ui| {
                             ui.label(format!("{finished} finished"));
-                            if ui.button(tla!("Clear finished")).clicked() {
+                            if ui
+                                .button(tla!("Clear finished"))
+                                .automation_id("devcraft.todo_clear_finished")
+                                .clicked()
+                            {
                                 clear = true;
                             }
                         });
@@ -5145,7 +5159,8 @@ impl SuiteApp for DevApp {
                         Item::run(tl!(loc, "Audit ports"), "devcraft_ports", json!({})),
                         Item::run(tl!(loc, "Morning digest"), "devcraft_digest", json!({})),
                     ],
-                ),
+                )
+                .id("fleet"),
                 Menu::new(
                     tl!(loc, "Language"),
                     Self::offered_locales()
@@ -5156,7 +5171,8 @@ impl SuiteApp for DevApp {
                             "auto",
                         )))
                         .collect(),
-                ),
+                )
+                .id("language"),
             ],
             window: vec![Item::action(tl!(loc, "Chat"), "devcraft.chat")
                 .key(egui::Modifiers::COMMAND, egui::Key::J)
