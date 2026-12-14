@@ -4123,8 +4123,18 @@ fn opt_f(n: Option<u32>) -> f32 {
     n.unwrap_or(0) as f32
 }
 
+/// Where the base colour of a pace bar ends and the "over pace" colour starts:
+/// the fill up to the marker is on pace, whatever lies past it is ahead of an
+/// even burn. Without a marker the whole fill is the base colour.
+fn pace_split(pct: f64, marker: Option<f64>) -> (f64, f64) {
+    let end = pct.clamp(0.0, 100.0);
+    let base = marker.map_or(end, |at| end.min(at.clamp(0.0, 100.0)));
+    (base, end)
+}
+
 /// One labelled bar of the Claude week card. `marker` draws a tick at that
-/// percentage (where an even burn would be).
+/// percentage (where an even burn would be). The fill is `fill` up to the
+/// marker and `over` beyond it, so overspending shows as a second colour.
 fn pace_bar(
     ui: &mut egui::Ui,
     palette: &skins::SkinPalette,
@@ -4132,6 +4142,7 @@ fn pace_bar(
     pct: f64,
     marker: Option<f64>,
     fill: egui::Color32,
+    over: egui::Color32,
 ) {
     ui.horizontal(|ui| {
         ui.label(
@@ -4153,21 +4164,40 @@ fn pace_bar(
         ui.allocate_exact_size(egui::vec2(ui.available_width(), 16.0), egui::Sense::hover());
     let track = rect.shrink2(egui::vec2(0.0, 3.0));
     let painter = ui.painter();
-    painter.rect_filled(track, egui::CornerRadius::same(4), palette.card_border);
-    let frac = (pct / 100.0).clamp(0.0, 1.0) as f32;
-    if frac > 0.0 {
-        let filled = egui::Rect::from_min_max(
-            track.min,
-            egui::pos2(track.left() + track.width() * frac, track.bottom()),
-        );
-        painter.rect_filled(filled, egui::CornerRadius::same(4), fill);
+    // The track follows the text colour, so it reads on light and dark skins
+    // alike (the card border is nearly invisible on several of them).
+    let radius = egui::CornerRadius::same(4);
+    painter.rect_filled(track, radius, palette.text_secondary.gamma_multiply(0.22));
+    painter.rect_stroke(
+        track,
+        radius,
+        egui::Stroke::new(1.0, palette.text_secondary.gamma_multiply(0.5)),
+        egui::StrokeKind::Inside,
+    );
+    let (base_end, end) = pace_split(pct, marker);
+    let x_at = |at: f64| track.left() + track.width() * (at / 100.0) as f32;
+    if end > 0.0 {
+        let base = egui::Rect::from_min_max(track.min, egui::pos2(x_at(base_end), track.bottom()));
+        painter.rect_filled(base, radius, fill);
+        if end > base_end {
+            let beyond = egui::Rect::from_min_max(
+                egui::pos2(x_at(base_end), track.top()),
+                egui::pos2(x_at(end), track.bottom()),
+            );
+            painter.rect_filled(beyond, radius, over);
+        }
     }
     if let Some(at) = marker {
-        let x = track.left() + track.width() * (at / 100.0).clamp(0.0, 1.0) as f32;
-        painter.line_segment(
-            [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
-            egui::Stroke::new(2.0, palette.text_primary),
-        );
+        let x = x_at(at.clamp(0.0, 100.0));
+        let line = |width: f32, color: egui::Color32| {
+            painter.line_segment(
+                [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
+                egui::Stroke::new(width, color),
+            );
+        };
+        // A halo in the card colour keeps the tick visible over any fill.
+        line(4.0, palette.card_fill);
+        line(2.0, palette.text_primary);
     }
     ui.add_space(2.0);
 }
@@ -4329,6 +4359,7 @@ fn claude_week_card(
             pace.elapsed_pct,
             None,
             palette.accent_a,
+            palette.accent_a,
         );
         if let Some(used) = pace.used_pct {
             let label = if pace.stale {
@@ -4336,7 +4367,22 @@ fn claude_week_card(
             } else {
                 "Limit used"
             };
-            pace_bar(ui, palette, label, used, Some(pace.elapsed_pct), tone);
+            // On pace is green; what runs ahead of an even burn takes the
+            // verdict's colour (amber when hot, red when out).
+            let over = match pace.verdict {
+                Verdict::Out => palette.accent_b,
+                Verdict::Hot => palette.accent_warn,
+                Verdict::OnPace | Verdict::Cool | Verdict::TimeOnly => palette.accent_ok,
+            };
+            pace_bar(
+                ui,
+                palette,
+                label,
+                used,
+                Some(pace.elapsed_pct),
+                palette.accent_ok,
+                over,
+            );
         }
         ui.label(
             RichText::new(claude_week_note(pace, offset))
@@ -5761,6 +5807,18 @@ fn follower_line(ui: &mut egui::Ui, pts: &[devcraft_core::activity::FollowerPoin
 mod tests {
     use super::*;
 
+    #[test]
+    fn pace_bar_splits_at_the_even_burn_marker() {
+        // Behind the marker: all on pace.
+        assert_eq!(pace_split(30.0, Some(50.0)), (30.0, 30.0));
+        // Ahead of the marker: on pace up to it, over beyond it.
+        assert_eq!(pace_split(72.0, Some(60.0)), (60.0, 72.0));
+        // No marker (the elapsed bar): one colour.
+        assert_eq!(pace_split(40.0, None), (40.0, 40.0));
+        // Out-of-range input stays inside the bar.
+        assert_eq!(pace_split(130.0, Some(60.0)), (60.0, 100.0));
+        assert_eq!(pace_split(-5.0, Some(60.0)), (0.0, 0.0));
+    }
     /// A locale is offered only when the fonts draw its script. This is the
     /// standard's rule made executable.
     #[test]
