@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -70,7 +70,7 @@ jobs:
 
       # `today_golden_light_and_dark` is a pixel test rendered through wgpu. Its
       # PNGs come from Mesa's software renderer on Linux, so it runs here on
-      # Linux and is `#[ignore]`d on Windows, where there is no GPU device.
+      # Linux and is `#[ignore]`d on Windows and macOS, whose renderers differ.
       - name: Tests (headless)
         run: cargo test --workspace
 

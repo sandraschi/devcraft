@@ -6594,7 +6594,10 @@ Repos scanned: 2
     /// renderer on Linux. Windows CI runners and the winops service session
     /// on Goliath cannot create a wgpu device at all, so it is ignored there.
     #[test]
-    #[cfg_attr(windows, ignore = "needs a wgpu device; the goldens are Linux renders")]
+    #[cfg_attr(
+        not(target_os = "linux"),
+        ignore = "needs a wgpu device; the goldens are Linux (Mesa) renders"
+    )]
     fn today_golden_light_and_dark() {
         let mut light = snap_today(false, "today-light");
         let mut dark = snap_today(true, "today-dark");
