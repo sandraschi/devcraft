@@ -935,6 +935,7 @@ impl DevApp {
         }
         let (pace, offset) = self.claude_pace();
         let mut claude_refresh = false;
+        let mut claude_sessions = false;
         // Claude, OpenCode and Antigravity usage share one foldable block.
         cards::section(
             ui,
@@ -944,15 +945,17 @@ impl DevApp {
             "Agent usage",
             None,
             |ui| {
-                claude_week_card(
+                let clicks = claude_week_card(
                     ui,
                     &palette,
                     &pace,
                     offset,
                     self.claude_pull.busy(),
                     self.claude_pull.note(),
-                    &mut claude_refresh,
+                    true,
                 );
+                claude_refresh = clicks.refresh;
+                claude_sessions = clicks.sessions;
                 ui.add_space(6.0);
                 if self.agents.opencode.has_database() {
                     self.agents.opencode.start();
@@ -1060,6 +1063,10 @@ impl DevApp {
                 }
             },
         );
+        if claude_sessions {
+            self.agents.tab = agents_ui::Tab::Claude;
+            f.goto(V_AGENTS);
+        }
         if claude_refresh {
             self.claude_pull.start(&self.pit.root);
             self.claude_pace = None;
@@ -4258,9 +4265,10 @@ fn claude_week_card(
     offset: chrono::FixedOffset,
     busy: bool,
     pull_note: Option<&str>,
-    refresh: &mut bool,
-) {
+    with_sessions: bool,
+) -> ClaudeCardClicks {
     use devcraft_core::usage::{format_remaining, verdict_text, Verdict};
+    let mut clicks = ClaudeCardClicks::default();
     let tone = match pace.verdict {
         Verdict::Out => palette.accent_b,
         Verdict::Hot => palette.accent_warn,
@@ -4298,12 +4306,15 @@ fn claude_week_card(
                 .color(palette.text_secondary),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if with_sessions && ui.button(tla!("Sessions")).clicked() {
+                    clicks.sessions = true;
+                }
                 if ui
                     .add_enabled(!busy, egui::Button::new(tla!("Refresh")).small())
                     .on_hover_text("Ask Anthropic for the limits now")
                     .clicked()
                 {
-                    *refresh = true;
+                    clicks.refresh = true;
                 }
                 if busy {
                     ui.spinner();
@@ -4343,6 +4354,16 @@ fn claude_week_card(
             );
         }
     });
+    clicks
+}
+
+/// What a click on the Claude week card asked for.
+#[derive(Default)]
+struct ClaudeCardClicks {
+    /// Pull the limits from Anthropic now.
+    refresh: bool,
+    /// Jump to the Claude tab of the Agents page.
+    sessions: bool,
 }
 
 /// What the status bar shows, as plain numbers; `status_text` makes the line.
@@ -6586,16 +6607,15 @@ Repos scanned: 2
                         ui.ctx().set_visuals(craft_biz_ui::theme::visuals(true));
                         let palette = skins::SkinState::load("devcraft").palette();
                         let allowed = ui.max_rect().right();
-                        let mut refresh = false;
                         let note = (name == "none").then_some("No Claude Code sign-in found.");
-                        claude_week_card(
+                        let _ = claude_week_card(
                             ui,
                             &palette,
                             &shown,
                             vienna(),
                             name == "hot",
                             note,
-                            &mut refresh,
+                            true,
                         );
                         *sink.lock().unwrap() = ui.min_rect().right() - allowed;
                     });

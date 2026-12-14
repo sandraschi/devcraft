@@ -185,17 +185,16 @@ impl ClaudeView {
         if self.pull.poll() || self.pull.busy() {
             ui.ctx().request_repaint_after(Duration::from_millis(200));
         }
-        let mut refresh = false;
-        crate::claude_week_card(
+        let clicks = crate::claude_week_card(
             ui,
             palette,
             &pace,
             offset,
             self.pull.busy(),
             self.pull.note(),
-            &mut refresh,
+            false,
         );
-        if refresh {
+        if clicks.refresh {
             self.pull.start(&self.root);
             ui.ctx().request_repaint();
         }
