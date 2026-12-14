@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Welcome screen controls carry automation ids (`welcome.enter_workspace`, `welcome.show_on_startup`), so UI automation can leave the welcome overlay without matching its text.
+
 - **Claude week: pull the limits from Anthropic** (2026-12-14): the Claude week card no longer
   depends on Claude Code running. Opening Today pulls the 5-hour and weekly limits once (at most
   once a minute), and the card's Refresh button pulls again; a failed pull says why on the card.

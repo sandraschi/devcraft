@@ -2,6 +2,7 @@
 //! 1-line identity, 3 visual 1-click starter cards, 3 readiness pills,
 //! persisted startup preference, and vector fleet radar / node graph emblem.
 
+use craft_biz_ui::a11y::AutomationId;
 use egui::{Color32, Pos2, Stroke, Vec2};
 use std::path::PathBuf;
 
@@ -147,7 +148,11 @@ impl WelcomeState {
                 // 4. Footer: Startup Preference + Enter Workspace
                 ui.horizontal(|ui| {
                     let mut show = self.show_on_startup;
-                    if ui.checkbox(&mut show, "Show welcome screen on startup").changed() {
+                    if ui
+                        .checkbox(&mut show, "Show welcome screen on startup")
+                        .automation_id("welcome.show_on_startup")
+                        .changed()
+                    {
                         self.set_show_on_startup(show);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -157,6 +162,7 @@ impl WelcomeState {
                                     .size(14.5)
                                     .strong(),
                             )
+                            .automation_id("welcome.enter_workspace")
                             .clicked()
                         {
                             action = WelcomeAction::EnterWorkspace;
