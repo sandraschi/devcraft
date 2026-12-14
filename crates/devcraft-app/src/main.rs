@@ -4323,6 +4323,77 @@ fn claude_week_card(
     });
 }
 
+/// What the status bar shows, as plain numbers; `status_text` makes the line.
+struct StatusFacts {
+    checkouts: usize,
+    /// Checkouts with uncommitted changes.
+    dirty: usize,
+    /// Checkouts with commits that are not pushed.
+    ahead: usize,
+    claims: usize,
+    /// Repos with a failed CI run; `None` until the watchlist has been read.
+    ci_red: Option<usize>,
+    /// Percent of the weekly limit used, percent of the week gone, and the verdict.
+    claude: Option<(f64, f64, devcraft_core::usage::Verdict)>,
+    /// When the digest was written, already formatted; empty when unknown.
+    digest: String,
+    auto_mins: u64,
+}
+
+/// The status line: what needs attention first, housekeeping last.
+fn status_text(s: &StatusFacts) -> String {
+    use devcraft_core::usage::Verdict;
+    let mut parts = vec![format!("{} checkouts", s.checkouts)];
+    parts.push(if s.dirty > 0 {
+        format!("{} dirty", s.dirty)
+    } else {
+        "all clean".to_string()
+    });
+    if s.ahead > 0 {
+        parts.push(format!("{} unpushed", s.ahead));
+    }
+    match s.ci_red {
+        Some(0) => parts.push("CI green".to_string()),
+        Some(n) => parts.push(format!("CI {n} red")),
+        None => {}
+    }
+    if let Some((used, elapsed, verdict)) = s.claude {
+        let note = match verdict {
+            Verdict::Hot => " hot",
+            Verdict::OnPace => " on pace",
+            Verdict::Cool => " cool",
+            Verdict::Out => " limit reached",
+            Verdict::TimeOnly => "",
+        };
+        parts.push(format!("Claude {used:.0}% used, week {elapsed:.0}%{note}"));
+    }
+    if s.claims > 0 {
+        parts.push(format!("{} claimed", s.claims));
+    }
+    if !s.digest.is_empty() {
+        parts.push(format!("digest {}", s.digest));
+    }
+    parts.push(if s.auto_mins > 0 {
+        format!("auto {}m", s.auto_mins)
+    } else {
+        "manual refresh".to_string()
+    });
+    parts.join(" | ")
+}
+
+/// "08:12" for a digest written today, "13.12. 08:12" for an older one, empty
+/// when the stamp does not parse.
+fn digest_stamp(generated: &str, now: chrono::DateTime<chrono::Local>) -> String {
+    let Ok(at) = chrono::DateTime::parse_from_rfc3339(generated.trim()) else {
+        return String::new();
+    };
+    let at = at.with_timezone(&chrono::Local);
+    if at.date_naive() == now.date_naive() {
+        at.format("%H:%M").to_string()
+    } else {
+        at.format("%d.%m. %H:%M").to_string()
+    }
+}
 /// The small print under the Claude week bars.
 fn claude_week_note(pace: &devcraft_core::usage::Pace, offset: chrono::FixedOffset) -> String {
     use devcraft_core::usage::format_remaining;
@@ -5090,6 +5161,9 @@ impl SuiteApp for DevApp {
         // Page modules draw without a DevApp reference; stamp the locale once
         // per frame so their `tla!` calls resolve to the chosen language.
         devcraft_core::i18n::set_active(self.loc());
+        // The status bar shows the Claude week on every page; this re-reads the
+        // stored snapshot at most every 30 seconds.
+        let _ = self.claude_pace();
         self.skin.apply_to_ctx(ui.ctx());
         let palette = self.skin.palette();
         // The backdrop paints only inside this Ui (the central panel), behind
@@ -5205,34 +5279,32 @@ impl SuiteApp for DevApp {
         (Vec::new(), Vec::new())
     }
     fn status_info(&self) -> String {
+        use devcraft_core::usage::Verdict;
         if self.scan_rx.is_some() {
-            return format!(
-                "reading git {}/{} | {}",
-                self.scan_done,
-                self.scan_total,
-                self.pit.root.display()
-            );
+            return format!("reading git {}/{}", self.scan_done, self.scan_total);
         }
-        let scan = if self.pit.scanned() {
-            "git ready"
-        } else {
-            "git idle"
-        };
-        let auto = if self.auto_mins > 0 {
-            format!("auto {}m", self.auto_mins)
-        } else {
-            "manual refresh".to_string()
-        };
-        format!(
-            "{scan} | {} claims | {} | {} | {auto}",
-            self.pit
-                .repos()
-                .iter()
-                .filter(|r| r.claimed_by.is_some())
-                .count(),
-            self.pit.digest().generated,
-            self.pit.root.display()
-        )
+        if !self.pit.scanned() {
+            return "git not read yet".to_string();
+        }
+        let repos: Vec<_> = self.pit.repos().iter().filter(|r| r.has_git).collect();
+        let claude = self.claude_pace.as_ref().and_then(|(_, pace, _)| {
+            let used = pace.used_pct?;
+            (pace.verdict != Verdict::TimeOnly && !pace.stale).then_some((
+                used,
+                pace.elapsed_pct,
+                pace.verdict,
+            ))
+        });
+        status_text(&StatusFacts {
+            checkouts: repos.len(),
+            dirty: repos.iter().filter(|r| r.dirty > 0).count(),
+            ahead: repos.iter().filter(|r| r.ahead > 0).count(),
+            claims: repos.iter().filter(|r| r.claimed_by.is_some()).count(),
+            ci_red: self.pit.ci().map(|_| self.pit.ci_failing().len()),
+            claude,
+            digest: digest_stamp(&self.pit.digest().generated, chrono::Local::now()),
+            auto_mins: self.auto_mins,
+        })
     }
     fn smoke_tool(&self) -> &'static str {
         "devcraft_status"
@@ -6384,6 +6456,73 @@ Repos scanned: 2
         pace(snapshot.as_ref(), now, reset)
     }
 
+    #[test]
+    fn status_line_says_what_needs_attention() {
+        use devcraft_core::usage::Verdict;
+        let busy = StatusFacts {
+            checkouts: 38,
+            dirty: 7,
+            ahead: 3,
+            claims: 2,
+            ci_red: Some(1),
+            claude: Some((72.4, 60.1, Verdict::Hot)),
+            digest: "08:12".into(),
+            auto_mins: 5,
+        };
+        assert_eq!(
+            status_text(&busy),
+            "38 checkouts | 7 dirty | 3 unpushed | CI 1 red | Claude 72% used, week 60% hot | 2 claimed | digest 08:12 | auto 5m"
+        );
+        let quiet = StatusFacts {
+            checkouts: 4,
+            dirty: 0,
+            ahead: 0,
+            claims: 0,
+            ci_red: Some(0),
+            claude: None,
+            digest: String::new(),
+            auto_mins: 0,
+        };
+        assert_eq!(
+            status_text(&quiet),
+            "4 checkouts | all clean | CI green | manual refresh"
+        );
+        let unread = StatusFacts {
+            checkouts: 4,
+            dirty: 0,
+            ahead: 0,
+            claims: 0,
+            ci_red: None,
+            claude: None,
+            digest: String::new(),
+            auto_mins: 15,
+        };
+        assert_eq!(status_text(&unread), "4 checkouts | all clean | auto 15m");
+    }
+
+    #[test]
+    fn digest_stamp_is_short_for_today_and_dated_for_older() {
+        let now = chrono::Local::now();
+        assert_eq!(
+            digest_stamp(&now.to_rfc3339(), now),
+            now.format("%H:%M").to_string()
+        );
+        let old = now - chrono::Duration::days(2);
+        let stamp = digest_stamp(&old.to_rfc3339(), now);
+        assert!(stamp.contains(". "), "{stamp}");
+        assert_eq!(digest_stamp("not a time", now), "");
+    }
+
+    #[test]
+    fn status_line_has_no_root_path_and_no_language_toggle_text() {
+        let app = today_app();
+        let line = app.status_info();
+        assert!(
+            !line.contains(&app.pit.root.display().to_string()),
+            "{line}"
+        );
+        assert!(!line.contains("Deutsch"), "{line}");
+    }
     #[test]
     fn claude_week_note_says_what_it_knows() {
         let hot = claude_week_note(&sample_pace(Some(60.0), 0), vienna());
