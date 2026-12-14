@@ -5311,7 +5311,17 @@ impl SuiteApp for DevApp {
     }
     fn menus(&self, _f: &Frame) -> AppMenus {
         let loc = self.loc();
+        let language: Vec<Item> = Self::offered_locales()
+            .iter()
+            .map(|lang| Item::action(lang.display_name(), lang.code()))
+            .chain(std::iter::once(Item::action(
+                tl!(loc, "Auto (system)"),
+                "auto",
+            )))
+            .collect();
         AppMenus {
+            theme: self.skin.menu_items(),
+            language,
             file_new: vec![Item::run(
                 tl!(loc, "Refresh fleet"),
                 "devcraft_refresh",
@@ -5322,54 +5332,40 @@ impl SuiteApp for DevApp {
                 "devcraft_board",
                 json!({}),
             )],
-            middle: vec![
-                Menu::new(
-                    tl!(loc, "Fleet"),
-                    vec![
-                        Item::view(tl!(loc, "Today"), V_TODAY),
-                        Item::view(tl!(loc, "Week"), V_WEEK),
-                        Item::view(tl!(loc, "Graphs"), V_GRAPHS),
-                        Item::view(tl!(loc, "Checkouts"), V_BOARD),
-                        Item::view(tl!(loc, "Git"), V_GIT),
-                        Item::view(tl!(loc, "GitHub"), V_GITHUB),
-                        Item::view(tl!(loc, "Docker"), V_DOCKER),
-                        Item::view(tl!(loc, "Reports"), V_REPORTS),
-                        Item::view(tl!(loc, "Craft apps"), V_CRAFTS),
-                        Item::view(tl!(loc, "Upstream"), V_UPSTREAM),
-                        Item::view(tl!(loc, "Claims"), V_CLAIMS),
-                        Item::view(tl!(loc, "Ports"), V_PORTS),
-                        Item::view(tl!(loc, "Time machine"), V_TIME),
-                        Item::view(tl!(loc, "Sandbox"), V_SANDBOX),
-                        Item::view(tl!(loc, "Services"), V_SERVICE),
-                        Item::view(tl!(loc, "Tasks"), V_TASKS),
-                        Item::view(tl!(loc, "Logs"), V_LOGS),
-                        Item::view(tl!(loc, "Telemetry"), V_TELEMETRY),
-                        Item::view(tl!(loc, "Workflows"), V_WORKFLOWS),
-                        Item::view(tl!(loc, "Memory"), V_MEMORY),
-                        Item::view(tl!(loc, "Agents"), V_AGENTS),
-                        Item::view(tl!(loc, "Inventory"), V_INVENTORY),
-                        Item::view(tl!(loc, "LLM & Settings"), V_LLM),
-                        Item::sep(),
-                        Item::run(tl!(loc, "Refresh fleet"), "devcraft_refresh", json!({})),
-                        Item::run(tl!(loc, "Probe Docker"), "devcraft_docker", json!({})),
-                        Item::run(tl!(loc, "Audit ports"), "devcraft_ports", json!({})),
-                        Item::run(tl!(loc, "Morning digest"), "devcraft_digest", json!({})),
-                    ],
-                )
-                .id("fleet"),
-                Menu::new(
-                    tl!(loc, "Language"),
-                    Self::offered_locales()
-                        .iter()
-                        .map(|lang| Item::action(lang.display_name(), lang.code()))
-                        .chain(std::iter::once(Item::action(
-                            tl!(loc, "Auto (system)"),
-                            "auto",
-                        )))
-                        .collect(),
-                )
-                .id("language"),
-            ],
+            middle: vec![Menu::new(
+                tl!(loc, "Fleet"),
+                vec![
+                    Item::view(tl!(loc, "Today"), V_TODAY),
+                    Item::view(tl!(loc, "Week"), V_WEEK),
+                    Item::view(tl!(loc, "Graphs"), V_GRAPHS),
+                    Item::view(tl!(loc, "Checkouts"), V_BOARD),
+                    Item::view(tl!(loc, "Git"), V_GIT),
+                    Item::view(tl!(loc, "GitHub"), V_GITHUB),
+                    Item::view(tl!(loc, "Docker"), V_DOCKER),
+                    Item::view(tl!(loc, "Reports"), V_REPORTS),
+                    Item::view(tl!(loc, "Craft apps"), V_CRAFTS),
+                    Item::view(tl!(loc, "Upstream"), V_UPSTREAM),
+                    Item::view(tl!(loc, "Claims"), V_CLAIMS),
+                    Item::view(tl!(loc, "Ports"), V_PORTS),
+                    Item::view(tl!(loc, "Time machine"), V_TIME),
+                    Item::view(tl!(loc, "Sandbox"), V_SANDBOX),
+                    Item::view(tl!(loc, "Services"), V_SERVICE),
+                    Item::view(tl!(loc, "Tasks"), V_TASKS),
+                    Item::view(tl!(loc, "Logs"), V_LOGS),
+                    Item::view(tl!(loc, "Telemetry"), V_TELEMETRY),
+                    Item::view(tl!(loc, "Workflows"), V_WORKFLOWS),
+                    Item::view(tl!(loc, "Memory"), V_MEMORY),
+                    Item::view(tl!(loc, "Agents"), V_AGENTS),
+                    Item::view(tl!(loc, "Inventory"), V_INVENTORY),
+                    Item::view(tl!(loc, "LLM & Settings"), V_LLM),
+                    Item::sep(),
+                    Item::run(tl!(loc, "Refresh fleet"), "devcraft_refresh", json!({})),
+                    Item::run(tl!(loc, "Probe Docker"), "devcraft_docker", json!({})),
+                    Item::run(tl!(loc, "Audit ports"), "devcraft_ports", json!({})),
+                    Item::run(tl!(loc, "Morning digest"), "devcraft_digest", json!({})),
+                ],
+            )
+            .id("fleet")],
             window: vec![Item::action(tl!(loc, "Chat"), "devcraft.chat")
                 .key(egui::Modifiers::COMMAND, egui::Key::J)
                 .checked(self.chat.open)],
@@ -5381,6 +5377,9 @@ impl SuiteApp for DevApp {
         }
     }
     fn menu_action(&mut self, id: &str, _f: &mut Frame) {
+        if self.skin.apply_menu_action(id) {
+            return;
+        }
         match id {
             "devcraft.chat" => self.chat.open = !self.chat.open,
             "devcraft.welcome" => self.welcome.open = true,
