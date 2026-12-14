@@ -556,8 +556,15 @@ mod tests {
         assert!(!entries[0].disabled);
         assert_eq!(entries[1].url, "http://127.0.0.1:1/mcp");
         assert!(!entries[2].disabled);
-        // Not an executable path: a bare name goes through PATH.
-        assert!(!entries[0].missing_exe);
+        // A bare name goes through PATH. `uv` is not on every CI runner, so the
+        // positive case uses a shell that is, and the fixture's unknown name
+        // must come out missing.
+        assert!(!missing_executable(if cfg!(windows) {
+            "cmd"
+        } else {
+            "sh"
+        }));
+        assert!(entries[2].missing_exe);
     }
 
     #[test]
