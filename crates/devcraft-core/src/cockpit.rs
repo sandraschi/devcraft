@@ -734,9 +734,23 @@ impl Cockpit {
                 }))
             }
             "devcraft_claude_usage" => {
+                // pull=true asks Anthropic first. A failed pull still returns
+                // the stored reading, with the reason beside it.
+                let asked = args["pull"].as_bool().unwrap_or(false)
+                    || args["pull"].as_str() == Some("true");
+                let pull_error = if asked {
+                    crate::usage_pull::pull_now(&self.root)
+                        .err()
+                        .map(|e| e.to_string())
+                } else {
+                    None
+                };
                 let pace = crate::usage::pace_now(&self.root);
                 let mut value = serde_json::to_value(&pace).map_err(|e| e.to_string())?;
                 value["line"] = json!(crate::usage::summary_line(&pace));
+                if let Some(error) = pull_error {
+                    value["pull_error"] = json!(error);
+                }
                 Ok(value)
             }
             crate::inventory::TOOL_NAME => crate::inventory::call(&self.root, args),
@@ -2084,8 +2098,8 @@ pub fn tool_specs() -> Vec<Value> {
         ),
         spec(
             "devcraft_claude_usage",
-            "Claude week: percent of the weekly limit used against percent of the week elapsed, with a pace verdict. Reads the snapshot written by `devcraft-mcp statusline`; never calls Anthropic.",
-            &[],
+            "Claude week: percent of the weekly limit used against percent of the week elapsed, with a pace verdict. Reads the stored snapshot (written by `devcraft-mcp statusline` or by a pull). pull=true asks Anthropic first through the unofficial OAuth usage endpoint with the Claude Code sign-in; a failed pull adds `pull_error`.",
+            &[("pull", "true asks Anthropic now (unofficial endpoint, needs the Claude Code sign-in); otherwise the stored reading")],
         ),
         spec(
             "devcraft_lunch",

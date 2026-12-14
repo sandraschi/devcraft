@@ -1,11 +1,15 @@
 //! Claude week: how much of the weekly limit is used against how much of the
 //! week has passed.
 //!
-//! DevCraft never calls Anthropic and never reads credentials. Claude Code
+//! This module never calls Anthropic and never reads credentials. Claude Code
 //! hands `rate_limits` to its statusline command on stdin; `devcraft-mcp
 //! statusline` is that command and stores the reading under
 //! `{workspace}/.devcraft/claude_usage.json`. Everything here is a pure
 //! function of that reading and the clock.
+//!
+//! The second feed is [`crate::usage_pull`]: it asks Anthropic on demand and
+//! writes the same snapshot file, for people who work in Claude Desktop and
+//! never run Claude Code.
 //!
 //! Usage only rises inside a week, so an old reading is a lower bound: it is
 //! marked stale, never shown as current. A reading from before the current
@@ -77,7 +81,7 @@ pub struct Pace {
     pub verdict: Verdict,
 }
 
-fn parse_time(value: &Value) -> Option<DateTime<Utc>> {
+pub(crate) fn parse_time(value: &Value) -> Option<DateTime<Utc>> {
     if let Some(number) = value.as_f64() {
         if !number.is_finite() || number <= 0.0 {
             return None;

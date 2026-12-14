@@ -29,6 +29,7 @@ pub mod skills;
 pub mod stig;
 pub mod todos;
 pub mod usage;
+pub mod usage_pull;
 pub mod week;
 pub mod workflows;
 
