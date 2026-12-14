@@ -241,6 +241,8 @@ struct DevApp {
         devcraft_core::usage::Pace,
         chrono::FixedOffset,
     )>,
+    /// The on-demand pull of the Claude limits behind Today's card.
+    claude_pull: ClaudePull,
     /// The workspace root as shown on Today's console line.
     root_label: String,
     /// "auto" follows the system language; anything else is an explicit code.
@@ -359,6 +361,7 @@ impl DevApp {
             ci_note: String::new(),
             ci_auto: false,
             claude_pace: None,
+            claude_pull: ClaudePull::default(),
             root_label: root_display,
             locale: "auto".to_string(),
         })
@@ -919,11 +922,30 @@ impl DevApp {
             });
         });
         ui.add_space(6.0);
+        // Opening Today pulls the limits once; Refresh pulls again.
+        self.claude_pull
+            .opened(ui.ctx().cumulative_pass_nr(), &self.pit.root);
+        if self.claude_pull.poll() {
+            // A pull finished: drop the cached pace so the file is re-read.
+            self.claude_pace = None;
+        }
+        if self.claude_pull.busy() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(200));
+        }
         let (pace, offset) = self.claude_pace();
         let mut claude_refresh = false;
-        claude_week_card(ui, &palette, &pace, offset, &mut claude_refresh);
+        claude_week_card(
+            ui,
+            &palette,
+            &pace,
+            offset,
+            self.claude_pull.busy(),
+            self.claude_pull.note(),
+            &mut claude_refresh,
+        );
         if claude_refresh {
-            // Drop the cached pace so the next frame re-reads the file.
+            self.claude_pull.start(&self.pit.root);
             self.claude_pace = None;
             ui.ctx().request_repaint();
         }
@@ -4121,14 +4143,99 @@ fn pace_bar(
     ui.add_space(2.0);
 }
 
+/// A background pull of the Claude limits (`devcraft_core::usage_pull`) and
+/// what the last one said. The pull runs curl, so it stays off the UI thread.
+#[derive(Default)]
+pub(crate) struct ClaudePull {
+    rx: Option<Receiver<Result<(), String>>>,
+    /// Why the last pull failed; `None` after a good one.
+    note: Option<String>,
+    last_auto: Option<std::time::Instant>,
+    /// The egui pass in which the card was last drawn.
+    last_seen_pass: Option<u64>,
+}
+
+impl ClaudePull {
+    /// Opening the page again within this time does not pull again.
+    const AUTO_GAP: std::time::Duration = std::time::Duration::from_secs(60);
+    /// More passes than this without the card means the page was closed.
+    const PASS_GAP: u64 = 4;
+
+    pub(crate) fn busy(&self) -> bool {
+        self.rx.is_some()
+    }
+
+    pub(crate) fn note(&self) -> Option<&str> {
+        self.note.as_deref()
+    }
+
+    /// Start a pull unless one is running.
+    pub(crate) fn start(&mut self, root: &std::path::Path) {
+        if self.rx.is_some() {
+            return;
+        }
+        let root = root.to_path_buf();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let result = devcraft_core::usage_pull::pull_now(&root)
+                .map(|_| ())
+                .map_err(|e| e.to_string());
+            let _ = tx.send(result);
+        });
+        self.rx = Some(rx);
+    }
+
+    /// Call in every pass that draws the card. Pulls when the page has just
+    /// been opened. Tests and `DEVCRAFT_NO_USAGE_PULL` never pull on their own.
+    pub(crate) fn opened(&mut self, pass: u64, root: &std::path::Path) {
+        let fresh = self
+            .last_seen_pass
+            .is_none_or(|seen| pass.saturating_sub(seen) > Self::PASS_GAP);
+        self.last_seen_pass = Some(pass);
+        if !fresh || cfg!(test) || std::env::var_os("DEVCRAFT_NO_USAGE_PULL").is_some() {
+            return;
+        }
+        if self
+            .last_auto
+            .is_none_or(|at| at.elapsed() >= Self::AUTO_GAP)
+        {
+            self.last_auto = Some(std::time::Instant::now());
+            self.start(root);
+        }
+    }
+
+    /// Collect a finished pull. True when one finished in this pass.
+    pub(crate) fn poll(&mut self) -> bool {
+        let Some(rx) = &self.rx else {
+            return false;
+        };
+        match rx.try_recv() {
+            Ok(result) => {
+                self.note = result.err();
+                self.rx = None;
+                true
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => false,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                self.note = Some("The usage pull stopped without an answer.".to_string());
+                self.rx = None;
+                true
+            }
+        }
+    }
+}
+
 /// Today's "Claude week" card: how far through the week, how much of the
 /// weekly limit is used, and whether that is ahead of an even burn. Sets
-/// `refresh` when the person asks for a fresh read of the snapshot file.
+/// `refresh` when the person asks for a fresh pull from Anthropic. `busy`
+/// shows a pull in flight; `pull_note` is why the last pull failed.
 fn claude_week_card(
     ui: &mut egui::Ui,
     palette: &skins::SkinPalette,
     pace: &devcraft_core::usage::Pace,
     offset: chrono::FixedOffset,
+    busy: bool,
+    pull_note: Option<&str>,
     refresh: &mut bool,
 ) {
     use devcraft_core::usage::{format_remaining, verdict_text, Verdict};
@@ -4169,8 +4276,15 @@ fn claude_week_card(
                 .color(palette.text_secondary),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button(tla!("Refresh")).clicked() {
+                if ui
+                    .add_enabled(!busy, egui::Button::new(tla!("Refresh")).small())
+                    .on_hover_text("Ask Anthropic for the limits now")
+                    .clicked()
+                {
                     *refresh = true;
+                }
+                if busy {
+                    ui.spinner();
                 }
             });
         });
@@ -4196,6 +4310,16 @@ fn claude_week_card(
                 .size(11.5)
                 .color(palette.text_secondary),
         );
+        if let Some(note) = pull_note {
+            ui.add(
+                egui::Label::new(
+                    RichText::new(format!("Pull failed: {note}"))
+                        .size(11.5)
+                        .color(palette.accent_warn),
+                )
+                .wrap(),
+            );
+        }
     });
 }
 
@@ -4209,7 +4333,7 @@ fn claude_week_note(pace: &devcraft_core::usage::Pace, offset: chrono::FixedOffs
             " Week end assumed Saturday 10:00."
         };
         return format!(
-            "No usage reading for this week yet. It arrives while Claude Code runs with `devcraft-mcp statusline` as its status line.{end}"
+            "No usage reading for this week yet. Refresh asks Anthropic for it; that needs a Claude Code sign-in on this machine.{end}"
         );
     };
     let mut parts = Vec::new();
@@ -6303,7 +6427,16 @@ Repos scanned: 2
                         let palette = skins::SkinState::load("devcraft").palette();
                         let allowed = ui.max_rect().right();
                         let mut refresh = false;
-                        claude_week_card(ui, &palette, &shown, vienna(), &mut refresh);
+                        let note = (name == "none").then_some("No Claude Code sign-in found.");
+                        claude_week_card(
+                            ui,
+                            &palette,
+                            &shown,
+                            vienna(),
+                            name == "hot",
+                            note,
+                            &mut refresh,
+                        );
                         *sink.lock().unwrap() = ui.min_rect().right() - allowed;
                     });
                 harness.run_steps(3);

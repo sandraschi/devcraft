@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Claude week: pull the limits from Anthropic** (2026-12-14): the Claude week card no longer
+  depends on Claude Code running. Opening Today pulls the 5-hour and weekly limits once (at most
+  once a minute), and the card's Refresh button pulls again; a failed pull says why on the card.
+  `devcraft_claude_usage` takes `pull=true` and reports a failure as `pull_error`. New module
+  `devcraft_core::usage_pull`. Unofficial on both ends: it uses the undocumented
+  `GET https://api.anthropic.com/api/oauth/usage` endpoint and the Claude Code sign-in in
+  `~/.claude/.credentials.json`, refreshing an expired token and writing the new pair back to
+  that file. It needs one `claude` `/login` on the machine. Tokens are passed to curl on stdin,
+  never on a command line. The statusline feed still works and writes the same snapshot.
+  7 new tests. Not yet verified against the live endpoint on Goliath (no sign-in there yet).
 - **iPad companion: sessions, HTTPS-ready, installable** (2026-12-13): `devcraft-mcp serve` no
   longer puts the token in every link. Sign in at `/login` (a password field the iPad can save)
   and a session cookie (HttpOnly, SameSite=Strict, Secure behind an HTTPS proxy) carries it;

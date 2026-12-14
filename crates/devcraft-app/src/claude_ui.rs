@@ -40,6 +40,8 @@ pub struct ClaudeView {
     log_errors: Vec<McpLogErrors>,
     log_rx: Option<Receiver<Vec<McpLogErrors>>>,
     note: String,
+    /// The on-demand pull behind the week card's Refresh button.
+    pull: crate::ClaudePull,
 }
 
 impl ClaudeView {
@@ -57,6 +59,7 @@ impl ClaudeView {
             log_errors: Vec::new(),
             log_rx: None,
             note: String::new(),
+            pull: crate::ClaudePull::default(),
         }
     }
 
@@ -177,10 +180,23 @@ impl ClaudeView {
         }
         let pace = usage::pace_now(&self.root);
         let offset = *chrono::Local::now().offset();
+        // The card reads the snapshot every frame, so a finished pull shows
+        // on the next one.
+        if self.pull.poll() || self.pull.busy() {
+            ui.ctx().request_repaint_after(Duration::from_millis(200));
+        }
         let mut refresh = false;
-        crate::claude_week_card(ui, palette, &pace, offset, &mut refresh);
+        crate::claude_week_card(
+            ui,
+            palette,
+            &pace,
+            offset,
+            self.pull.busy(),
+            self.pull.note(),
+            &mut refresh,
+        );
         if refresh {
-            // The card reads the snapshot every frame; repaint at once.
+            self.pull.start(&self.root);
             ui.ctx().request_repaint();
         }
         ui.add_space(6.0);
