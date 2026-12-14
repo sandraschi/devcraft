@@ -11,6 +11,11 @@
 //! claim is never released by anyone but its author. On top of that, devcraft only
 //! releases claims it made itself (`source: "devcraft"`), so a claim an agent took with
 //! stig.ps1 is never touched from the cockpit.
+//!
+//! Resume safety (Sandra, 2026-12-14): a claim records `head`, the commit the holder's
+//! plan is built on, so `stig.ps1 resume` and the commit-msg stale-base guard can tell
+//! whether the repo moved under an agent that was away. Taking over another agent's
+//! dead claim marks it `taken_over_by` and leaves a `warning` trace for the old holder.
 
 use serde_json::{json, Value};
 use std::fs;
@@ -22,6 +27,35 @@ pub const SOURCE: &str = "devcraft";
 const WHOLE_REPO: &str = "*";
 const DONE_TTL_HOURS: f64 = 168.0;
 const DONE_HALF_LIFE_HOURS: f64 = 24.0;
+const WARNING_TTL_HOURS: f64 = 168.0;
+const WARNING_HALF_LIFE_HOURS: f64 = 48.0;
+
+#[cfg(windows)]
+fn quiet(command: &mut std::process::Command) {
+    use std::os::windows::process::CommandExt;
+    // CREATE_NO_WINDOW: no console flashes from the GUI.
+    command.creation_flags(0x0800_0000);
+}
+
+#[cfg(not(windows))]
+fn quiet(_command: &mut std::process::Command) {}
+
+/// HEAD sha of the checkout, or `None` (not a repo, no commits, no git).
+fn git_head(repo_dir: &Path) -> Option<String> {
+    let mut cmd = std::process::Command::new("git");
+    cmd.arg("-C").arg(repo_dir).args(["rev-parse", "HEAD"]);
+    quiet(&mut cmd);
+    let out = cmd.output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let sha = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (!sha.is_empty()).then_some(sha)
+}
+
+fn short(sha: Option<&str>) -> String {
+    sha.map_or_else(|| "?".to_string(), |s| s.chars().take(8).collect())
+}
 
 /// A live claim on a repo's board.
 #[derive(Debug, Clone, PartialEq)]
@@ -150,13 +184,20 @@ pub fn claim_repo(
         ));
     }
     let now = chrono::Utc::now();
+    let head = git_head(repo_dir);
     let path = root.join("claims").join(scope_key(WHOLE_REPO));
     if let Some(old) = read(&path) {
         if !is_live(&old, now) {
+            let old_author = text(&old, "author");
             let dest = root
                 .join("evaporated")
                 .join(format!("{}.json", text(&old, "id")));
-            fs::rename(&path, &dest).map_err(|e| format!("stig: {e}"))?;
+            if old_author != agent {
+                take_over(&root, &old, &dest, agent, head.as_deref(), now)?;
+            }
+            if path.exists() {
+                fs::rename(&path, &dest).map_err(|e| format!("stig: {e}"))?;
+            }
         } else if text(&old, "author") == agent {
             if text(&old, "source") == SOURCE {
                 let mut renewed = old.clone();
@@ -187,6 +228,7 @@ pub fn claim_repo(
         "refs": [],
         "source": SOURCE,
         "applies_to": [],
+        "head": head,
     });
     let body = serde_json::to_string_pretty(&trace).map_err(|e| e.to_string())?;
     // create_new is the only lock, as in stig.ps1: a second writer gets an error.
@@ -200,6 +242,54 @@ pub fn claim_repo(
     file.write_all(body.as_bytes())
         .map_err(|e| format!("stig: {e}"))?;
     Ok(id)
+}
+
+/// Mark a dead claim of another agent as taken over (written to `dest` in
+/// `evaporated/`) and leave a `warning` trace, so the old holder's `stig.ps1 resume`
+/// and the commit-msg guard both know its plan is stale.
+fn take_over(
+    root: &Path,
+    old: &Value,
+    dest: &Path,
+    agent: &str,
+    head: Option<&str>,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Result<(), String> {
+    let old_author = text(old, "author");
+    let mut marked = old.clone();
+    marked["taken_over_by"] = json!(agent);
+    marked["taken_over_at"] = json!(iso(now));
+    marked["taken_over_head"] = json!(head);
+    fs::write(
+        dest,
+        serde_json::to_string_pretty(&marked).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| format!("stig: {e}"))?;
+    let src = root.join("claims").join(scope_key(WHOLE_REPO));
+    let _ = fs::remove_file(&src);
+    let id = new_id(now, agent, "warning");
+    let warning = json!({
+        "id": id,
+        "kind": "warning",
+        "scope": WHOLE_REPO,
+        "summary": format!(
+            "took over '*' from {old_author}: their claim expired. Their base {}, HEAD now {}. {old_author}: run stig.ps1 resume before writing.",
+            short(old.get("head").and_then(Value::as_str)),
+            short(head)
+        ),
+        "detail": Value::Null,
+        "author": agent,
+        "created": iso(now),
+        "ttl_hours": WARNING_TTL_HOURS,
+        "half_life_hours": WARNING_HALF_LIFE_HOURS,
+        "strength": 1,
+        "refs": [text(old, "id")],
+        "source": SOURCE,
+        "applies_to": [],
+    });
+    let body = serde_json::to_string_pretty(&warning).map_err(|e| e.to_string())?;
+    fs::write(root.join("traces").join(format!("{id}.json")), body)
+        .map_err(|e| format!("stig: {e}"))
 }
 
 /// Release the whole-repo claim devcraft made for `agent`. Leaves any other claim alone
@@ -321,9 +411,66 @@ mod tests {
         ps_claim(&repo, "*", "agy", "2026-01-01T00:00:00Z", 4.0);
         assert!(live_claims(&repo).is_empty());
         claim_repo(&repo, "claude", "x", 72.0).unwrap();
-        assert!(repo
-            .join(".stig/evaporated/20261207T100000Z-agy-claim-ab12.json")
-            .is_file());
+        let gone = repo.join(".stig/evaporated/20261207T100000Z-agy-claim-ab12.json");
+        assert!(gone.is_file());
+        // Another agent's dead claim is marked as taken over, with a warning for it.
+        assert_eq!(text(&read(&gone).unwrap(), "taken_over_by"), "claude");
+        let warnings: Vec<Value> = fs::read_dir(repo.join(".stig/traces"))
+            .unwrap()
+            .flatten()
+            .filter_map(|e| read(&e.path()))
+            .filter(|t| text(t, "kind") == "warning")
+            .collect();
+        assert_eq!(warnings.len(), 1);
+        assert!(text(&warnings[0], "summary").contains("from agy"));
+        let _ = fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn an_own_expired_claim_is_not_a_takeover() {
+        let repo = scratch("own-expired");
+        ps_claim(&repo, "*", "claude", "2026-01-01T00:00:00Z", 4.0);
+        claim_repo(&repo, "claude", "x", 12.0).unwrap();
+        let gone = repo.join(".stig/evaporated/20261207T100000Z-claude-claim-ab12.json");
+        assert!(gone.is_file());
+        assert_eq!(text(&read(&gone).unwrap(), "taken_over_by"), "");
+        assert_eq!(fs::read_dir(repo.join(".stig/traces")).unwrap().count(), 0);
+        let _ = fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn a_claim_in_a_git_repo_records_head() {
+        let repo = scratch("head");
+        let git = |args: &[&str]| {
+            std::process::Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args(args)
+                .output()
+                .unwrap()
+        };
+        git(&["init", "-q"]);
+        fs::write(repo.join("a.txt"), "a\n").unwrap();
+        git(&["add", "a.txt"]);
+        git(&[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t.invalid",
+            "-c",
+            "core.hooksPath=",
+            "commit",
+            "-qm",
+            "init",
+        ]);
+        let Some(head) = git_head(&repo) else {
+            // No git on this machine: nothing to check.
+            let _ = fs::remove_dir_all(&repo);
+            return;
+        };
+        claim_repo(&repo, "claude", "x", 12.0).unwrap();
+        let c = read(&repo.join(".stig/claims/_.json")).unwrap();
+        assert_eq!(text(&c, "head"), head);
         let _ = fs::remove_dir_all(&repo);
     }
 

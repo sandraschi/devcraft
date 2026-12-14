@@ -2365,7 +2365,7 @@ impl DevApp {
         self.header(
             ui,
             "Claims",
-            "Who holds a checkout: cursor, opencode, agy, claude. Claims older than 72h are marked stale.",
+            "Who holds a checkout: cursor, opencode, agy, claude. Claims older than 12h are marked stale.",
             f,
         );
         let details = self.pit.claim_details();

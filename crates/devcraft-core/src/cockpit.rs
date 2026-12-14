@@ -29,8 +29,11 @@ use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const SNOOZE_SECS: u64 = 24 * 3600;
-/// Claims older than this threshold (hours) are flagged stale.
-pub const STALE_CLAIM_HOURS: u64 = 72;
+/// Claims older than this threshold (hours) are flagged stale, and it is the ttl of the
+/// `.stig` claim devcraft writes. 12 h, not the old 72 h (Sandra, 2026-12-14): an agent
+/// cut off mid-run (agy's weekly quota) must not block everyone else for days. A holder
+/// that is still working claims again, which renews it.
+pub const STALE_CLAIM_HOURS: u64 = 12;
 const EXTRA_CRAFTS: &[&str] = &["craft-deck", "craft-biz", "craft-sandbox-vbox"];
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -1854,8 +1857,8 @@ pub fn tool_specs() -> Vec<Value> {
         ),
         spec(
             "devcraft_release_stale_claims",
-            "Release claims older than max_age_hours (default 72).",
-            &[("max_age_hours", "Age threshold in hours (default 72)")],
+            "Release claims older than max_age_hours (default 12).",
+            &[("max_age_hours", "Age threshold in hours (default 12)")],
         ),
         spec(
             "devcraft_processes",

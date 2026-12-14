@@ -1,5 +1,5 @@
 #!/bin/sh
-# commit-msg runs two checks, attribution first, then the documentation guard.
+# commit-msg runs three checks: attribution, the stale-base guard, the documentation guard.
 #
 # 1. Agent attribution (Sandra, 2026-12-07). Every commit carries Sandra's git identity,
 #    so the message has to say which agent made it. Required trailer lines:
@@ -10,7 +10,11 @@
 #    Merge, Revert, fixup!, squash! and amend! messages git writes itself are let through.
 #    Standard: mcp-central-docs/standards/AGENT_PROTOCOLS.md
 #
-# 2. Documentation guard: refuse a commit that deletes documentation content without approval.
+# 2. Stale-base guard (Sandra, 2026-12-14): an agent resuming old work after a gap
+#    (quota cutoff, restart) must not overwrite files other agents changed meanwhile.
+#    See section 2 below.
+#
+# 3. Documentation guard: refuse a commit that deletes documentation content without approval.
 # Born from the 2026-11-20 README sweep, which "standardized" 11 READMEs and silently
 # deleted their project descriptions, status sections and warnings.
 #
@@ -58,7 +62,63 @@ if [ "$attribution_ok" -eq 0 ]; then
   fi
 fi
 
-# --- 2. Documentation guard ---------------------------------------------------
+# --- 2. Stale-base guard ------------------------------------------------------
+# The committing agent's stig claim (.stig/claims, or a claim another agent took over
+# in .stig/evaporated) records `head`: the commit its plan was built on. If a staged
+# file was also changed after that head by a commit of another agent (Agent: trailer
+# differs, or none), the commit is blocked: it was probably written from a stale
+# picture of the file and would overwrite newer work. No claim with a head: no check.
+# Fix: stig.ps1 resume -Agent <you>, re-read the listed files, resume -Ack, redo the edit.
+# Override after checking by hand: a line  Stale-Base-Approved: <who and why>
+jf() { tr -d '\r' < "$1" | sed -n "s/^[[:space:]]*\"$2\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -n 1; }
+if [ "$attribution_ok" -eq 0 ] && [ -n "$agent_lc" ] && [ "$agent_lc" != "sandra" ] \
+  && ! grep -qiE '^Stale-Base-Approved:[[:space:]]*[^[:space:]]' "$msgfile" 2>/dev/null \
+  && git rev-parse --verify -q HEAD >/dev/null 2>&1; then
+  board="$(git rev-parse --show-toplevel 2>/dev/null)/.stig"
+  best_created=""
+  best_head=""
+  best_file=""
+  for f in "$board"/claims/*.json "$board"/evaporated/*.json; do
+    [ -f "$f" ] || continue
+    [ "$(jf "$f" kind)" = "claim" ] || continue
+    [ "$(jf "$f" author | tr 'A-Z' 'a-z')" = "$agent_lc" ] || continue
+    case "$f" in */evaporated/*) [ -n "$(jf "$f" taken_over_by)" ] || continue ;; esac
+    c=$(jf "$f" created)
+    if [ -z "$best_created" ] || [ "$(printf '%s\n%s\n' "$c" "$best_created" | sort | tail -n 1)" = "$c" ]; then
+      best_created="$c"; best_head=$(jf "$f" head); best_file="$f"
+    fi
+  done
+  cur=$(git rev-parse HEAD 2>/dev/null)
+  if [ -n "$best_head" ] && [ "$best_head" != "$cur" ]; then
+    if git cat-file -e "$best_head^{commit}" 2>/dev/null; then
+      sbtmp=$(mktemp -d 2>/dev/null || echo "${TMPDIR:-/tmp}/staleguard.$$")
+      mkdir -p "$sbtmp"
+      git log --format='@@%(trailers:key=Agent,valueonly,separator=)' --name-only "$best_head..HEAD" \
+        | tr -d '\r' | awk -v me="$agent_lc" '
+          /^@@/ { a = tolower(substr($0, 3)); gsub(/[ \t]/, "", a); next }
+          NF { if (a != me) print }' | sort -u > "$sbtmp/changed"
+      git diff --cached --name-only | tr -d '\r' | sort -u > "$sbtmp/staged"
+      hits=$(awk 'NR == FNR { c[$0] = 1; next } ($0 in c)' "$sbtmp/changed" "$sbtmp/staged")
+      rm -rf "$sbtmp"
+      if [ -n "$hits" ]; then
+        echo "commit-msg: commit blocked. Stale base: you ($agent_lc) planned this work on"
+        echo "  $(printf '%s' "$best_head" | cut -c1-8) (claim $(basename "$best_file")), but these staged files were"
+        echo "  changed since by another agent and would likely be overwritten:"
+        printf '%s\n' "$hits" | sed 's/^/    /'
+        echo "  See what changed: git log --stat $(printf '%s' "$best_head" | cut -c1-8)..HEAD"
+        echo "  Fix: stig.ps1 resume -Agent $agent_lc, re-read those files, merge your change into"
+        echo "  the current version, stig.ps1 resume -Agent $agent_lc -Ack, then commit again."
+        echo "  Checked by hand and it is fine: add  Stale-Base-Approved: <who and why>"
+        echo "  See mcp-central-docs/standards/STIGMERGY_STANDARD.md. Do not use --no-verify."
+        exit 1
+      fi
+    else
+      echo "commit-msg: warning: your claim's base commit $best_head is gone (history rewritten); stale-base check skipped."
+    fi
+  fi
+fi
+
+# --- 3. Documentation guard ---------------------------------------------------
 if grep -qiE '^Docs-Removal-Approved:[[:space:]]*[^[:space:]]' "$msgfile" 2>/dev/null; then
   exit 0
 fi

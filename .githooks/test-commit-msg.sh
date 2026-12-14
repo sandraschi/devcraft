@@ -63,6 +63,35 @@ else
 fi
 expect ok "doc deletion approved" "$(msg "feat: drop doc\n\nDocs-Removal-Approved: test\n\nAgent: claude\nModel: m\nSurface: s\n")"
 
+# Stale-base guard: agy claims at HEAD, claude then changes file.txt. agy committing
+# file.txt from its old picture is blocked; other files, or an approved override, pass.
+mkdir -p .stig/claims .stig/evaporated
+claim() { # claim <dir> <author> <head> [taken_over_by]
+  printf '{\n    "id":  "t-%s",\n    "kind":  "claim",\n    "scope":  "*",\n    "author":  "%s",\n    "created":  "2026-12-14T10:00:00Z",\n    "ttl_hours":  4,\n    "head":  "%s",\n    "taken_over_by":  "%s"\n}\n' "$2" "$2" "$3" "$4" > ".stig/$1/$2.json"
+}
+agy='feat: agy work\n\nAgent: agy\nModel: gemini-3-pro\nSurface: Antigravity\n'
+claim claims agy "$(git rev-parse HEAD)" ""
+expect ok "claude changes file.txt after agy claimed" "$(msg "$good")"
+expect blocked "agy commits file.txt from a stale base" "$(msg "$agy")"
+echo "agy side work" > other.txt
+git add other.txt
+n=$((n + 1))
+if git commit -q -F "$(msg "$agy")" >"$work/out" 2>&1; then
+  pass=$((pass + 1)); echo "PASS  agy commits a file nobody else touched (ok)"
+else
+  fail=$((fail + 1)); echo "FAIL  agy untouched file was blocked"; sed 's/^/      /' "$work/out"; git reset -q
+fi
+expect ok "stale base approved by hand" "$(msg 'feat: x\n\nStale-Base-Approved: sandra checked the merge\n\nAgent: agy\nModel: m\nSurface: Antigravity\n')"
+claim claims agy "$(git rev-parse HEAD)" ""
+expect ok "agy after resume -Ack (claim re-based)" "$(msg "$agy")"
+expect ok "agy's own commits never count against it" "$(msg "$agy")"
+rm -f .stig/claims/agy.json
+claim evaporated agy "$(git rev-parse HEAD)" "claude"
+expect ok "claude after taking over agy's claim" "$(msg "$good")"
+expect blocked "agy after its claim was taken over" "$(msg "$agy")"
+rm -f .stig/evaporated/agy.json
+expect ok "no claim, no check" "$(msg "$agy")"
+
 echo ""
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
