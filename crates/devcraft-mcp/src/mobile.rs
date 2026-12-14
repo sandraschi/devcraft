@@ -389,9 +389,11 @@ pub fn today(pit: &Cockpit, open_todos: usize, vars: &str) -> String {
         }
     }
     body.push_str(&scan_line(pit));
-    body.push_str("<p><a href=\"/todos\">Open todos</a> · \
+    body.push_str(
+        "<p><a href=\"/todos\">Open todos</a> · \
          <a href=\"/board\">Board</a> · \
-         <a href=\"/github\">GitHub detail</a></p>");
+         <a href=\"/github\">GitHub detail</a></p>",
+    );
     shell("today", "Today", &body, vars)
 }
 
@@ -487,10 +489,12 @@ pub fn todos(pit: &Cockpit, vars: &str) -> String {
     }
     let finished = pit.todos().iter().filter(|t| t.done).count();
     let mut body = format!("<h1>Todos ({open} open)</h1>{items}");
-    body.push_str("<h2>Add</h2><form class=\"inline\" method=\"post\" action=\"/api/todos\">\
+    body.push_str(
+        "<h2>Add</h2><form class=\"inline\" method=\"post\" action=\"/api/todos\">\
          <input type=\"text\" name=\"title\" placeholder=\"New todo\" autocomplete=\"off\">\
          <input type=\"hidden\" name=\"due\" value=\"today\">\
-         <button type=\"submit\">Add</button></form>");
+         <button type=\"submit\">Add</button></form>",
+    );
     if finished > 0 {
         body.push_str(&format!(
             "<form method=\"post\" action=\"/api/todos/clear\">\
@@ -705,16 +709,16 @@ pub fn more(pit: &Cockpit, vars: &str) -> String {
     }
     body.push_str("<h2>Skin</h2><div class=\"card\"><div class=\"skins\">");
     for (query, label) in SKINS {
-        body.push_str(&format!(
-            "<a href=\"/?skin={query}\">{label}</a>"
-        ));
+        body.push_str(&format!("<a href=\"/?skin={query}\">{label}</a>"));
     }
     body.push_str("</div><p class=\"muted small\">Matches the desktop skin automatically; tap to override.</p></div>");
-    body.push_str("<form method=\"post\" action=\"/api/refresh\">\
+    body.push_str(
+        "<form method=\"post\" action=\"/api/refresh\">\
          <button type=\"submit\">Rescan fleet now</button></form>\
          <p><a href=\"/api/board\">Board JSON</a> · \
          <a href=\"/api/digest\">Digest JSON</a> · \
-         <a href=\"/api/todos\">Todos JSON</a></p>");
+         <a href=\"/api/todos\">Todos JSON</a></p>",
+    );
     shell("more", "More", &body, vars)
 }
 

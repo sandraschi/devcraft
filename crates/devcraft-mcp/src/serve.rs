@@ -142,8 +142,8 @@ fn mobile_token(root: &Path) -> Result<String, String> {
 
 /// Tailscale logins allowed to sign in by identity, from `.devcraft/mobile.allow`.
 fn load_allow(root: &Path) -> Vec<String> {
-    let text = std::fs::read_to_string(root.join(".devcraft").join("mobile.allow"))
-        .unwrap_or_default();
+    let text =
+        std::fs::read_to_string(root.join(".devcraft").join("mobile.allow")).unwrap_or_default();
     text.lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
@@ -732,7 +732,10 @@ pub async fn run(bind: &str) -> Result<(), String> {
     if allow.is_empty() {
         eprintln!("  tailscale identity login: off (no .devcraft/mobile.allow)");
     } else {
-        eprintln!("  tailscale identity login: {} allowed login(s)", allow.len());
+        eprintln!(
+            "  tailscale identity login: {} allowed login(s)",
+            allow.len()
+        );
     }
     eprintln!("  for HTTPS: tailscale serve --bg --https={PORT} http://127.0.0.1:{PORT}");
     let ctx = std::sync::Arc::new(Ctx { token, allow });
@@ -876,17 +879,9 @@ mod tests {
 
     #[test]
     fn secure_flag_only_behind_a_loopback_https_proxy() {
-        let proxied = get(
-            "/?token=t0k3n",
-            "X-Forwarded-Proto: https\r\n\r\n",
-            true,
-        );
+        let proxied = get("/?token=t0k3n", "X-Forwarded-Proto: https\r\n\r\n", true);
         assert!(proxied.contains("; Secure"));
-        let spoofed = get(
-            "/?token=t0k3n",
-            "X-Forwarded-Proto: https\r\n\r\n",
-            false,
-        );
+        let spoofed = get("/?token=t0k3n", "X-Forwarded-Proto: https\r\n\r\n", false);
         assert!(!spoofed.contains("; Secure"));
     }
 
@@ -942,7 +937,11 @@ mod tests {
         assert!(ok.contains("Set-Cookie: dc_session="));
         // The same header from a non-loopback peer is client-controlled: ignored.
         assert!(get("/board", hdr, false).starts_with("HTTP/1.1 401"));
-        let other = get("/board", "Tailscale-User-Login: eve@example.com\r\n\r\n", true);
+        let other = get(
+            "/board",
+            "Tailscale-User-Login: eve@example.com\r\n\r\n",
+            true,
+        );
         assert!(other.starts_with("HTTP/1.1 401"));
     }
 
@@ -967,7 +966,10 @@ mod tests {
         .unwrap();
         assert_eq!(
             load_allow(&dir),
-            vec!["sandra@example.com".to_string(), "other@example.com".to_string()]
+            vec![
+                "sandra@example.com".to_string(),
+                "other@example.com".to_string()
+            ]
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
