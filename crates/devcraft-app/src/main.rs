@@ -935,113 +935,135 @@ impl DevApp {
         }
         let (pace, offset) = self.claude_pace();
         let mut claude_refresh = false;
-        claude_week_card(
+        // Claude, OpenCode and Antigravity usage share one foldable block.
+        cards::section(
             ui,
             &palette,
-            &pace,
-            offset,
-            self.claude_pull.busy(),
-            self.claude_pull.note(),
-            &mut claude_refresh,
+            &mut self.folded,
+            "agents",
+            "Agent usage",
+            None,
+            |ui| {
+                claude_week_card(
+                    ui,
+                    &palette,
+                    &pace,
+                    offset,
+                    self.claude_pull.busy(),
+                    self.claude_pull.note(),
+                    &mut claude_refresh,
+                );
+                ui.add_space(6.0);
+                if self.agents.opencode.has_database() {
+                    self.agents.opencode.start();
+                    if self.agents.opencode.poll() {
+                        ui.ctx().request_repaint_after(Duration::from_millis(300));
+                    }
+                    skins::skin_card(ui, &palette, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.horizontal_wrapped(|ui| {
+                            skins::status_led(ui, palette.accent_a);
+                            ui.label(
+                                RichText::new(tla!("OpenCode this week"))
+                                    .strong()
+                                    .color(palette.text_primary),
+                            );
+                            ui.separator();
+                            match self.agents.opencode.week() {
+                                Some((sessions, cost)) => {
+                                    let tokens = self
+                                        .agents
+                                        .opencode
+                                        .week_tokens()
+                                        .map(|(tin, tout)| {
+                                            format!(
+                                                ", {} in / {} out",
+                                                compact_tokens(tin),
+                                                compact_tokens(tout)
+                                            )
+                                        })
+                                        .unwrap_or_default();
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "{sessions} sessions, ${cost:.2}{tokens}"
+                                        ))
+                                        .strong()
+                                        .color(palette.text_primary),
+                                    );
+                                }
+                                None => {
+                                    ui.spinner();
+                                }
+                            }
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui.button(tla!("Sessions")).clicked() {
+                                        self.agents.tab = agents_ui::Tab::OpenCode;
+                                        f.goto(V_AGENTS);
+                                    }
+                                },
+                            );
+                        });
+                    });
+                    ui.add_space(6.0);
+                }
+                if self.agents.agy.has_database() {
+                    self.agents.agy.start();
+                    if self.agents.agy.poll() {
+                        ui.ctx().request_repaint_after(Duration::from_millis(300));
+                    }
+                    skins::skin_card(ui, &palette, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.horizontal_wrapped(|ui| {
+                            skins::status_led(ui, palette.accent_a);
+                            ui.label(
+                                RichText::new(tla!("Antigravity this week"))
+                                    .strong()
+                                    .color(palette.text_primary),
+                            );
+                            ui.separator();
+                            match self.agents.agy.week() {
+                                Some((conversations, steps, busy)) => {
+                                    let mut text =
+                                        format!("{conversations} conversations, {steps} steps");
+                                    if busy > 0 {
+                                        text.push_str(&format!(", {busy} busy now"));
+                                    }
+                                    if let Some((count, over)) = self.agents.agy.mcp_budget() {
+                                        text.push_str(&format!(
+                                            ", MCP {count}/{}{}",
+                                            devcraft_core::agents::antigravity::MCP_BUDGET,
+                                            if over { " over budget" } else { "" }
+                                        ));
+                                    }
+                                    ui.label(
+                                        RichText::new(text).strong().color(palette.text_primary),
+                                    );
+                                }
+                                None => {
+                                    ui.spinner();
+                                }
+                            }
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui.button(tla!("Sessions")).clicked() {
+                                        self.agents.tab = agents_ui::Tab::Antigravity;
+                                        f.goto(V_AGENTS);
+                                    }
+                                },
+                            );
+                        });
+                    });
+                    ui.add_space(6.0);
+                }
+            },
         );
         if claude_refresh {
             self.claude_pull.start(&self.pit.root);
             self.claude_pace = None;
             ui.ctx().request_repaint();
-        }
-        ui.add_space(6.0);
-        if self.agents.opencode.has_database() {
-            self.agents.opencode.start();
-            if self.agents.opencode.poll() {
-                ui.ctx().request_repaint_after(Duration::from_millis(300));
-            }
-            skins::skin_card(ui, &palette, |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.horizontal_wrapped(|ui| {
-                    skins::status_led(ui, palette.accent_a);
-                    ui.label(
-                        RichText::new(tla!("OpenCode this week"))
-                            .strong()
-                            .color(palette.text_primary),
-                    );
-                    ui.separator();
-                    match self.agents.opencode.week() {
-                        Some((sessions, cost)) => {
-                            let tokens = self
-                                .agents
-                                .opencode
-                                .week_tokens()
-                                .map(|(tin, tout)| {
-                                    format!(
-                                        ", {} in / {} out",
-                                        compact_tokens(tin),
-                                        compact_tokens(tout)
-                                    )
-                                })
-                                .unwrap_or_default();
-                            ui.label(
-                                RichText::new(format!("{sessions} sessions, ${cost:.2}{tokens}"))
-                                    .strong()
-                                    .color(palette.text_primary),
-                            );
-                        }
-                        None => {
-                            ui.spinner();
-                        }
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(tla!("Sessions")).clicked() {
-                            self.agents.tab = agents_ui::Tab::OpenCode;
-                            f.goto(V_AGENTS);
-                        }
-                    });
-                });
-            });
-            ui.add_space(6.0);
-        }
-        if self.agents.agy.has_database() {
-            self.agents.agy.start();
-            if self.agents.agy.poll() {
-                ui.ctx().request_repaint_after(Duration::from_millis(300));
-            }
-            skins::skin_card(ui, &palette, |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.horizontal_wrapped(|ui| {
-                    skins::status_led(ui, palette.accent_a);
-                    ui.label(
-                        RichText::new(tla!("Antigravity this week"))
-                            .strong()
-                            .color(palette.text_primary),
-                    );
-                    ui.separator();
-                    match self.agents.agy.week() {
-                        Some((conversations, steps, busy)) => {
-                            let mut text = format!("{conversations} conversations, {steps} steps");
-                            if busy > 0 {
-                                text.push_str(&format!(", {busy} busy now"));
-                            }
-                            if let Some((count, over)) = self.agents.agy.mcp_budget() {
-                                text.push_str(&format!(
-                                    ", MCP {count}/{}{}",
-                                    devcraft_core::agents::antigravity::MCP_BUDGET,
-                                    if over { " over budget" } else { "" }
-                                ));
-                            }
-                            ui.label(RichText::new(text).strong().color(palette.text_primary));
-                        }
-                        None => {
-                            ui.spinner();
-                        }
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(tla!("Sessions")).clicked() {
-                            self.agents.tab = agents_ui::Tab::Antigravity;
-                            f.goto(V_AGENTS);
-                        }
-                    });
-                });
-            });
-            ui.add_space(6.0);
         }
         self.todo_section(ui);
         cards::section(
