@@ -49,25 +49,17 @@ fn yes() -> bool {
     true
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct LunchConfig {
     /// Shows the Lunch page in the sidebar.
     #[serde(default)]
     pub enabled: bool,
-    #[serde(default = "default_sources")]
+    #[serde(default)]
     pub sources: Vec<LunchSource>,
 }
 
-impl Default for LunchConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            sources: default_sources(),
-        }
-    }
-}
-
-pub fn default_sources() -> Vec<LunchSource> {
+/// Optional Vienna example preset (never loaded automatically on a naked install).
+pub fn vienna_preset_sources() -> Vec<LunchSource> {
     vec![
         LunchSource {
             id: "orlik".into(),
@@ -88,6 +80,11 @@ pub fn default_sources() -> Vec<LunchSource> {
             enabled: true,
         },
     ]
+}
+
+/// Backwards-compatible alias for the opt-in Vienna example preset.
+pub fn default_sources() -> Vec<LunchSource> {
+    vienna_preset_sources()
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -905,9 +902,10 @@ mod tests {
         std::fs::create_dir_all(&root).unwrap();
         let fresh = load_config(&root);
         assert!(!fresh.enabled);
-        assert_eq!(fresh.sources.len(), 2);
+        assert!(fresh.sources.is_empty());
         let mut on = fresh.clone();
         on.enabled = true;
+        on.sources = vienna_preset_sources();
         on.sources[1].enabled = false;
         save_config(&root, &on).unwrap();
         assert_eq!(load_config(&root), on);
@@ -918,8 +916,13 @@ mod tests {
     fn decides_when_to_refresh() {
         let root = std::env::temp_dir().join(format!("devcraft-lunch-r-{}", std::process::id()));
         std::fs::create_dir_all(&root).unwrap();
+        let cfg = LunchConfig {
+            enabled: true,
+            sources: vienna_preset_sources(),
+        };
+        save_config(&root, &cfg).unwrap();
         let now = Utc::now();
-        let menus: Vec<SourceMenu> = default_sources()
+        let menus: Vec<SourceMenu> = vienna_preset_sources()
             .iter()
             .map(|s| SourceMenu {
                 id: s.id.clone(),

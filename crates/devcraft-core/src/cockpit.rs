@@ -1666,13 +1666,50 @@ impl Cockpit {
                 .filter(|s| !s.is_empty())
                 .map(str::to_string)
                 .collect();
-            if repos.is_empty() {
-                return Err("ci_watch needs at least one owner/repo entry".into());
-            }
             if repos.iter().any(|r| !r.contains('/')) {
                 return Err("ci_watch entries must look like owner/repo".into());
             }
             setup.ci_watch = repos;
+        }
+        if let Some(roots_raw) = args.get("repo_roots").and_then(Value::as_str) {
+            setup.profile.repo_roots = setup::validate_repo_roots(roots_raw)?;
+        }
+        if let Some(label) = args.get("machine_label").and_then(Value::as_str) {
+            setup.profile.machine_label = label.trim().to_string();
+        }
+        if let Some(gpu) = args.get("gpu_model").and_then(Value::as_str) {
+            setup.profile.gpu_model = gpu.trim().to_string();
+        }
+        if let Some(budget) = args.get("cloud_budget_usd").and_then(Value::as_u64) {
+            setup.profile.cloud_budget_usd = budget.min(u32::MAX as u64) as u32;
+        }
+        if let Some(city) = args.get("locale_city").and_then(Value::as_str) {
+            setup.profile.locale_city = city.trim().to_string();
+        }
+        if let Some(tiers) = args.get("ide_tiers").and_then(Value::as_object) {
+            setup.profile.ide_tiers.clear();
+            for (k, v) in tiers {
+                if let Some(val) = v.as_str() {
+                    let trimmed = val.trim();
+                    if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case("none") {
+                        setup
+                            .profile
+                            .ide_tiers
+                            .insert(k.clone(), trimmed.to_string());
+                    }
+                }
+            }
+        } else if let Some(tiers_str) = args.get("ide_tiers").and_then(Value::as_str) {
+            setup.profile.ide_tiers.clear();
+            for pair in tiers_str.split(',') {
+                if let Some((k, v)) = pair.split_once('=') {
+                    let key = k.trim().to_lowercase();
+                    let val = v.trim();
+                    if !key.is_empty() && !val.is_empty() && !val.eq_ignore_ascii_case("none") {
+                        setup.profile.ide_tiers.insert(key, val.to_string());
+                    }
+                }
+            }
         }
         setup::save(&self.root, &setup)?;
         let mut value = serde_json::to_value(&setup).map_err(|e| e.to_string())?;
@@ -2197,7 +2234,13 @@ pub fn tool_specs() -> Vec<Value> {
                 ("sched_digest_mins", "Minutes between digest refresh tasks (0 = off)"),
                 ("sched_html_mins", "Minutes between HTML report tasks (0 = off)"),
                 ("staleness_hours", "Digest stale threshold in hours"),
-                ("ci_watch", "Comma-separated owner/repo list for CI failures"),
+                ("ci_watch", "Comma-separated owner/repo list for CI failures (empty = off)"),
+                ("repo_roots", "Comma-separated extra repository root folders"),
+                ("machine_label", "Local PC or workstation label"),
+                ("gpu_model", "Local GPU and VRAM (e.g. RTX 4090 24GB, CPU only)"),
+                ("cloud_budget_usd", "Monthly cloud token budget in USD (0 = unset)"),
+                ("locale_city", "City or locale for local widgets such as Lunch"),
+                ("ide_tiers", "IDE/harness tiers as JSON object or key=tier list"),
             ],
         ),
     ];
@@ -2938,6 +2981,14 @@ mod tests {
             })
             .collect();
         std::fs::create_dir_all(crate::lunch::dir(&root)).unwrap();
+        crate::lunch::save_config(
+            &root,
+            &crate::lunch::LunchConfig {
+                enabled: true,
+                sources: crate::lunch::vienna_preset_sources(),
+            },
+        )
+        .unwrap();
         std::fs::write(
             crate::lunch::dir(&root).join("menus.json"),
             serde_json::to_string(&menus).unwrap(),

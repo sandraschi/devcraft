@@ -314,8 +314,8 @@ impl LunchPage {
                         enabled: true,
                     });
                 }
-                if ui.button(tla!("Defaults")).clicked() {
-                    self.draft = lunch::default_sources();
+                if ui.button(tla!("Vienna example")).clicked() {
+                    self.draft = lunch::vienna_preset_sources();
                 }
                 if widgets::primary(ui, &tla!("Save")).clicked() {
                     save = true;

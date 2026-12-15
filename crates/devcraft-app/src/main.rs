@@ -3378,6 +3378,9 @@ impl DevApp {
                 self.setup_draft.note = e;
             }
         }
+        ui.add_space(6.0);
+        onboard::OnboardState::draw_profile(ui, &mut self.setup_draft);
+        ui.add_space(6.0);
         if onboard::OnboardState::draw_features(ui, &mut self.pit, &mut self.setup_draft) {
             self.auto_mins = self.setup_draft.sched_mins();
         }

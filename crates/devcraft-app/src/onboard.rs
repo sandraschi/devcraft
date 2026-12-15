@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 pub enum OnboardStep {
     Root,
     Gh,
+    Profile,
     Features,
 }
 
@@ -23,6 +24,16 @@ pub enum OnboardAction {
     Finished,
     Skipped,
 }
+
+const KNOWN_HARNESSES: &[(&str, &str)] = &[
+    ("claude", "Claude"),
+    ("cursor", "Cursor"),
+    ("antigravity", "Antigravity"),
+    ("opencode", "OpenCode"),
+    ("hermes", "Hermes Agent"),
+];
+
+const TIER_CHOICES: &[&str] = &["None", "Free", "Pro", "Max", "API", "Local", "Active"];
 
 /// Editable copy of the setup answers, shared by the wizard and the Setup
 /// settings card.
@@ -35,6 +46,12 @@ pub struct SetupDraft {
     pub sched_html_mins: String,
     pub staleness_hours: String,
     pub ci_watch: String,
+    pub repo_roots: String,
+    pub machine_label: String,
+    pub gpu_model: String,
+    pub cloud_budget_usd: String,
+    pub locale_city: String,
+    pub ide_tiers: std::collections::BTreeMap<String, String>,
     pub note: String,
 }
 
@@ -48,6 +65,12 @@ impl SetupDraft {
             sched_html_mins: setup.sched_html_mins.to_string(),
             staleness_hours: setup.staleness_hours.to_string(),
             ci_watch: setup.ci_watch.join(", "),
+            repo_roots: setup.profile.repo_roots.join(", "),
+            machine_label: setup.profile.machine_label.clone(),
+            gpu_model: setup.profile.gpu_model.clone(),
+            cloud_budget_usd: setup.profile.cloud_budget_usd.to_string(),
+            locale_city: setup.profile.locale_city.clone(),
+            ide_tiers: setup.profile.ide_tiers.clone(),
             note: String::new(),
         }
     }
@@ -58,6 +81,7 @@ impl SetupDraft {
             .parse::<u64>()
             .and_then(|_| self.sched_html_mins.trim().parse::<u64>())
             .and_then(|_| self.staleness_hours.trim().parse::<u64>())
+            .and_then(|_| self.cloud_budget_usd.trim().parse::<u64>())
             .is_ok()
     }
 
@@ -82,6 +106,12 @@ impl SetupDraft {
             "sched_html_mins": num(&self.sched_html_mins),
             "staleness_hours": num(&self.staleness_hours),
             "ci_watch": self.ci_watch.trim(),
+            "repo_roots": self.repo_roots.trim(),
+            "machine_label": self.machine_label.trim(),
+            "gpu_model": self.gpu_model.trim(),
+            "cloud_budget_usd": num(&self.cloud_budget_usd),
+            "locale_city": self.locale_city.trim(),
+            "ide_tiers": self.ide_tiers,
         })
     }
 }
@@ -116,7 +146,8 @@ impl OnboardState {
         self.step = match self.step {
             OnboardStep::Root => OnboardStep::Root,
             OnboardStep::Gh => OnboardStep::Root,
-            OnboardStep::Features => OnboardStep::Gh,
+            OnboardStep::Profile => OnboardStep::Gh,
+            OnboardStep::Features => OnboardStep::Profile,
         };
     }
 
@@ -129,6 +160,10 @@ impl OnboardState {
                 true
             }
             OnboardStep::Gh if self.draft.gh_ok => {
+                self.step = OnboardStep::Profile;
+                true
+            }
+            OnboardStep::Profile if self.draft.numbers_ok() => {
                 self.step = OnboardStep::Features;
                 true
             }
@@ -152,28 +187,32 @@ impl OnboardState {
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .fixed_size(egui::Vec2::new(680.0, 480.0))
+            .fixed_size(egui::Vec2::new(720.0, 520.0))
             .show(ctx, |ui| {
                 ui.vertical(|ui| {
                     let title = match self.step {
-                        OnboardStep::Root => "1 of 3 - Where are the repos?",
-                        OnboardStep::Gh => "2 of 3 - What is the GitHub account?",
-                        OnboardStep::Features => "3 of 3 - What should DevCraft run?",
+                        OnboardStep::Root => "1 of 4 - Where are your repos?",
+                        OnboardStep::Gh => "2 of 4 - GitHub account (optional)",
+                        OnboardStep::Profile => "3 of 4 - Machine, IDEs, harnesses & locale",
+                        OnboardStep::Features => "4 of 4 - What should DevCraft run?",
                     };
                     ui.label(egui::RichText::new(title).size(20.0).strong());
                     ui.add_space(8.0);
-                    match self.step {
-                        OnboardStep::Root => {
-                            let current = devcraft_core::clean_display_path(&pit.root);
-                            self.draw_root(ui, &current);
-                        }
-                        OnboardStep::Gh => self.draw_gh(ui),
-                        OnboardStep::Features => {
-                            if Self::draw_features(ui, pit, &mut self.draft) {
-                                action = OnboardAction::Finished;
+                    egui::ScrollArea::vertical()
+                        .max_height(390.0)
+                        .show(ui, |ui| match self.step {
+                            OnboardStep::Root => {
+                                let current = devcraft_core::clean_display_path(&pit.root);
+                                self.draw_root(ui, &current);
                             }
-                        }
-                    }
+                            OnboardStep::Gh => self.draw_gh(ui),
+                            OnboardStep::Profile => Self::draw_profile(ui, &mut self.draft),
+                            OnboardStep::Features => {
+                                if Self::draw_features(ui, pit, &mut self.draft) {
+                                    action = OnboardAction::Finished;
+                                }
+                            }
+                        });
                     ui.add_space(10.0);
                     ui.separator();
                     ui.horizontal(|ui| {
@@ -199,7 +238,7 @@ impl OnboardState {
 
     fn draw_root(&mut self, ui: &mut egui::Ui, current_root: &str) {
         ui.label(tla!(
-            "The fleet workspace: the folder holding mcp-central-docs and the checkouts."
+            "Your primary repositories folder (any directory with git checkouts)."
         ));
         ui.add_space(4.0);
         ui.horizontal(|ui| {
@@ -215,10 +254,17 @@ impl OnboardState {
                     Ok(path) => {
                         self.root_ok = true;
                         let here = devcraft_core::clean_display_path(&path);
-                        self.root_note = if here == current_root {
-                            "Root looks good.".into()
+                        let fleet = if setup::has_fleet_docs(&path) {
+                            " (fleet docs detected)"
                         } else {
-                            "Valid, but this setup saves here. Restart with DEVCRAFT_ROOT set to use that one.".into()
+                            " (standalone workspace)"
+                        };
+                        self.root_note = if here == current_root {
+                            format!("Root looks good{fleet}.")
+                        } else {
+                            format!(
+                                "Valid{fleet}, but this setup saves here. Restart with DEVCRAFT_ROOT set to use that one."
+                            )
                         };
                     }
                     Err(e) => {
@@ -228,6 +274,9 @@ impl OnboardState {
                 }
             }
         });
+        ui.add_space(6.0);
+        ui.label(tla!("Extra repo folders (optional, comma-separated):"));
+        ui.text_edit_singleline(&mut self.draft.repo_roots);
         if !self.root_note.is_empty() {
             ui.label(self.root_note.clone());
         }
@@ -235,7 +284,7 @@ impl OnboardState {
 
     fn draw_gh(&mut self, ui: &mut egui::Ui) {
         ui.label(tla!(
-            "Used for live GitHub data and validated against gh auth."
+            "Used for live GitHub data and validated against gh auth. Optional for offline/local use."
         ));
         ui.add_space(4.0);
         ui.horizontal(|ui| {
@@ -266,10 +315,78 @@ impl OnboardState {
                     }
                 }
             }
+            if ui.button(tla!("Continue without GitHub")).clicked() {
+                self.draft.gh_account.clear();
+                self.draft.gh_ok = true;
+                self.draft.note = "Continuing in local-only mode (no GitHub handle).".into();
+            }
         });
         if !self.draft.note.is_empty() {
             ui.label(self.draft.note.clone());
         }
+    }
+
+    /// Shared environment, hardware, IDE tier, and locale editor.
+    pub fn draw_profile(ui: &mut egui::Ui, draft: &mut SetupDraft) {
+        ui.label(tla!(
+            "Describe your machine, local GPU, cloud token budget, IDEs/harnesses, and city."
+        ));
+        ui.add_space(6.0);
+        egui::Grid::new("devcraft_profile_grid")
+            .num_columns(2)
+            .spacing([12.0, 6.0])
+            .show(ui, |ui| {
+                ui.label(tla!("Extra repo folders"));
+                ui.text_edit_singleline(&mut draft.repo_roots);
+                ui.end_row();
+
+                ui.label(tla!("Machine label"));
+                ui.text_edit_singleline(&mut draft.machine_label);
+                ui.end_row();
+
+                ui.label(tla!("Local GPU / VRAM"));
+                ui.text_edit_singleline(&mut draft.gpu_model);
+                ui.end_row();
+
+                ui.label(tla!("Cloud budget (USD/mo, 0=unset)"));
+                ui.text_edit_singleline(&mut draft.cloud_budget_usd);
+                ui.end_row();
+
+                ui.label(tla!("City / Locale (e.g. Paris, Vienna)"));
+                ui.text_edit_singleline(&mut draft.locale_city);
+                ui.end_row();
+            });
+        ui.add_space(8.0);
+        ui.label(egui::RichText::new(tla!("IDEs & agent harnesses")).strong());
+        egui::Grid::new("devcraft_tiers_grid")
+            .num_columns(2)
+            .spacing([12.0, 4.0])
+            .show(ui, |ui| {
+                for &(key, label) in KNOWN_HARNESSES {
+                    ui.label(label);
+                    let current = draft
+                        .ide_tiers
+                        .get(key)
+                        .cloned()
+                        .unwrap_or_else(|| "None".into());
+                    let mut chosen = current.clone();
+                    egui::ComboBox::from_id_salt(("onboard-tier", key))
+                        .selected_text(&chosen)
+                        .show_ui(ui, |ui| {
+                            for &tier in TIER_CHOICES {
+                                ui.selectable_value(&mut chosen, tier.to_string(), tier);
+                            }
+                        });
+                    if chosen != current {
+                        if chosen == "None" {
+                            draft.ide_tiers.remove(key);
+                        } else {
+                            draft.ide_tiers.insert(key.to_string(), chosen);
+                        }
+                    }
+                    ui.end_row();
+                }
+            });
     }
 
     /// Shared features editor used by the wizard and the Setup settings card.
@@ -306,9 +423,7 @@ impl OnboardState {
             ui.label(tla!("CI watch"));
             ui.text_edit_singleline(&mut draft.ci_watch);
         });
-        ui.label(
-            "CI watch: comma-separated owner/repo, e.g. sandraschi/devcraft, sandraschi/craft-biz.",
-        );
+        ui.label("CI watch: comma-separated owner/repo (optional, e.g. owner/app, owner/lib).");
         if !draft.numbers_ok() {
             ui.label(tla!("Timetables and stale hours must be whole numbers."));
         }
@@ -360,7 +475,11 @@ mod tests {
         assert!(!state.try_next());
         state.draft.gh_ok = true;
         assert!(state.try_next());
+        assert_eq!(state.step, OnboardStep::Profile);
+        assert!(state.try_next());
         assert_eq!(state.step, OnboardStep::Features);
+        state.back();
+        assert_eq!(state.step, OnboardStep::Profile);
         state.back();
         assert_eq!(state.step, OnboardStep::Gh);
         let _ = std::fs::remove_dir_all(&root);
