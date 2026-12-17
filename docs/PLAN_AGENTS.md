@@ -1,6 +1,6 @@
 # Agents Implementation Plan
 
-Status: plan, 5 December 2026, reassessed 6 December 2026 (see "Reassessment 2026-12-06" at the end). Phases 0 and 1 built and shipped in 0.6.0; Phases 2-4 open. Target version 0.7.0.
+Status: plan, 5 December 2026, reassessed 6 December 2026, refreshed 17 December 2026. Phases 0-4 built; shipped in 0.6.0 (Phases 0-1) and 0.7.0/0.8.x (Phases 2-4: tabs, Overview, MCP matrix, write actions; 88 served tools). Phase 5 released as 0.7.0, then 0.8.0 and 0.8.1. Runway unblocked 17 December 2026: agy CLI found and `agy usage --json` verified on Goliath (R0 done; 1.5.30 at first check, auto-updated to 1.5.32 the same day).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Do not start a phase whose decisions (section "Decisions for Sandra") are still open.
 
@@ -184,10 +184,14 @@ Done 2026-12-12 (muse): 88 served tools. The five write tools need `confirm=true
 
 ## Phase 5 - Release (0.5 day)
 
-- [ ] README, HELP.md, PRD ("What it does" lines for the Agents area), TIERED_PLAN checklist, CHANGELOG, this plan's boxes.
-- [ ] Version 0.7.0 in the workspace `Cargo.toml`; mcpb manifest tool count.
-- [ ] Screenshots of the Agents tabs for the README (light and dark).
-- [ ] Release per the craft rules: per-user NSIS setup.exe and the plain exes as assets, no zip as the only download.
+Status 17 December 2026: released as 0.7.0 (2026-12-12), then 0.8.0 and 0.8.1 (2026-12-14).
+
+- [x] CHANGELOG, BUILD_LOG and the release routine carried through 0.7.0, 0.8.0, 0.8.1; README and HELP.md are current at 0.8.1 and the plan's phase boxes are kept up to date.
+- [x] Version in the workspace `Cargo.toml` and mcpb manifest tool count (0.8.1; 88 tools).
+- [ ] Screenshots of the Agents tabs for the README (light and dark) - not taken; `docs/screenshots/` still holds only board, graphs and today.
+- [x] Release per the craft rules: per-user NSIS setup.exe and the plain exes as assets, no zip as the only download.
+
+(Before this refresh `docs/PRD.md` still said 0.7.0 and `docs/TIERED_PLAN.md` stopped at 0.7.0; both were corrected on 17 December 2026.)
 
 ## Estimate
 
@@ -215,6 +219,11 @@ Checked against the repo and Goliath the morning after the plan was written.
 ## Runway - token and quota supervision across agents (added 2026-12-08, PARKED)
 
 Status: plan only, nothing built. Slots after Phase 3 (needs the Overview tab). About 1 day.
+
+**R0 done 2026-12-17:** the Antigravity CLI (agy) 1.5.30 (auto-updated to 1.5.32 the same day) is installed at
+`C:\Users\sandr\AppData\Local\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\agy\bin\agy.exe`
+(Claude Desktop's sandboxed LocalCache, so the installer's PATH entry
+`C:\Users\sandr\AppData\Local\agy\bin` points at nothing; the sandbox bin folder was added to the user PATH on 2026-12-17). `agy usage --json` exits 0 with no sign-in and returned real quota data. One real output (no account details present) is saved at `crates/devcraft-core/src/agents/fixtures/agy_usage_1.5.30.json`. Shape: `command.data.groups[]` with `name` and `buckets[]`; each bucket has `id`, `name`, `description`, `window` (`weekly` or `5h`), `remaining_fraction` (0..1), `reset_time` (RFC 3339), and an optional `disabled: true`. When the weekly limit is exhausted the 5 h bucket comes back `disabled: true` with `remaining_fraction: 1`; a parser MUST check `disabled` before trusting the fraction or it will show a full bucket on an empty account. Read on 2026-12-17: Gemini weekly 1% (resets 2026-12-21 00:24 UTC), Claude and GPT weekly 0% (resets 2026-12-22 11:12 UTC, 5 h disabled). Sandra confirmed the agy timeout runs to next Monday. Still unverified: whether `/statusline` can write quota to a file.
 
 **Why.** On 2026-12-08 the Claude Max week was at 91 percent with 49 percent of the week elapsed, and devcraft showed "no usage reading": the statusline feed only refreshes while a Claude Code session runs, and the week had been spent in Claude Desktop. A pace view that is blind in exactly the case that matters is not a runway view. Goal: one table that says, per tool, how much is left, when it resets and when it runs out at the current pace, and says "unknown" where it cannot know.
 
