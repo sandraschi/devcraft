@@ -149,6 +149,7 @@ pub fn parse_usage(body: &Value, now: DateTime<Utc>) -> Option<UsageSnapshot> {
         captured_at: now,
         seven_day,
         five_hour,
+        source: Some(usage::SOURCE_PULL.to_string()),
     })
 }
 

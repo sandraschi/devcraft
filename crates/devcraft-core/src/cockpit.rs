@@ -756,6 +756,32 @@ impl Cockpit {
                 }
                 Ok(value)
             }
+            "devcraft_runway" => {
+                // refresh=true reads `agy usage --json` once first (explicit
+                // action only; nothing polls). Every other source is local.
+                let asked = args["refresh"].as_bool().unwrap_or(false)
+                    || args["refresh"].as_str() == Some("true");
+                let now = chrono::Utc::now();
+                let mut refresh_note = None;
+                if asked {
+                    refresh_note = Some(
+                        match crate::agents::runway::refresh_agy(&self.root, now) {
+                            Ok(msg) => msg,
+                            Err(error) => format!("refresh failed: {error}"),
+                        },
+                    );
+                }
+                let runway = crate::agents::runway::build(
+                    &self.root,
+                    &crate::agents::AgentPaths::discover(),
+                    now,
+                );
+                let mut value = serde_json::to_value(&runway).map_err(|e| e.to_string())?;
+                if let Some(note) = refresh_note {
+                    value["refresh_note"] = json!(note);
+                }
+                Ok(value)
+            }
             crate::inventory::TOOL_NAME => crate::inventory::call(&self.root, args),
             name if crate::agents::tools::handles(name) => {
                 crate::agents::tools::call(name, args, &crate::agents::AgentPaths::discover())
@@ -1823,6 +1849,7 @@ pub fn tool_read_only(name: &str) -> bool {
             | "devcraft_github_activity"
             | "devcraft_ci_failures"
             | "devcraft_claude_usage"
+            | "devcraft_runway"
             | "devcraft_nssm_list"
             | "devcraft_nssm_health"
             | "devcraft_lunch"
@@ -2140,6 +2167,11 @@ pub fn tool_specs() -> Vec<Value> {
             "devcraft_claude_usage",
             "Claude week: percent of the weekly limit used against percent of the week elapsed, with a pace verdict. Reads the stored snapshot (written by `devcraft-mcp statusline` or by a pull). pull=true asks Anthropic first through the unofficial OAuth usage endpoint with the Claude Code sign-in; a failed pull adds `pull_error`.",
             &[("pull", "true asks Anthropic now (unofficial endpoint, needs the Claude Code sign-in); otherwise the stored reading")],
+        ),
+        spec(
+            "devcraft_runway",
+            "Runway per coding agent: used percent, elapsed percent, reset, projected run-out, source, age and a pace verdict (unknown, cool, on pace, ahead, critical, limit reached). Claude from the stored week snapshot (statusline feed, pull or manual reading), Antigravity from the cached `agy usage --json` reading, OpenCode money this week (pay per token, no quota). Missing data says unknown. refresh=true runs `agy usage --json` once first (its own sign-in, like gh); without it nothing makes a network call.",
+            &[("refresh", "true reads Antigravity quota now with agy usage --json; otherwise the cached reading")],
         ),
         spec(
             "devcraft_lunch",
@@ -3068,6 +3100,7 @@ mod tests {
                     resets_at: Some(now + chrono::Duration::days(2)),
                 }),
                 five_hour: None,
+                source: None,
             },
         )
         .unwrap();

@@ -3,7 +3,7 @@
   "name": "devcraft",
   "display_name": "DevCraft",
   "version": "__VERSION__",
-  "description": "DevCraft MCP server (88 tools).",
+  "description": "DevCraft MCP server (89 tools).",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi"
@@ -284,6 +284,10 @@
     {
       "name": "devcraft_claude_usage",
       "description": "Claude week: percent of the weekly limit used against percent of the week elapsed, with a pace verdict. Reads the snapshot written by `devcraft-mcp statusline`; never calls Anthropic."
+    },
+    {
+      "name": "devcraft_runway",
+      "description": "Runway per coding agent: used percent, elapsed percent, reset, projected run-out, source, age and a pace verdict. Claude from the stored week snapshot, Antigravity from the cached agy usage --json reading, OpenCode money this week. Missing data says unknown; refresh=true runs agy usage --json once first."
     },
     {
       "name": "devcraft_lunch",
