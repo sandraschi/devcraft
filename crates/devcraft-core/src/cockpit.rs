@@ -441,6 +441,9 @@ impl Cockpit {
             "devcraft_digest" => serde_json::to_value(&self.digest).map_err(|e| e.to_string()),
             "devcraft_reports" => serde_json::to_value(&self.reports).map_err(|e| e.to_string()),
             "devcraft_crafts" => serde_json::to_value(&self.crafts).map_err(|e| e.to_string()),
+            "devcraft_storytold" => {
+                serde_json::to_value(crate::storytold::scan()).map_err(|e| e.to_string())
+            }
             "devcraft_upstream" => {
                 self.load_upstream();
                 serde_json::to_value(&self.upstream).map_err(|e| e.to_string())
@@ -702,7 +705,24 @@ impl Cockpit {
                             crate::export::fleet_csv(&self.repos, &self.crafts, &self.ci_failing());
                         crate::export::fleet_sheet(&self.root, &csv, &tools)?
                     }
-                    other => return Err(format!("kind is manual or fleet, not {other}")),
+                    "slides" => {
+                        crate::export_jobs::slides(&self.root, required_str(args, "repo")?, &tools)?
+                    }
+                    "screenshots" => crate::export_jobs::screenshots(
+                        &self.root,
+                        required_str(args, "repo")?,
+                        &tools,
+                    )?,
+                    "exe-report" => crate::export_jobs::exe_report(
+                        &self.root,
+                        required_str(args, "repo")?,
+                        &tools,
+                    )?,
+                    other => {
+                        return Err(format!(
+                            "kind is manual, fleet, slides, screenshots or exe-report, not {other}"
+                        ))
+                    }
                 };
                 Ok(json!({ "file": clean_display_path(&made) }))
             }
@@ -1863,6 +1883,7 @@ pub fn tool_read_only(name: &str) -> bool {
             | "devcraft_digest"
             | "devcraft_reports"
             | "devcraft_crafts"
+            | "devcraft_storytold"
             | "devcraft_upstream"
             | "devcraft_brief"
             | "devcraft_snapshots"
@@ -1929,6 +1950,11 @@ pub fn tool_specs() -> Vec<Value> {
         spec(
             "devcraft_crafts",
             "Craft app checkouts next to this repo",
+            &[],
+        ),
+        spec(
+            "devcraft_storytold",
+            "Installed Storytold craft apps by topic: version, and which coding agents have the app's MCP server on or off",
             &[],
         ),
         spec(
@@ -2180,10 +2206,10 @@ pub fn tool_specs() -> Vec<Value> {
         ),
         spec(
             "devcraft_export",
-            "Write a file into .devcraft/exports with the installed craft apps: kind=manual makes one PDF of a repo's README, INSTALL and HELP (WordCraft, PdfCraft), kind=fleet an .xlsx with one line per checkout (GridCraft). Checkouts are only read.",
+            "Write a file into .devcraft/exports with the installed craft apps: kind=manual makes one PDF of a repo's README, INSTALL and HELP (WordCraft, PdfCraft), kind=fleet an .xlsx with one line per checkout (GridCraft), kind=slides a .pptx of the newest CHANGELOG release (DeckCraft), kind=screenshots a folder of docs/screenshots PNGs at 1200 pixels (PhotoCraft), kind=exe-report a first look at the release exe (Craft Anything). Checkouts are only read.",
             &[
-                ("kind", "manual or fleet"),
-                ("repo", "Repository name, for kind=manual"),
+                ("kind", "manual, fleet, slides, screenshots or exe-report"),
+                ("repo", "Repository name, for every kind but fleet"),
             ],
         ),
         spec(
@@ -2766,7 +2792,7 @@ fn tagline(readme: &str) -> String {
 }
 
 /// Markdown emphasis, code marks and link targets removed.
-fn plain(line: &str) -> String {
+pub(crate) fn plain(line: &str) -> String {
     let mut out = String::new();
     let mut rest = line;
     while let Some(at) = rest.find("](") {

@@ -3,7 +3,7 @@
   "name": "devcraft",
   "display_name": "DevCraft",
   "version": "__VERSION__",
-  "description": "DevCraft MCP server (90 tools).",
+  "description": "DevCraft MCP server (91 tools).",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi"
@@ -84,6 +84,10 @@
     {
       "name": "devcraft_crafts",
       "description": "Craft app checkouts next to this repo"
+    },
+    {
+      "name": "devcraft_storytold",
+      "description": "Installed Storytold craft apps by topic: version, and which coding agents have the app's MCP server on or off"
     },
     {
       "name": "devcraft_upstream",
@@ -263,7 +267,7 @@
     },
     {
       "name": "devcraft_export",
-      "description": "Write a file into .devcraft/exports with the installed craft apps: kind=manual makes one PDF of a repo's README, INSTALL and HELP (WordCraft, PdfCraft), kind=fleet an .xlsx with one line per checkout (GridCraft). Checkouts are only read."
+      "description": "Write a file into .devcraft/exports with the installed craft apps: kind=manual makes one PDF of a repo's README, INSTALL and HELP (WordCraft, PdfCraft), kind=fleet an .xlsx with one line per checkout (GridCraft), kind=slides a .pptx of the newest CHANGELOG release (DeckCraft), kind=screenshots a folder of docs/screenshots PNGs at 1200 pixels (PhotoCraft), kind=exe-report a first look at the release exe (Craft Anything). Checkouts are only read."
     },
     {
       "name": "devcraft_doctor",

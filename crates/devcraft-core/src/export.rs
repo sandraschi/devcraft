@@ -41,13 +41,16 @@ pub struct Tools {
     pub wordcraft: PathBuf,
     pub pdfcraft: PathBuf,
     pub gridcraft: PathBuf,
+    pub deckcraft: PathBuf,
+    pub photocraft: PathBuf,
+    pub craft_anything: PathBuf,
 }
 
 impl Tools {
     /// The installed programs, else the bare name so `PATH` can supply it.
     pub fn discover() -> Self {
         let find = |app: &str| {
-            let cli = format!("{}-cli", app.to_lowercase());
+            let cli = format!("{}-cli", app.to_lowercase().replace(' ', "-"));
             std::env::var_os("ProgramFiles")
                 .map(|base| PathBuf::from(base).join(app).join(format!("{cli}.exe")))
                 .filter(|path| path.is_file())
@@ -57,6 +60,9 @@ impl Tools {
             wordcraft: find("WordCraft"),
             pdfcraft: find("PdfCraft"),
             gridcraft: find("GridCraft"),
+            deckcraft: find("DeckCraft"),
+            photocraft: find("PhotoCraft"),
+            craft_anything: find("Craft Anything"),
         }
     }
 }
@@ -65,23 +71,36 @@ pub fn dir(root: &Path) -> PathBuf {
     root.join(".devcraft").join("exports")
 }
 
-fn stamp() -> String {
+pub(crate) fn stamp() -> String {
     chrono::Local::now().format("%Y-%m-%d_%H%M%S").to_string()
 }
 
 /// Run one craft command line. Fails on a missing program, a non-zero exit, a
-/// timeout, or when `output` was not written.
-fn run(program: &Path, args: &[OsString], output: &Path) -> Result<(), String> {
+/// timeout, or when `output` was not written. With `print` the program's own
+/// output is the file.
+pub(crate) fn run(
+    program: &Path,
+    args: &[OsString],
+    output: &Path,
+    print: bool,
+) -> Result<(), String> {
     let name = program
         .file_stem()
         .unwrap_or(program.as_os_str())
         .to_string_lossy()
         .to_string();
+    let stdout = if print {
+        std::fs::File::create(output)
+            .map_err(|e| e.to_string())?
+            .into()
+    } else {
+        Stdio::null()
+    };
     let mut command = Command::new(program);
     command
         .args(args)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(stdout)
         .stderr(Stdio::piped());
     #[cfg(windows)]
     {
@@ -169,6 +188,7 @@ fn manual_into(
             &tools.wordcraft,
             &["convert".into(), doc.into(), (&part).into()],
             &part,
+            false,
         )?;
         parts.push(part);
     }
@@ -178,7 +198,7 @@ fn manual_into(
         let mut args: Vec<OsString> = vec!["combine".into()];
         args.extend(parts.iter().map(OsString::from));
         args.extend(["--out".into(), out.into()]);
-        run(&tools.pdfcraft, &args, out)?;
+        run(&tools.pdfcraft, &args, out, false)?;
     }
     Ok(out.to_path_buf())
 }
@@ -263,6 +283,7 @@ pub fn fleet_sheet(root: &Path, csv: &str, tools: &Tools) -> Result<PathBuf, Str
             "--quiet".into(),
         ],
         &out,
+        false,
     );
     let _ = std::fs::remove_file(&source);
     made.map(|()| out)
@@ -286,7 +307,10 @@ mod tests {
         Tools {
             wordcraft: none.clone(),
             pdfcraft: none.clone(),
-            gridcraft: none,
+            gridcraft: none.clone(),
+            deckcraft: none.clone(),
+            photocraft: none.clone(),
+            craft_anything: none,
         }
     }
 

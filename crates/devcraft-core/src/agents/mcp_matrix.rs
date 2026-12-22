@@ -90,6 +90,23 @@ pub fn parse_client(client: Client, text: &str) -> Vec<ServerEntry> {
     .collect()
 }
 
+/// The five client configs, parsed. A missing file reads as no servers.
+pub fn read_clients(paths: &super::AgentPaths) -> Vec<(Client, Vec<ServerEntry>)> {
+    [
+        (Client::OpenCode, paths.opencode_config.clone()),
+        (Client::AntigravityIde, paths.agy_mcp_config()),
+        (Client::AntigravityCli, paths.agy_cli_mcp_config.clone()),
+        (Client::Claude, paths.claude_desktop_config.clone()),
+        (Client::Cursor, paths.cursor_mcp.clone()),
+    ]
+    .into_iter()
+    .map(|(client, path)| {
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        (client, parse_client(client, &text))
+    })
+    .collect()
+}
+
 /// OpenCode: `mcp` is the map, or holds a `servers`/`mcpServers` map.
 fn parse_opencode(value: &serde_json::Value) -> Vec<ServerEntry> {
     let mcp = match value.get("mcp") {
