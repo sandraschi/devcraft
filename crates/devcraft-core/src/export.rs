@@ -49,13 +49,6 @@ pub struct Tools {
 impl Tools {
     /// The installed programs, else the bare name so `PATH` can supply it.
     pub fn discover() -> Self {
-        let find = |app: &str| {
-            let cli = format!("{}-cli", app.to_lowercase().replace(' ', "-"));
-            std::env::var_os("ProgramFiles")
-                .map(|base| PathBuf::from(base).join(app).join(format!("{cli}.exe")))
-                .filter(|path| path.is_file())
-                .unwrap_or_else(|| PathBuf::from(cli))
-        };
         Self {
             wordcraft: find("WordCraft"),
             pdfcraft: find("PdfCraft"),
@@ -65,6 +58,17 @@ impl Tools {
             craft_anything: find("Craft Anything"),
         }
     }
+}
+
+/// The command-line program of an installed craft app, else its bare name so
+/// `PATH` can supply it.
+pub(crate) fn find(app: &str) -> PathBuf {
+    let cli = format!("{}-cli", app.to_lowercase().replace(' ', "-"));
+    crate::storytold::bases()
+        .iter()
+        .map(|base| base.join(app).join(format!("{cli}.exe")))
+        .find(|path| path.is_file())
+        .unwrap_or_else(|| PathBuf::from(cli))
 }
 
 pub fn dir(root: &Path) -> PathBuf {
@@ -79,6 +83,16 @@ pub(crate) fn stamp() -> String {
 /// timeout, or when `output` was not written. With `print` the program's own
 /// output is the file.
 pub(crate) fn run(
+    program: &Path,
+    args: &[OsString],
+    output: &Path,
+    print: bool,
+) -> Result<(), String> {
+    run_within(TIMEOUT, program, args, output, print)
+}
+
+pub(crate) fn run_within(
+    timeout: Duration,
     program: &Path,
     args: &[OsString],
     output: &Path,
@@ -122,12 +136,12 @@ pub(crate) fn run(
     let status = loop {
         match child.try_wait().map_err(|e| e.to_string())? {
             Some(status) => break status,
-            None if started.elapsed() > TIMEOUT => {
+            None if started.elapsed() > timeout => {
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(format!(
                     "{name} took over {} seconds and was stopped",
-                    TIMEOUT.as_secs()
+                    timeout.as_secs()
                 ));
             }
             None => std::thread::sleep(Duration::from_millis(40)),

@@ -13,7 +13,7 @@ const SHOT_WIDTH: u32 = 1200;
 /// Characters of a changelog entry that go on the slide; the notes have it all.
 const SLIDE_TEXT: usize = 320;
 
-fn checkout(root: &Path, repo: &str) -> Result<PathBuf, String> {
+pub(crate) fn checkout(root: &Path, repo: &str) -> Result<PathBuf, String> {
     if !crate::cockpit::valid_repo_name(repo) {
         return Err("bad repository name".into());
     }
@@ -25,15 +25,15 @@ fn checkout(root: &Path, repo: &str) -> Result<PathBuf, String> {
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
-struct Release {
-    heading: String,
+pub(crate) struct Release {
+    pub(crate) heading: String,
     /// Title and text of each entry.
-    entries: Vec<(String, String)>,
+    pub(crate) entries: Vec<(String, String)>,
 }
 
 /// The newest released section of a changelog with entries, else the
 /// unreleased one.
-fn latest_release(changelog: &str) -> Option<Release> {
+pub(crate) fn latest_release(changelog: &str) -> Option<Release> {
     let mut sections: Vec<Release> = Vec::new();
     let mut kind = String::new();
     let mut raw: Vec<(String, String)> = Vec::new();
@@ -150,15 +150,14 @@ pub fn slides(root: &Path, repo: &str, tools: &Tools) -> Result<PathBuf, String>
     made.map(|()| out)
 }
 
-/// Width from a PNG header.
-fn png_width(path: &Path) -> Option<u32> {
+/// Width and height from a PNG header.
+pub(crate) fn png_size(path: &Path) -> Option<(u32, u32)> {
     use std::io::Read;
     let mut head = [0_u8; 24];
     std::fs::File::open(path).ok()?.read_exact(&mut head).ok()?;
-    if !head.starts_with(b"\x89PNG\r\n\x1a\n") {
-        return None;
-    }
-    Some(u32::from_be_bytes([head[16], head[17], head[18], head[19]]))
+    let width = u32::from_be_bytes([head[16], head[17], head[18], head[19]]);
+    let height = u32::from_be_bytes([head[20], head[21], head[22], head[23]]);
+    (head.starts_with(b"\x89PNG\r\n\x1a\n") && width > 0 && height > 0).then_some((width, height))
 }
 
 /// Copies of `docs/screenshots/*.png` wider than 1200 pixels at that width, in
@@ -169,7 +168,7 @@ pub fn screenshots(root: &Path, repo: &str, tools: &Tools) -> Result<PathBuf, St
         .map_err(|_| format!("{repo} has no docs/screenshots folder"))?
         .flatten()
         .map(|entry| entry.path())
-        .filter(|path| png_width(path).is_some_and(|width| width > SHOT_WIDTH))
+        .filter(|path| png_size(path).is_some_and(|(width, _)| width > SHOT_WIDTH))
         .collect();
     if wide.is_empty() {
         return Err(format!(
@@ -317,7 +316,8 @@ mod tests {
         let deck = slides(&root, "demo", &tools).unwrap();
         assert!(std::fs::read(&deck).unwrap().starts_with(b"PK"));
         let folder = screenshots(&root, "demo", &tools).unwrap();
-        assert_eq!(png_width(&folder.join("board.png")), Some(SHOT_WIDTH));
+        let size = png_size(&folder.join("board.png"));
+        assert_eq!(size.map(|(width, _)| width), Some(SHOT_WIDTH));
         assert_eq!(std::fs::read_dir(dir(&root)).unwrap().count(), 2);
         let _ = std::fs::remove_dir_all(&root);
     }

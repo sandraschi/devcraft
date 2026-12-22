@@ -444,6 +444,11 @@ impl Cockpit {
             "devcraft_storytold" => {
                 serde_json::to_value(crate::storytold::scan()).map_err(|e| e.to_string())
             }
+            "devcraft_media" => match args.get("query").and_then(Value::as_str) {
+                Some(query) => serde_json::to_value(crate::media::search(&self.root, query)?),
+                None => serde_json::to_value(crate::media::state(&self.root)?),
+            }
+            .map_err(|e| e.to_string()),
             "devcraft_upstream" => {
                 self.load_upstream();
                 serde_json::to_value(&self.upstream).map_err(|e| e.to_string())
@@ -692,39 +697,24 @@ impl Cockpit {
                 self.reveal_repo(repo)
             }
             "devcraft_export" => {
-                let tools = crate::export::Tools::discover();
                 let made = match required_str(args, "kind")? {
-                    "manual" => {
-                        crate::export::manual(&self.root, required_str(args, "repo")?, &tools)?
-                    }
                     "fleet" => {
                         if !self.scanned {
                             self.refresh()?;
                         }
                         let csv =
                             crate::export::fleet_csv(&self.repos, &self.crafts, &self.ci_failing());
+                        let tools = crate::export::Tools::discover();
                         crate::export::fleet_sheet(&self.root, &csv, &tools)?
                     }
-                    "slides" => {
-                        crate::export_jobs::slides(&self.root, required_str(args, "repo")?, &tools)?
-                    }
-                    "screenshots" => crate::export_jobs::screenshots(
-                        &self.root,
-                        required_str(args, "repo")?,
-                        &tools,
-                    )?,
-                    "exe-report" => crate::export_jobs::exe_report(
-                        &self.root,
-                        required_str(args, "repo")?,
-                        &tools,
-                    )?,
-                    other => {
-                        return Err(format!(
-                            "kind is manual, fleet, slides, screenshots or exe-report, not {other}"
-                        ))
-                    }
+                    kind => crate::craft_jobs::run(kind, &self.root, required_str(args, "repo")?)?,
                 };
-                Ok(json!({ "file": clean_display_path(&made) }))
+                let mut answer = json!({ "file": clean_display_path(&made) });
+                let failed = made.join(crate::convert_jobs::FAILED);
+                if failed.is_file() {
+                    answer["not_converted"] = json!(clean_display_path(&failed));
+                }
+                Ok(answer)
             }
             "devcraft_doctor" => Ok(self.doctor()),
             "devcraft_adn_status" => Ok(adn::status(&self.root)),
@@ -1884,6 +1874,7 @@ pub fn tool_read_only(name: &str) -> bool {
             | "devcraft_reports"
             | "devcraft_crafts"
             | "devcraft_storytold"
+            | "devcraft_media"
             | "devcraft_upstream"
             | "devcraft_brief"
             | "devcraft_snapshots"
@@ -1956,6 +1947,11 @@ pub fn tool_specs() -> Vec<Value> {
             "devcraft_storytold",
             "Installed Storytold craft apps by topic: version, and which coding agents have the app's MCP server on or off",
             &[],
+        ),
+        spec(
+            "devcraft_media",
+            "The user's media libraries through MagpieCraft, read-only: totals per kind and which of Plex, Calibre, Immich and Jellyfin it can read. With query, up to 50 matching titles instead",
+            &[("query", "Words from a title (optional)")],
         ),
         spec(
             "devcraft_upstream",
@@ -2206,9 +2202,9 @@ pub fn tool_specs() -> Vec<Value> {
         ),
         spec(
             "devcraft_export",
-            "Write a file into .devcraft/exports with the installed craft apps: kind=manual makes one PDF of a repo's README, INSTALL and HELP (WordCraft, PdfCraft), kind=fleet an .xlsx with one line per checkout (GridCraft), kind=slides a .pptx of the newest CHANGELOG release (DeckCraft), kind=screenshots a folder of docs/screenshots PNGs at 1200 pixels (PhotoCraft), kind=exe-report a first look at the release exe (Craft Anything). Checkouts are only read.",
+            "Write a file or folder into .devcraft/exports with the installed craft apps. Checkouts are only read. fleet: .xlsx, one line per checkout. For one repo: manual (README, INSTALL, HELP as PDF); from the newest CHANGELOG release: slides (.pptx), release-sheet (PDF), title-clip (.mp4), mail (.eml draft, never sent); from docs/screenshots: screenshots (1200 px), avif, video (.mp4), gif; from files git tracks: diagrams (Mermaid flowcharts to SVG), svg-png, audio (FLAC, peak levelled), cad-pdf (DXF, DWG), stl (STEP), model-preview (GLB, OBJ, FBX, STL to PNG), pdf-check (JSON); exe-report (the release exe). May take minutes.",
             &[
-                ("kind", "manual, fleet, slides, screenshots or exe-report"),
+                ("kind", "One of the names in the description"),
                 ("repo", "Repository name, for every kind but fleet"),
             ],
         ),

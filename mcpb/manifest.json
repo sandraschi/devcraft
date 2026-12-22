@@ -3,7 +3,7 @@
   "name": "devcraft",
   "display_name": "DevCraft",
   "version": "__VERSION__",
-  "description": "DevCraft MCP server (91 tools).",
+  "description": "DevCraft MCP server (92 tools).",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi"
@@ -88,6 +88,10 @@
     {
       "name": "devcraft_storytold",
       "description": "Installed Storytold craft apps by topic: version, and which coding agents have the app's MCP server on or off"
+    },
+    {
+      "name": "devcraft_media",
+      "description": "The user's media libraries through MagpieCraft, read-only: totals per kind and which of Plex, Calibre, Immich and Jellyfin it can read. With query, up to 50 matching titles instead"
     },
     {
       "name": "devcraft_upstream",
@@ -267,7 +271,7 @@
     },
     {
       "name": "devcraft_export",
-      "description": "Write a file into .devcraft/exports with the installed craft apps: kind=manual makes one PDF of a repo's README, INSTALL and HELP (WordCraft, PdfCraft), kind=fleet an .xlsx with one line per checkout (GridCraft), kind=slides a .pptx of the newest CHANGELOG release (DeckCraft), kind=screenshots a folder of docs/screenshots PNGs at 1200 pixels (PhotoCraft), kind=exe-report a first look at the release exe (Craft Anything). Checkouts are only read."
+      "description": "Write a file or folder into .devcraft/exports with the installed craft apps. Checkouts are only read. fleet: .xlsx, one line per checkout. For one repo: manual (README, INSTALL, HELP as PDF); from the newest CHANGELOG release: slides (.pptx), release-sheet (PDF), title-clip (.mp4), mail (.eml draft, never sent); from docs/screenshots: screenshots (1200 px), avif, video (.mp4), gif; from files git tracks: diagrams (Mermaid flowcharts to SVG), svg-png, audio (FLAC, peak levelled), cad-pdf (DXF, DWG), stl (STEP), model-preview (GLB, OBJ, FBX, STL to PNG), pdf-check (JSON); exe-report (the release exe). May take minutes."
     },
     {
       "name": "devcraft_doctor",

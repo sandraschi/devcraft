@@ -99,7 +99,7 @@ fn exe_in(bases: &[PathBuf], name: &str) -> Option<PathBuf> {
 }
 
 /// Folders that hold app folders. AniCraft installs below `ArtCraft`.
-fn bases() -> Vec<PathBuf> {
+pub(crate) fn bases() -> Vec<PathBuf> {
     let mut out = Vec::new();
     if let Some(programs) = std::env::var_os("ProgramFiles").map(PathBuf::from) {
         out.push(programs.clone());
