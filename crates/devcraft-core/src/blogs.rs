@@ -570,11 +570,10 @@ pub fn normalize_date(raw: &str) -> String {
     if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(text) {
         return dt.format("%Y-%m-%d").to_string();
     }
-    if text.len() >= 10
-        && text.as_bytes()[4] == b'-'
-        && NaiveDate::parse_from_str(&text[..10], "%Y-%m-%d").is_ok()
-    {
-        return text[..10].to_string();
+    if let Some(day) = text.get(..10) {
+        if day.as_bytes()[4] == b'-' && NaiveDate::parse_from_str(day, "%Y-%m-%d").is_ok() {
+            return day.to_string();
+        }
     }
     text.to_string()
 }
@@ -1061,5 +1060,11 @@ mod tests {
         let empty = latest.iter().find(|s| s.source.id == "hamel").unwrap();
         assert_eq!(empty.post_count, 0);
         assert!(empty.latest.is_none());
+    }
+
+    #[test]
+    fn odd_dates_with_wide_characters_are_kept_verbatim() {
+        assert_eq!(normalize_date("2026-12-1\u{e9}"), "2026-12-1\u{e9}");
+        assert_eq!(normalize_date("2026-12-09 late"), "2026-12-09");
     }
 }

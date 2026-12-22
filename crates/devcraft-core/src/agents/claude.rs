@@ -261,12 +261,11 @@ pub(super) fn first_line(text: &str, max: usize) -> String {
     format!("{cut}...")
 }
 
+/// `HH:MM` in local time from the UTC stamp in the file, like the other tabs.
 fn short_time(stamp: &str) -> String {
-    if stamp.len() >= 16 {
-        stamp[11..16].to_string()
-    } else {
-        String::new()
-    }
+    chrono::DateTime::parse_from_rfc3339(stamp)
+        .map(|at| at.with_timezone(&chrono::Local).format("%H:%M").to_string())
+        .unwrap_or_default()
 }
 
 /// Sessions newest first. Only `*.jsonl` files directly inside a project slug
@@ -591,7 +590,7 @@ mod tests {
         assert_eq!(
             lines[2],
             TranscriptLine {
-                time: "10:01".to_string(),
+                time: short_time("2026-12-12T10:01:00Z"),
                 role: "tool".to_string(),
                 text: "tool: Write".to_string(),
             }
@@ -638,5 +637,14 @@ mod tests {
         assert_eq!(errors[0].lines, 1);
         assert!(log_errors(&dir.join("missing")).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn transcript_times_are_local_like_the_other_tabs() {
+        let at = chrono::DateTime::parse_from_rfc3339("2026-12-07T09:41:00Z").unwrap();
+        let local = at.with_timezone(&chrono::Local).format("%H:%M").to_string();
+        assert_eq!(short_time("2026-12-07T09:41:00.123Z"), local);
+        assert_eq!(short_time("not a stamp"), "");
+        assert_eq!(short_time("2026-12-07T\u{e9}\u{e9}\u{e9}\u{e9}"), "");
     }
 }

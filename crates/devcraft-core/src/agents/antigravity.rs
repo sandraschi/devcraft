@@ -104,8 +104,8 @@ pub fn parse_dt(raw: &str) -> Option<DateTime<Utc>> {
             return Some(naive.and_utc());
         }
     }
-    if norm.len() >= 10 {
-        if let Ok(day) = chrono::NaiveDate::parse_from_str(&norm[..10], "%Y-%m-%d") {
+    if let Some(day) = norm.get(..10) {
+        if let Ok(day) = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d") {
             if let Some(midnight) = day.and_hms_opt(0, 0, 0) {
                 return Some(midnight.and_utc());
             }
@@ -920,5 +920,10 @@ mod tests {
         let missing = mcp_config(&dir.join("nope.json"));
         assert!(!missing.note.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn odd_dates_do_not_panic() {
+        assert_eq!(parse_dt("2026-12-1\u{e9}"), None);
     }
 }

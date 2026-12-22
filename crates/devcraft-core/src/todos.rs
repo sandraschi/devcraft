@@ -2,11 +2,9 @@
 //!
 //! Stored as `{workspace}/.devcraft/todos.json`. The same file backs the
 //! desktop Today strip, the MCP tools, and the Tailnet mobile companion,
-//! so all three stay in sync through `reload_light`.
+//! so all three stay in sync: `Cockpit::call` reads it again before each tool.
 
 use serde::{Deserialize, Serialize};
-use std::fs;
-use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// One personal todo. `due` is `today`, `tomorrow`, `YYYY-MM-DD`, or empty.
@@ -25,23 +23,6 @@ pub struct Todo {
     pub source: String,
     #[serde(default)]
     pub repo: String,
-}
-
-/// Read `todos.json` from the state dir. Missing or broken files read as empty.
-pub fn load(state_dir: &Path) -> Vec<Todo> {
-    let path = state_dir.join("todos.json");
-    let text = fs::read_to_string(&path).unwrap_or_default();
-    if text.trim().is_empty() {
-        return Vec::new();
-    }
-    serde_json::from_str(&text).unwrap_or_default()
-}
-
-/// Write `todos.json` to the state dir, creating it when needed.
-pub fn save(state_dir: &Path, todos: &[Todo]) -> Result<(), String> {
-    fs::create_dir_all(state_dir).map_err(|e| e.to_string())?;
-    let text = serde_json::to_string_pretty(todos).map_err(|e| e.to_string())?;
-    fs::write(state_dir.join("todos.json"), text).map_err(|e| e.to_string())
 }
 
 /// Today's date in the local timezone as `YYYY-MM-DD`.

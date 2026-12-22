@@ -89,6 +89,8 @@ fn workspace_root() -> PathBuf {
 fn with_pit<T>(f: impl FnOnce(&mut Cockpit) -> T) -> Result<T, String> {
     let pit = PIT.get().ok_or("cockpit not started")?;
     let mut guard: MutexGuard<'_, Cockpit> = pit.lock().map_err(|e| e.to_string())?;
+    // The pages draw from memory: show what the window and the IDEs wrote.
+    guard.sync_from_disk();
     Ok(f(&mut guard))
 }
 
@@ -342,28 +344,32 @@ fn unauthorized(req: &Request<'_>) -> Vec<u8> {
 fn form_field(body: &str, name: &str) -> String {
     for pair in body.split('&') {
         if let Some(value) = pair.strip_prefix(&format!("{name}=")) {
-            return value
-                .replace('+', " ")
-                .split('%')
-                .enumerate()
-                .map(|(i, part)| {
-                    if i == 0 {
-                        part.to_string()
-                    } else if part.len() >= 2 {
-                        let hex = &part[..2];
-                        let rest = &part[2..];
-                        match u8::from_str_radix(hex, 16) {
-                            Ok(byte) => format!("{}{rest}", byte as char),
-                            Err(_) => format!("%{part}"),
-                        }
-                    } else {
-                        format!("%{part}")
-                    }
-                })
-                .collect();
+            return form_decode(value);
         }
     }
     String::new()
+}
+
+/// Undo form encoding: `+` is a space and `%XX` is one byte of UTF-8. A `%`
+/// without two hex digits stays as it is.
+fn form_decode(value: &str) -> String {
+    let hex = |b: Option<&u8>| b.and_then(|b| (*b as char).to_digit(16));
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match (bytes[i], hex(bytes.get(i + 1)), hex(bytes.get(i + 2))) {
+            (b'%', Some(high), Some(low)) => {
+                out.push((high * 16 + low) as u8);
+                i += 3;
+                continue;
+            }
+            (b'+', _, _) => out.push(b' '),
+            (byte, _, _) => out.push(byte),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn is_json(body: &str) -> bool {
@@ -972,5 +978,20 @@ mod tests {
             ]
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn form_fields_decode_utf8_and_survive_bad_escapes() {
+        assert_eq!(
+            form_field("title=M%C3%BCll+raus", "title"),
+            "M\u{fc}ll raus"
+        );
+        assert_eq!(
+            form_field("a=1&title=%E2%82%AC+5%2B1", "title"),
+            "\u{20ac} 5+1"
+        );
+        assert_eq!(form_field("title=100%", "title"), "100%");
+        assert_eq!(form_field("title=%+f", "title"), "% f");
+        assert_eq!(form_field("title=%\u{20ac}", "title"), "%\u{20ac}");
     }
 }

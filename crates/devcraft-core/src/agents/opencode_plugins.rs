@@ -188,8 +188,9 @@ fn basename_lower(path_str: &str) -> Option<String> {
 
 fn summarize_cause(raw: &str) -> String {
     let compact: String = raw.split_whitespace().collect::<Vec<_>>().join(" ");
-    if compact.len() > 160 {
-        format!("{}...", &compact[..157])
+    if compact.chars().count() > 160 {
+        let cut: String = compact.chars().take(157).collect();
+        format!("{cut}...")
     } else {
         compact
     }
@@ -289,5 +290,13 @@ mod tests {
         let health = check_paths(&tmp.path().join("missing"), &tmp.path().join("no.log"));
         assert!(health.ok);
         assert!(health.plugins.is_empty());
+    }
+
+    #[test]
+    fn a_long_cause_is_cut_on_a_character() {
+        let cause = "\u{fc}".repeat(200);
+        let cut = summarize_cause(&cause);
+        assert_eq!(cut.chars().count(), 160);
+        assert!(cut.ends_with("..."));
     }
 }
