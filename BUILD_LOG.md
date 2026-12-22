@@ -1,5 +1,28 @@
 # Build Log - DevCraft
 
+## v0.8.2 - 2026-12-22
+
+- **Built and published by**: claude (Claude Opus 5.6, Claude Code session on Goliath).
+- **NSIS gate**: `TAURI_PRODUCTION_PITFALLS.md` Phase 1 read. B-H and J are Tauri, web frontend and
+  Python sidecar items and do not apply. I (locked files) did apply: `installer/craft-installer.nsi`
+  had no check for running programs. It now asks the user to close `devcraft.exe` and
+  `devcraft-mcp.exe` and never kills them; a silent run stops with exit code 2. Tested with stand-in
+  programs: refused while either ran, then installed and uninstalled cleanly.
+- **Gates** (`release.ps1 -Publish`, no skips): fmt and clippy clean; tests 238 core + 46 app
+  (1 ignored, needs a GPU) + 24 mcp passed.
+- **First run failed** at the MCP initialize smoke, before any tag: `Parse error: expected value at
+  line 1 column 1`. Windows PowerShell 5.1 puts a UTF-8 byte order mark (EF BB BF) in front of text
+  piped to a program when the console input code page is UTF-8. The older installed 0.5.0 fails the
+  same way, so it was not a regression. Fix for the run: set `[Console]::InputEncoding` to
+  `New-Object Text.UTF8Encoding $false` in the same process, then call the unmodified `release.ps1`.
+  The vendored script itself is not changed yet.
+- **Release & Artifacts**: `devcraft.exe` (25.5 MB), `devcraft-mcp.exe` (6.2 MB),
+  `devcraft-0.8.2-setup.exe` (9.3 MB), `devcraft-0.8.2-windows-x64-portable.zip`,
+  `devcraft-v0.8.2.mcpb` (2.7 MB), `SHA256SUMS.txt`. The SHA-256 of all six matches GitHub's digest.
+- **Smoke**: `cli` + `MCP initialize` in `release.ps1`; `devcraft.exe --smoke` exit 0.
+- **CI**: Windows and Ubuntu passed; macOS never got a runner, so the run shows red.
+- **Not verified**: the real 0.8.2 installer has not been run.
+
 
 ## v0.7.0 - 2026-12-12
 
