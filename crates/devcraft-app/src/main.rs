@@ -54,6 +54,7 @@ mod onboard;
 mod opencode_ui;
 mod runway_ui;
 mod services_ui;
+mod storytold_ui;
 use craft_biz_ui::a11y::AutomationId;
 use craft_biz_ui::skins;
 mod welcome;
@@ -104,9 +105,10 @@ const V_AGENTS: usize = 21;
 // Lunch and Blogs are optional and must stay the last ids, past VIEWS: nav()
 // counts VIEWS rail entries plus one while each is switched on.
 const V_INVENTORY: usize = 22;
-const V_LUNCH: usize = 23;
-const V_BLOGS: usize = 24;
-const VIEWS: usize = 23;
+const V_STORYTOLD: usize = 23;
+const V_LUNCH: usize = 24;
+const V_BLOGS: usize = 25;
+const VIEWS: usize = 24;
 
 fn settings_db() -> PathBuf {
     let base = std::env::var("LOCALAPPDATA")
@@ -187,6 +189,7 @@ struct DevApp {
     agents: agents_ui::AgentsPage,
     export: export_ui::ExportCard,
     craft_tabs: crafts_ui::CraftTabs,
+    storytold: storytold_ui::StorytoldPage,
     inventory: inventory_ui::InventoryPage,
     /// Which dashboard cards are folded (persisted in `.devcraft/ui.json`).
     folded: cards::Collapsed,
@@ -369,6 +372,7 @@ impl DevApp {
             claude_pull: ClaudePull::default(),
             export: export_ui::ExportCard::default(),
             craft_tabs: crafts_ui::CraftTabs::default(),
+            storytold: storytold_ui::StorytoldPage::default(),
             root_label: root_display,
             locale: "auto".to_string(),
         })
@@ -794,6 +798,7 @@ impl DevApp {
                 .group(tl!(loc, "Library"))
                 .view(V_REPORTS),
             NavEntry::new("\u{00A7}", tl!(loc, "My Crafts")).view(V_CRAFTS),
+            NavEntry::new("\u{25C6}", tl!(loc, "Storytold Apps")).view(V_STORYTOLD),
             NavEntry::new("\u{2191}", tl!(loc, "Upstream")).view(V_UPSTREAM),
             NavEntry::new("\u{20AC}", tl!(loc, "Claims"))
                 .badge(claims, Tone::Info)
@@ -2359,6 +2364,50 @@ impl DevApp {
             })
             .collect();
         self.show_table(ui, "crafts", &cols, &rows);
+    }
+
+    fn view_storytold(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
+        self.header(
+            ui,
+            "Storytold Apps",
+            "The installed craft apps by topic. Install and update them in the ArtCraft Launcher.",
+            f,
+        );
+        self.storytold.poll(ui.ctx());
+        let palette = self.skin.palette();
+        self.storytold.bar(ui);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tla!("Jobs work on"));
+            self.export.picker(ui, &self.pit);
+            if self.pit.repos().is_empty() {
+                ui.label(tla!("Refresh the fleet first to list the checkouts."));
+            }
+        });
+        if let Some(file) = self.export.status(ui, &palette) {
+            f.run(
+                "Opened",
+                "devcraft_reveal",
+                json!({ "path": file.display().to_string() }),
+            );
+        }
+        match &self.storytold.note {
+            Some(Ok(note)) => {
+                ui.label(RichText::new(note).color(palette.text_secondary));
+            }
+            Some(Err(error)) => {
+                ui.label(RichText::new(error).color(palette.accent_warn));
+            }
+            None => {}
+        }
+        ui.add_space(4.0);
+        let ask = self
+            .storytold
+            .cards(ui, &palette, |job| self.export.can_run(job, &self.pit));
+        match ask {
+            Some(storytold_ui::Ask::Open(app)) => self.storytold.open(app),
+            Some(storytold_ui::Ask::Run(job)) => self.export.run(job, &self.pit),
+            None => {}
+        }
     }
 
     fn craft_ask(&mut self, ask: Option<crafts_ui::Ask>, f: &mut Frame) {
@@ -5138,6 +5187,7 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_github_activity", "GitHub page"),
     ("devcraft_reports", "Reports page"),
     ("devcraft_crafts", "My Crafts page"),
+    ("devcraft_storytold", "Storytold Apps page"),
     ("devcraft_upstream", "Upstream page"),
     ("devcraft_brief", "Detail drawer"),
     ("devcraft_claim", "Detail drawer, Open in IDE"),
@@ -5196,7 +5246,10 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_ci_failures", "GitHub page, failed runs"),
     ("devcraft_claude_usage", "Today, Claude week"),
     ("devcraft_runway", "Agents page, Overview, Runway"),
-    ("devcraft_export", "Reports page, Export card"),
+    (
+        "devcraft_export",
+        "Storytold Apps page; Reports page, Export card",
+    ),
     (
         "devcraft_opencode_sessions",
         "Agents page, OpenCode sessions",
@@ -5365,6 +5418,7 @@ impl SuiteApp for DevApp {
                 V_DOCKER => self.view_docker(ui, f),
                 V_REPORTS => self.view_reports(ui, f),
                 V_CRAFTS => self.view_crafts(ui, f),
+                V_STORYTOLD => self.view_storytold(ui, f),
                 V_UPSTREAM => self.view_upstream(ui, f),
                 V_CLAIMS => self.view_claims(ui, f),
                 V_PORTS => self.view_ports(ui, f),
@@ -5500,6 +5554,7 @@ impl SuiteApp for DevApp {
                     Item::view(tl!(loc, "Docker"), V_DOCKER),
                     Item::view(tl!(loc, "Reports"), V_REPORTS),
                     Item::view(tl!(loc, "My Crafts"), V_CRAFTS),
+                    Item::view(tl!(loc, "Storytold Apps"), V_STORYTOLD),
                     Item::view(tl!(loc, "Upstream"), V_UPSTREAM),
                     Item::view(tl!(loc, "Claims"), V_CLAIMS),
                     Item::view(tl!(loc, "Ports"), V_PORTS),
@@ -5981,12 +6036,14 @@ mod tests {
     #[test]
     fn nineteen_pages() {
         // Agents joined as 21 (2026-12-06). Lunch and Blogs stay last, past
-        // VIEWS. Inventory joined as 22 (2026-12-09), Blogs as 24 (2026-12-09).
-        assert_eq!(VIEWS, 23);
+        // VIEWS. Inventory joined as 22 (2026-12-09), Storytold Apps as 23
+        // (2026-12-22).
+        assert_eq!(VIEWS, 24);
         assert_eq!(V_AGENTS, 21);
         assert_eq!(V_INVENTORY, 22);
-        assert_eq!(V_LUNCH, 23);
-        assert_eq!(V_BLOGS, 24);
+        assert_eq!(V_STORYTOLD, 23);
+        assert_eq!(V_LUNCH, 24);
+        assert_eq!(V_BLOGS, 25);
         assert_eq!(V_TODAY, 0);
         assert_eq!(V_GRAPHS, 1);
         assert_eq!(V_UPSTREAM, 8);
@@ -6335,6 +6392,7 @@ Repos scanned: 2
                             V_DOCKER => app.view_docker(ui, &mut frame),
                             V_REPORTS => app.view_reports(ui, &mut frame),
                             V_CRAFTS => app.view_crafts(ui, &mut frame),
+                            V_STORYTOLD => app.view_storytold(ui, &mut frame),
                             V_UPSTREAM => app.view_upstream(ui, &mut frame),
                             V_CLAIMS => app.view_claims(ui, &mut frame),
                             V_PORTS => app.view_ports(ui, &mut frame),

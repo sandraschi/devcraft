@@ -582,32 +582,8 @@ impl AgentsPage {
 /// Read the five client configs plus the fleet registry and assemble the
 /// matrix. Small files; a worker thread would be theater.
 fn load_matrix() -> devcraft_core::agents::mcp_matrix::Matrix {
-    use devcraft_core::agents::mcp_matrix::{self, Client};
-    use devcraft_core::agents::AgentPaths;
-    let paths = AgentPaths::discover();
-    let read = |p: &std::path::Path| std::fs::read_to_string(p).unwrap_or_default();
-    let clients = vec![
-        (
-            Client::OpenCode,
-            mcp_matrix::parse_client(Client::OpenCode, &read(&paths.opencode_config)),
-        ),
-        (
-            Client::AntigravityIde,
-            mcp_matrix::parse_client(Client::AntigravityIde, &read(&paths.agy_mcp_config())),
-        ),
-        (
-            Client::AntigravityCli,
-            mcp_matrix::parse_client(Client::AntigravityCli, &read(&paths.agy_cli_mcp_config)),
-        ),
-        (
-            Client::Claude,
-            mcp_matrix::parse_client(Client::Claude, &read(&paths.claude_desktop_config)),
-        ),
-        (
-            Client::Cursor,
-            mcp_matrix::parse_client(Client::Cursor, &read(&paths.cursor_mcp)),
-        ),
-    ];
+    use devcraft_core::agents::{mcp_matrix, AgentPaths};
+    let clients = mcp_matrix::read_clients(&AgentPaths::discover());
     let registry_path = devcraft_core::resolve_workspace_root()
         .join("mcp-central-docs")
         .join("operations")
