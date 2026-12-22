@@ -39,7 +39,7 @@ CraftDeck installs apps. This checkout is the view of the fleet. TaskCraft keeps
 
 ## Pages
 
-Today, Week, Graphs, Checkouts, Git, GitHub, Docker, Reports, My Crafts, Upstream, Claims, Ports, Time machine, Sandbox, Services, Tasks, Logs, Telemetry, Workflows, Memory, LLM & Settings.
+Today, Week, Graphs, Checkouts, Git, GitHub, Docker, Reports, My Crafts, Storytold Apps, Upstream, Claims, Ports, Time machine, Sandbox, Services, Tasks, Logs, Telemetry, Workflows, Memory, LLM & Settings.
 
 Window > Chat opens the right-hand dock. The prompt is the bundled skills. Graphs measures commits, source lines, languages, and tags. Workflows checks craft-app freshness and queues SOP requests. Memory probes the advanced-memory daemon (read-only, port 10732) and hosts the dev-focus tools: focus, find, recent, reveal, doctor.
 
@@ -80,6 +80,9 @@ DevCraft includes a DJCraft-inspired skin engine (`crates/devcraft-app/src/skins
 | Memory page + read-only ADN connector | Implemented | Daemon health on `127.0.0.1:10732`, `adn_search` via streamable HTTP; never opens the DB |
 | Runway: quota used, reset and projected run-out per agent | Partial | Agents Overview block + `devcraft_runway`; Claude, Antigravity (`agy usage --json`, on request only), OpenCode money; warning card on Today; no manual entry field; not yet looked at on screen |
 | Export: PDF manual of a checkout, fleet spreadsheet | Implemented | Reports page + `devcraft_export`; needs WordCraft, PdfCraft and GridCraft installed |
+| Storytold Apps: 20 craft apps by topic, version, agent MCP state, Open | Implemented | Storytold Apps page + `devcraft_storytold` |
+| Storytold jobs: release slides, smaller screenshots, report on a built exe | Implemented | Storytold Apps page + `devcraft_export`; needs DeckCraft, PhotoCraft, Craft Anything (with its Deep mode on) |
+| Storytold jobs for the video, sound, 3D and CAD apps; media libraries through MagpieCraft | Planned | [docs/SPEC_CRAFT_PAGES.md](docs/SPEC_CRAFT_PAGES.md) |
 | Agents area: OpenCode, Antigravity, Claude, Cursor tabs (mostly read-only) | Partial | Sessions, transcripts, token totals, search (OpenCode index-backed, Antigravity FTS with LIKE fallback), skills, Desktop MCP log errors, 14-day Overview, MCP matrix with drift findings, newest-session board badges; 9 read-only `devcraft_*` tools plus 5 confirm-gated write tools (OpenCode rename/archive/delete, skill install/delete, MCP copy-server with backup) |
 | Local Ollama Chat Dock (`Ctrl+J`) & Bundled Skills | Implemented | Read-only tools auto-run; mutating tools require confirmation |
 | TaskCraft issue create/edit sync | Planned | Card keys are local labels in `.devcraft/tasks.json` |

@@ -1,7 +1,7 @@
 # Spec: Storytold Apps and My Crafts
 
-Status, 2026-12-22: page 2 (My Crafts) is built, on Sandra's go. Page 1 (Storytold Apps) and the media
-tab are a draft and not built, except the Export card on the Reports page (`devcraft_export`).
+Status, 2026-12-22: both pages are built, on Sandra's go. The media libraries tab is a draft and not
+built.
 
 ## Why
 
@@ -16,7 +16,7 @@ own checkouts as one long table with no way to run anything by topic. Two pages 
   `.devcraft/exports`, and offers **Open file**. Same worker and errors as the Export card.
 - An app that is missing shows as missing with the reason. No dead buttons.
 
-## Page 1: Storytold Apps (new)
+## Page 1: Storytold Apps (built, without the media tab)
 
 | Tab | Apps | First jobs |
 |---|---|---|
@@ -31,8 +31,9 @@ Each card also shows which agents have the app's MCP server switched on. On 2026
 CADCraft, DeckCraft, EffectCraft, FilmCraft, GridCraft, LightCraft, PhotoCraft, SoundCraft,
 VectorCraft and WordCraft configured but off.
 
-Only the manual, the spreadsheet and their three apps have been tried. The other jobs come from the
-apps' documentation and need a trial each before they get a button.
+Built and tried on real files: the manual, the spreadsheet, release slides, smaller screenshots and the
+report on a built exe. The other jobs come from the apps' documentation and need a trial each before
+they get a button.
 
 ## Media libraries: hand over to MagpieCraft
 
@@ -72,7 +73,7 @@ Card jobs: Open (`start.ps1`), smoke check, PDF manual, reveal folder. All four 
 ## Order of work
 
 1. My Crafts (built): group table, tabs, cards. No new outside program, so it is the safest start.
-2. Storytold Apps: detection and versions, Open, the two existing exports, MCP on/off per agent.
+2. Storytold Apps (built): detection and versions, Open, the two existing exports, MCP on/off per agent.
 3. Media libraries tab through MagpieCraft.
 4. More jobs, one at a time, each tried on real files first.
 
