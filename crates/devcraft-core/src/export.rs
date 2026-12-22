@@ -325,6 +325,7 @@ mod tests {
             version: "0.10".into(),
             has_binary: true,
             has_handover: false,
+            can_start: true,
         };
         let csv = fleet_csv(&[facts("demo"), facts("other")], &[craft], &["demo".into()]);
         let lines: Vec<&str> = csv.lines().collect();

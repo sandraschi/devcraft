@@ -7,7 +7,7 @@ use devcraft_core::{
     export::{self, Tools},
 };
 use eframe::egui::{self, RichText};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 #[derive(Default)]
@@ -27,13 +27,17 @@ impl ExportCard {
         self.rx = Some(rx);
     }
 
-    /// Draw the card. Returns a finished file the user asked to open.
-    pub fn ui(
-        &mut self,
-        ui: &mut egui::Ui,
-        palette: &SkinPalette,
-        pit: &Cockpit,
-    ) -> Option<PathBuf> {
+    pub fn busy(&self) -> bool {
+        self.rx.is_some()
+    }
+
+    pub fn start_manual(&mut self, root: &Path, repo: &str) {
+        let (root, repo) = (root.to_path_buf(), repo.to_string());
+        self.start(move || export::manual(&root, &repo, &Tools::discover()));
+    }
+
+    /// Take a finished export and show how it went. Returns a file to open.
+    pub fn status(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) -> Option<PathBuf> {
         match self.rx.as_ref().map(|rx| rx.try_recv()) {
             Some(Ok(result)) => {
                 self.last = Some(result);
@@ -48,6 +52,35 @@ impl ExportCard {
                 .request_repaint_after(std::time::Duration::from_millis(200)),
             None => {}
         }
+        let mut open = None;
+        if self.rx.is_some() {
+            ui.spinner();
+        }
+        match &self.last {
+            Some(Ok(path)) => {
+                ui.horizontal_wrapped(|ui| {
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    ui.label(RichText::new(name).color(palette.accent_ok));
+                    if ui.button(tla!("Open file")).clicked() {
+                        open = Some(path.clone());
+                    }
+                });
+            }
+            Some(Err(error)) => {
+                ui.add(egui::Label::new(RichText::new(error).color(palette.accent_warn)).wrap());
+            }
+            None => {}
+        }
+        open
+    }
+
+    /// Draw the card. Returns a finished file the user asked to open.
+    pub fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        palette: &SkinPalette,
+        pit: &Cockpit,
+    ) -> Option<PathBuf> {
         if self.repo.is_empty() {
             self.repo = pit
                 .repos()
@@ -83,8 +116,8 @@ impl ExportCard {
                     .on_hover_text(tla!("README, INSTALL and HELP as one PDF."))
                     .clicked()
                 {
-                    let (root, repo) = (pit.root.clone(), self.repo.clone());
-                    self.start(move || export::manual(&root, &repo, &Tools::discover()));
+                    let repo = self.repo.clone();
+                    self.start_manual(&pit.root, &repo);
                 }
                 ui.separator();
                 if ui
@@ -101,27 +134,8 @@ impl ExportCard {
                     let root = pit.root.clone();
                     self.start(move || export::fleet_sheet(&root, &csv, &Tools::discover()));
                 }
-                if self.rx.is_some() {
-                    ui.spinner();
-                }
             });
-            match &self.last {
-                Some(Ok(path)) => {
-                    ui.horizontal_wrapped(|ui| {
-                        let name = path.file_name().unwrap_or_default().to_string_lossy();
-                        ui.label(RichText::new(name).color(palette.accent_ok));
-                        if ui.button(tla!("Open file")).clicked() {
-                            open = Some(path.clone());
-                        }
-                    });
-                }
-                Some(Err(error)) => {
-                    ui.add(
-                        egui::Label::new(RichText::new(error).color(palette.accent_warn)).wrap(),
-                    );
-                }
-                None => {}
-            }
+            open = self.status(ui, palette);
         });
         open
     }

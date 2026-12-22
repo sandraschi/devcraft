@@ -69,6 +69,9 @@ pub struct CraftRow {
     pub version: String,
     pub has_binary: bool,
     pub has_handover: bool,
+    /// Has a `start.ps1` to run.
+    #[serde(default)]
+    pub can_start: bool,
 }
 
 /// One Storytold craft clone under `_upstream`. Read from the local git history.
@@ -2409,6 +2412,7 @@ fn craft_rows(root: &Path) -> Vec<CraftRow> {
             version: cargo_version(&cargo),
             has_binary,
             has_handover: path.join("HANDOVER.md").is_file(),
+            can_start: path.join("start.ps1").is_file(),
         });
     }
     rows.sort_by_key(|a| a.name.to_lowercase());
@@ -2703,24 +2707,78 @@ fn exe_stat(dir: &Path, name: &str) -> Value {
     json!({ "exists": false })
 }
 
+/// The first paragraph of a README that says what the project is, as plain
+/// text; the title when there is none. Badges, tables, code and the notices
+/// that open many fleet READMEs are skipped.
 fn tagline(readme: &str) -> String {
-    for line in readme.lines() {
-        let t = line.trim();
-        if t.is_empty() || t.starts_with("![") || t.starts_with("<!--") {
+    const NOTICES: [&str; 15] = [
+        "Under Construction",
+        "Owner's Manual",
+        "Demo Videos",
+        "Sub-Guides",
+        "Tell Claude",
+        "Tell Cursor",
+        "Or from a local",
+        "Installs the Windows app",
+        "License:",
+        "Language:",
+        "Version ",
+        "Status:",
+        "DISCLAIMER",
+        "Disclaimer",
+        "This project is not for piracy",
+    ];
+    let mut title = String::new();
+    let mut paragraph = String::new();
+    let mut in_code = false;
+    // Markdown ends an HTML block at the next empty line.
+    let mut in_html = false;
+    // The closing empty line ends a paragraph on the last line.
+    for line in readme.trim_start_matches('\u{feff}').lines().chain([""]) {
+        let line = line.trim().trim_start_matches('>').trim();
+        if line.starts_with("```") {
+            in_code = !in_code;
             continue;
         }
-        if let Some(rest) = t.strip_prefix('#') {
-            let title = rest.trim_start_matches('#').trim();
-            if !title.is_empty() {
-                return truncate(title, 80);
+        if in_code {
+            continue;
+        }
+        in_html = !line.is_empty() && (in_html || line.starts_with('<'));
+        let markup = line.starts_with(['#', '<', '|', '!', '-', '*']) && !line.starts_with("**")
+            || line.starts_with("[!")
+            || in_html;
+        if line.is_empty() || markup {
+            if !paragraph.is_empty() && !NOTICES.iter().any(|n| paragraph.starts_with(n)) {
+                return truncate(&paragraph, 160);
+            }
+            paragraph.clear();
+            if title.is_empty() && line.starts_with('#') {
+                title = truncate(line.trim_start_matches('#').trim(), 80);
             }
             continue;
         }
-        return truncate(t, 110);
+        if !paragraph.is_empty() {
+            paragraph.push(' ');
+        }
+        paragraph.push_str(&plain(line));
     }
-    String::new()
+    title
 }
 
+/// Markdown emphasis, code marks and link targets removed.
+fn plain(line: &str) -> String {
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some(at) = rest.find("](") {
+        let Some(end) = rest[at..].find(')') else {
+            break;
+        };
+        out.push_str(&rest[..at]);
+        rest = &rest[at + end + 1..];
+    }
+    out.push_str(rest);
+    out.replace(['*', '`', '[', ']'], "").trim().to_string()
+}
 fn cargo_version(toml: &str) -> String {
     for line in toml.lines() {
         let t = line.trim();
@@ -3310,9 +3368,15 @@ mod tests {
             "0.2.0"
         );
         assert_eq!(
-            tagline("# DevCraft\n\n![badge](x)\n\nSovereign cockpit.\n"),
-            "DevCraft"
+            tagline("# DevCraft\n\n![badge](x)\n\nSovereign\ncockpit.\n"),
+            "Sovereign cockpit."
         );
+        assert_eq!(
+            tagline("# A\n\n> **Under Construction:** soon.\n\n```sh\nrun\n```\n\n**A** is a [thing](x) for `b`.\n"),
+            "A is a thing for b."
+        );
+        assert_eq!(tagline("<p>\nlogo\n</p>\n\nReal text.\n"), "Real text.");
+        assert_eq!(tagline("# Only a title\n"), "Only a title");
     }
 
     #[test]
@@ -3338,7 +3402,7 @@ mod tests {
         .unwrap();
         let stats = Cockpit::craft_stats_at(&root, "soundcraft").unwrap();
         assert_eq!(stats["version"], "0.3.0");
-        assert_eq!(stats["tagline"], "SoundCraft");
+        assert_eq!(stats["tagline"], "Make noise.");
         assert_eq!(stats["has_binary"], true);
         assert_eq!(stats["release_exe"]["file"], "soundcraft.exe");
         assert_eq!(stats["release_exe"]["size_bytes"], 2048);

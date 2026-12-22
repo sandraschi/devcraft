@@ -9,6 +9,7 @@ pub mod blogs;
 pub mod board;
 pub mod ci;
 pub mod cockpit;
+pub mod craft_groups;
 pub mod digest;
 pub mod export;
 pub mod fleet;

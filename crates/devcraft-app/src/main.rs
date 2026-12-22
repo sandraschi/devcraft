@@ -44,6 +44,7 @@ mod blogs_ui;
 mod cards;
 mod chat_dock;
 mod claude_ui;
+mod crafts_ui;
 mod cursor_ui;
 mod export_ui;
 mod graphs_ui;
@@ -185,6 +186,7 @@ struct DevApp {
     blogs: blogs_ui::BlogsPage,
     agents: agents_ui::AgentsPage,
     export: export_ui::ExportCard,
+    craft_tabs: crafts_ui::CraftTabs,
     inventory: inventory_ui::InventoryPage,
     /// Which dashboard cards are folded (persisted in `.devcraft/ui.json`).
     folded: cards::Collapsed,
@@ -366,6 +368,7 @@ impl DevApp {
             claude_pace: None,
             claude_pull: ClaudePull::default(),
             export: export_ui::ExportCard::default(),
+            craft_tabs: crafts_ui::CraftTabs::default(),
             root_label: root_display,
             locale: "auto".to_string(),
         })
@@ -790,7 +793,7 @@ impl DevApp {
             NavEntry::new("\u{2261}", tl!(loc, "Reports"))
                 .group(tl!(loc, "Library"))
                 .view(V_REPORTS),
-            NavEntry::new("\u{00A7}", tl!(loc, "Craft apps")).view(V_CRAFTS),
+            NavEntry::new("\u{00A7}", tl!(loc, "My Crafts")).view(V_CRAFTS),
             NavEntry::new("\u{2191}", tl!(loc, "Upstream")).view(V_UPSTREAM),
             NavEntry::new("\u{20AC}", tl!(loc, "Claims"))
                 .badge(claims, Tone::Info)
@@ -1189,7 +1192,7 @@ impl DevApp {
                 sub: format!("{} stale claims", stale_claims),
                 accent: palette.accent_ok,
                 target_view: Some(V_CRAFTS),
-                hint: "Open Craft apps",
+                hint: "Open My Crafts",
             },
             skins::HeroKpi {
                 label: "CHECKOUTS",
@@ -2238,8 +2241,8 @@ impl DevApp {
     fn view_crafts(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
         self.header(
             ui,
-            "Craft apps",
-            "Checkouts beside DevCraft. Install and update stay in CraftDeck.",
+            "My Crafts",
+            "Our own craft apps by domain. Install and update stay in CraftDeck.",
             f,
         );
         let (craft_count, built) = {
@@ -2297,8 +2300,31 @@ impl DevApp {
             });
         });
         ui.add_space(2.0);
+        let palette = self.skin.palette();
+        self.craft_tabs.bar(ui, self.pit.crafts());
+        ui.add_space(4.0);
+        let file = self.export.status(ui, &palette);
+        if let Some(file) = file {
+            f.run(
+                "Opened",
+                "devcraft_reveal",
+                json!({ "path": file.display().to_string() }),
+            );
+        }
+        if self.craft_tabs.tab.is_some() {
+            let ask = self.craft_tabs.cards(
+                ui,
+                &palette,
+                self.pit.crafts(),
+                &self.smoke_notes,
+                self.export.busy(),
+            );
+            self.craft_ask(ask, f);
+            return;
+        }
         let cols = [
             Col::new("App", 1.0),
+            Col::new("Group", 1.0),
             Col::new("Version", 0.5),
             Col::new("Binary", 0.5),
             Col::new("Handover", 0.6),
@@ -2315,6 +2341,7 @@ impl DevApp {
                     c.name.clone(),
                     vec![
                         Cell::Strong(c.name.clone()),
+                        Cell::Weak(devcraft_core::craft_groups::label(&c.name).into()),
                         Cell::Mono(c.version.clone()),
                         Cell::Pill(
                             if c.has_binary { "yes" } else { "no" }.into(),
@@ -2332,6 +2359,24 @@ impl DevApp {
             })
             .collect();
         self.show_table(ui, "crafts", &cols, &rows);
+    }
+
+    fn craft_ask(&mut self, ask: Option<crafts_ui::Ask>, f: &mut Frame) {
+        use crafts_ui::Ask;
+        match ask {
+            Some(Ask::Open(repo)) => {
+                f.run("Starting", "devcraft_craft_start", json!({ "repo": repo }));
+            }
+            Some(Ask::Smoke(repo)) => {
+                f.run("Smoke", "devcraft_craft_smoke", json!({ "repo": repo }));
+            }
+            Some(Ask::Reveal(repo)) => {
+                f.run("Revealed", "devcraft_reveal_repo", json!({ "repo": repo }));
+            }
+            Some(Ask::Manual(repo)) => self.export.start_manual(&self.pit.root, &repo),
+            Some(Ask::Details(repo)) => self.selected = Some(repo),
+            None => {}
+        }
     }
 
     fn view_upstream(&mut self, ui: &mut egui::Ui, f: &mut Frame) {
@@ -5092,7 +5137,7 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_digest", "GitHub page and Today"),
     ("devcraft_github_activity", "GitHub page"),
     ("devcraft_reports", "Reports page"),
-    ("devcraft_crafts", "Craft apps page"),
+    ("devcraft_crafts", "My Crafts page"),
     ("devcraft_upstream", "Upstream page"),
     ("devcraft_brief", "Detail drawer"),
     ("devcraft_claim", "Detail drawer, Open in IDE"),
@@ -5121,7 +5166,7 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_reveal", "Reports page"),
     ("devcraft_sandbox_run", "Sandbox page"),
     ("devcraft_checkpoint_repo", "Time machine page"),
-    ("devcraft_craft_smoke", "Craft apps page"),
+    ("devcraft_craft_smoke", "My Crafts page"),
     ("devcraft_craft_stats", "Craft detail drawer"),
     ("devcraft_craft_start", "Craft detail drawer"),
     ("devcraft_tasks", "Tasks page and Fleet menu"),
@@ -5454,7 +5499,7 @@ impl SuiteApp for DevApp {
                     Item::view(tl!(loc, "GitHub"), V_GITHUB),
                     Item::view(tl!(loc, "Docker"), V_DOCKER),
                     Item::view(tl!(loc, "Reports"), V_REPORTS),
-                    Item::view(tl!(loc, "Craft apps"), V_CRAFTS),
+                    Item::view(tl!(loc, "My Crafts"), V_CRAFTS),
                     Item::view(tl!(loc, "Upstream"), V_UPSTREAM),
                     Item::view(tl!(loc, "Claims"), V_CLAIMS),
                     Item::view(tl!(loc, "Ports"), V_PORTS),
