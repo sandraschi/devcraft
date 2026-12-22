@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **My Crafts** (2026-12-22): the Craft apps page now has a tab per domain (Business, Shops, Robotics
+  and electronics, Maker and 3D, Media and music, AI and agents, Developer and system, Science and
+  thinking, Life and leisure) with a card per app: Open, Smoke check, PDF manual, Folder, Details.
+  The old table is under All, with a Group column that marks a repo in no group as ungrouped.
+- The one-line text of a craft app is the first paragraph of its README, not its title.
 - **Runway warning on Today** (2026-12-22): a card appears when a coding agent is ahead of its week,
   will run out more than 24 hours before its reset, or has reached its limit. No card when none is.
 - **Export card on Reports** (2026-12-22): one click makes a PDF manual of a checkout (README,

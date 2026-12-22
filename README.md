@@ -39,7 +39,7 @@ CraftDeck installs apps. This checkout is the view of the fleet. TaskCraft keeps
 
 ## Pages
 
-Today, Week, Graphs, Checkouts, Git, GitHub, Docker, Reports, Craft apps, Upstream, Claims, Ports, Time machine, Sandbox, Services, Tasks, Logs, Telemetry, Workflows, Memory, LLM & Settings.
+Today, Week, Graphs, Checkouts, Git, GitHub, Docker, Reports, My Crafts, Upstream, Claims, Ports, Time machine, Sandbox, Services, Tasks, Logs, Telemetry, Workflows, Memory, LLM & Settings.
 
 Window > Chat opens the right-hand dock. The prompt is the bundled skills. Graphs measures commits, source lines, languages, and tags. Workflows checks craft-app freshness and queues SOP requests. Memory probes the advanced-memory daemon (read-only, port 10732) and hosts the dev-focus tools: focus, find, recent, reveal, doctor.
 
