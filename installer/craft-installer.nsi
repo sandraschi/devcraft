@@ -50,7 +50,34 @@ Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles
 
+; A running exe is locked, so it cannot be replaced. Ask the user to close it (never kill it:
+; unsaved work would be lost). The CLI doubles as the MCP server and is held open by the IDEs.
+!macro WAIT_CLOSED EXE HINT
+  !define WC_ID ${__LINE__}
+  check_${WC_ID}:
+    nsExec::ExecToStack 'cmd /c tasklist /NH /FI "IMAGENAME eq ${EXE}" | $SYSDIR\find.exe /I "${EXE}"'
+    Pop $0
+    Pop $1
+    StrCmp $0 "0" 0 done_${WC_ID}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${EXE} is running. ${HINT}, then press Retry." /SD IDCANCEL IDRETRY check_${WC_ID}
+    SetErrorLevel 2
+    Abort
+  done_${WC_ID}:
+  !undef WC_ID
+!macroend
+!macro ENSURE_APP_CLOSED UN
+Function ${UN}EnsureAppClosed
+  !insertmacro WAIT_CLOSED "${APP_EXE}" "Close every ${PRODUCT_NAME} window"
+!ifdef CLI_EXE
+  !insertmacro WAIT_CLOSED "${CLI_EXE}" "Close the IDEs that use it (Claude, Cursor, OpenCode, Antigravity)"
+!endif
+FunctionEnd
+!macroend
+!insertmacro ENSURE_APP_CLOSED ""
+!insertmacro ENSURE_APP_CLOSED "un."
+
 Section "${PRODUCT_NAME}" SEC01
+  Call EnsureAppClosed
   SetOutPath "$INSTDIR"
   SetOverwrite on
   ; Missing binaries are an error: a half-empty installer is worse than none.
@@ -79,6 +106,7 @@ Section "${PRODUCT_NAME}" SEC01
 SectionEnd
 
 Section Uninstall
+  Call un.EnsureAppClosed
   Delete "$SMPROGRAMS\${PRODUCT_NAME}\${PRODUCT_NAME}.lnk"
   Delete "$SMPROGRAMS\${PRODUCT_NAME}\Uninstall ${PRODUCT_NAME}.lnk"
   RMDir "$SMPROGRAMS\${PRODUCT_NAME}"
