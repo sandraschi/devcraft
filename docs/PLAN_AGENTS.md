@@ -216,9 +216,9 @@ Checked against the repo and Goliath the morning after the plan was written.
 - Decisions D1 to D5: still open on the morning of 2026-12-06; D1, D2, D3, D5 decided later that day (see "Decisions for Sandra").
 - Later on 2026-12-06: opencode upgraded to 2.4.5 and re-verified (Task 0.1b). opencode-cli-mcp's depot fixed for the 2.x tables (`aa99966`); its `depot.iter_entries` and `snapshot_files` are the reference for how 2.x stores text, tools and changed files.
 
-## Runway - token and quota supervision across agents (added 2026-12-08, PARKED)
+## Runway - token and quota supervision across agents (added 2026-12-08)
 
-Status: plan only, nothing built. Slots after Phase 3 (needs the Overview tab). About 1 day.
+Status 2026-12-22: R2, the tool and Overview block of R4, and R5 are built. R1 has storage but no field on the card. R3 has the verdicts but no warning on Today or in the digest. D6 is open: `agy usage` runs only on the button or `refresh=true`.
 
 **R0 done 2026-12-17:** the Antigravity CLI (agy) 1.5.30 (auto-updated to 1.5.32 the same day) is installed at
 `C:\Users\sandr\AppData\Local\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\agy\bin\agy.exe`
@@ -259,13 +259,13 @@ Status: plan only, nothing built. Slots after Phase 3 (needs the Overview tab). 
 
 **R1. Manual Claude reading.** [ ] A "Set from usage page" field on the Claude week card: percent used plus the time it was read. Stored in the same snapshot file with a `source: manual` marker, shown as "manual, 3 h old" and treated as a lower bound after 60 minutes like any stale reading. A statusline feed reading newer than the manual one wins. No credentials, no network.
 
-**R2. Core module `agents/runway.rs`.** [ ] One struct per tool: `used_pct: Option<f64>`, `resets_at`, `elapsed_pct`, `runs_out_at`, `source` (feed, manual, agy_cli, local_cost), `age_minutes`, `stale`, `verdict`. Missing data gives `unknown`, never a guessed number. Reuse `usage::pace` for the Claude maths. Antigravity parser reads the fixture from R0.
+**R2. Core module `agents/runway.rs`.** [x] One struct per tool: `used_pct: Option<f64>`, `resets_at`, `elapsed_pct`, `runs_out_at`, `source` (feed, manual, agy_cli, local_cost), `age_minutes`, `stale`, `verdict`. Missing data gives `unknown`, never a guessed number. Reuse `usage::pace` for the Claude maths. Antigravity parser reads the fixture from R0.
 
 **R3. Pace warning.** [ ] Verdict `ahead` when used percent exceeds 1.3 times the elapsed percent, `critical` when the projected run-out is more than 24 hours before reset. On Monday 2026-12-07 this would have fired at roughly 60 percent used with 30 percent of the week gone. Shown on the Today card and in the fleet morning digest.
 
 **R4. Tool and page.** [ ] `devcraft_runway` (read-only, no arguments), listed in `tool_read_only` and `mcpb/manifest.json`. A Runway block at the top of the Agents Overview tab: one row per tool with used, resets, runs out at, source and age. OpenCode and other pay-per-token tools show money this week instead of a percent.
 
-**R5. Tests.** [ ] Pace maths with stale, manual and feed readings; `unknown` when no source; agy JSON fixture parse; the 1.3 threshold boundary; manifest and page-fit tests as usual.
+**R5. Tests.** [x] Pace maths with stale, manual and feed readings; `unknown` when no source; agy JSON fixture parse; the 1.3 threshold boundary; manifest and page-fit tests as usual.
 
 **Out of scope here:** Cursor spend (D3a), model-specific Claude weekly bar (not in the statusline feed), any credential read.
 

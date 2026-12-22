@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- **Shared state is no longer lost between processes** (2026-12-22): the window, every IDE's
+  `devcraft-mcp` and the iPad companion each kept their own copy of todos, claims, pins, snoozes and
+  task keys, and every write replaced all five files from that copy. Tools now read the files again
+  before they run, and writes hold `.devcraft/state.lock` and go through a temporary file. Four
+  servers adding 40 todos at once: 0.8.1 kept 2, this build keeps 40. Restart running servers after
+  the update, older ones do not take the lock.
+- **A damaged state file is no longer replaced with an empty one**: the change is refused and the
+  message names the file.
+- **Long-running servers see the new digest, CI and GitHub snapshots** instead of the ones from when
+  they started.
+- **CI red means red now**: a later green run on the same workflow and branch clears a failure, and a
+  snapshot of repos that are no longer watched is ignored.
+- **iPad companion**: umlauts and other non-ASCII text in todos arrive intact.
+- **Claude transcripts** show local time, like the other agent tabs.
+- Four crashes on non-ASCII text at a cut position fixed (companion forms, blog dates, Antigravity
+  dates, OpenCode plugin errors).
+- **Runway** (first part): `devcraft_runway` and a block on the Agents Overview tab show, per agent,
+  used percent, reset and projected run-out, or `unknown`. Antigravity is read with
+  `agy usage --json`, only on Refresh quota or `refresh=true`. 89 tools.
+
 ## 0.8.1 - 2026-12-14
 
 - **Software renderer fallback** (2026-12-14): the window now picks its graphics adapter itself and falls back to a software rasterizer (Windows WARP) when the machine has no usable GPU, instead of showing a black window. This fixes the installed app in GPU-less VirtualBox VMs. Set `CRAFT_RENDERER=software` to force it, `hardware` to forbid it, `auto` is the default. Pinned to craft-biz v0.3.3.
