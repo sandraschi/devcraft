@@ -1,7 +1,7 @@
 # Spec: Storytold Apps and My Crafts
 
-Status, 2026-12-22: both pages are built, on Sandra's go. The media libraries tab is a draft and not
-built.
+Status, 2026-12-22: both pages and the media libraries tab are built, on Sandra's go. NoteCraft and
+MaterialCraft have no job.
 
 ## Why
 
@@ -16,7 +16,7 @@ own checkouts as one long table with no way to run anything by topic. Two pages 
   `.devcraft/exports`, and offers **Open file**. Same worker and errors as the Export card.
 - An app that is missing shows as missing with the reason. No dead buttons.
 
-## Page 1: Storytold Apps (built, without the media tab)
+## Page 1: Storytold Apps (built)
 
 | Tab | Apps | First jobs |
 |---|---|---|
@@ -35,13 +35,24 @@ Built and tried on real files: the manual, the spreadsheet, release slides, smal
 report on a built exe. The other jobs come from the apps' documentation and need a trial each before
 they get a button.
 
+Built later the same day, each tried on real checkouts: PDF check, release sheet, Mermaid diagrams, SVG
+to PNG, AVIF screenshots, screenshot video and GIF, title clip, sounds to FLAC, drawings to PDF, STEP to
+STL, 3D model pictures, release mail draft. Limits found:
+
+- FigCraft turns only plain Mermaid flowcharts into a board. Of the 76 diagrams in veogen, 18 convert.
+- TextureCraft 2026-12 hangs in about 1 render of 14, on its own too. The job stops it and tries again.
+- NoteCraft keeps every notebook it makes or opens in its own list, so a job would change Sandra's notes.
+- No checkout holds a material file (`.sbs`, `.mcmat`) for MaterialCraft.
+
 ## Media libraries: hand over to MagpieCraft
 
 MagpieCraft already reads Plex, Jellyfin, Calibre and Immich read-only, has a search over them and an
-MCP server and CLI with `--json`. DevCraft would add only a tab that shows `magpiecraft-mcp status`,
-a search box, and **Open MagpieCraft**. No Plex, Calibre or Immich client in DevCraft.
+MCP server and CLI with `--json`. DevCraft adds only a tab (built): totals from `magpiecraft-mcp stats`,
+server states from `magpiecraft-mcp onboard`, a search box, and **Open MagpieCraft**. No Plex, Calibre or
+Immich client in DevCraft.
 
-MagpieCraft is not installed as an app on Goliath; `magpiecraft/dist` holds 0.13.1.
+MagpieCraft is not installed as an app on Goliath; `magpiecraft/dist` holds 0.13.1. An installed copy is
+used first, then the one in `dist`, then `target/release`.
 
 ## Page 2: My Crafts (reworks the Craft apps page)
 
@@ -74,7 +85,7 @@ Card jobs: Open (`start.ps1`), smoke check, PDF manual, reveal folder. All four 
 
 1. My Crafts (built): group table, tabs, cards. No new outside program, so it is the safest start.
 2. Storytold Apps (built): detection and versions, Open, the two existing exports, MCP on/off per agent.
-3. Media libraries tab through MagpieCraft.
-4. More jobs, one at a time, each tried on real files first.
+3. Media libraries tab through MagpieCraft (built).
+4. More jobs, one at a time, each tried on real files first (thirteen built).
 
 New code goes into its own files; `main.rs` is already far over the size limit.

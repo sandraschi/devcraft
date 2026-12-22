@@ -82,6 +82,10 @@ DevCraft includes a DJCraft-inspired skin engine (`crates/devcraft-app/src/skins
 | Export: PDF manual of a checkout, fleet spreadsheet | Implemented | Reports page + `devcraft_export`; needs WordCraft, PdfCraft and GridCraft installed |
 | Storytold Apps: 20 craft apps by topic, version, agent MCP state, Open | Implemented | Storytold Apps page + `devcraft_storytold` |
 | Storytold jobs: release slides, smaller screenshots, report on a built exe | Implemented | Storytold Apps page + `devcraft_export`; needs DeckCraft, PhotoCraft, Craft Anything (with its Deep mode on) |
+| Storytold jobs: release sheet, title clip, mail draft, screenshot video, GIF and AVIF, SVG to PNG, sounds to FLAC, DXF to PDF, STEP to STL, 3D model pictures, PDF check | Implemented | Storytold Apps page + `devcraft_export`; each needs its app installed |
+| Storytold jobs: Mermaid diagrams to SVG | Partial | FigCraft takes plain flowcharts only; subgraphs and other kinds are listed in `not-converted.txt` |
+| Storytold jobs for NoteCraft and MaterialCraft | Planned | Open only: a notebook would land in your own notes, and no checkout holds a material |
+| Media libraries: totals, Plex, Calibre, Immich and Jellyfin state, search | Implemented | Storytold Apps page, Media libraries tab + `devcraft_media`; needs MagpieCraft installed or built in its checkout |
 | Storytold jobs for the video, sound, 3D and CAD apps; media libraries through MagpieCraft | Planned | [docs/SPEC_CRAFT_PAGES.md](docs/SPEC_CRAFT_PAGES.md) |
 | Agents area: OpenCode, Antigravity, Claude, Cursor tabs (mostly read-only) | Partial | Sessions, transcripts, token totals, search (OpenCode index-backed, Antigravity FTS with LIKE fallback), skills, Desktop MCP log errors, 14-day Overview, MCP matrix with drift findings, newest-session board badges; 9 read-only `devcraft_*` tools plus 5 confirm-gated write tools (OpenCode rename/archive/delete, skill install/delete, MCP copy-server with backup) |
 | Local Ollama Chat Dock (`Ctrl+J`) & Bundled Skills | Implemented | Read-only tools auto-run; mutating tools require confirmation |

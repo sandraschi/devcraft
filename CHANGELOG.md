@@ -7,6 +7,17 @@
   pick: PDF manual, fleet spreadsheet, release slides from CHANGELOG.md (DeckCraft), copies of the
   `docs/screenshots` PNGs at 1200 pixels (PhotoCraft) and a report on the release exe (Craft Anything).
   New tool `devcraft_storytold`; `devcraft_export` takes the three new kinds. 91 tools.
+- **Media libraries tab** (2026-12-22): on the Storytold Apps page, through MagpieCraft: items and size
+  per kind, whether Plex, Calibre, Immich and Jellyfin can be read, a search over every library, and
+  Open MagpieCraft. DevCraft has no client of its own for them. New tool `devcraft_media`. 92 tools.
+- **Thirteen more jobs on Storytold Apps** (2026-12-22), also as `devcraft_export` kinds. From the newest
+  release in CHANGELOG.md: an A4 sheet (DesignCraft), a title clip (EffectCraft), a mail draft that is
+  never sent (MailCraft). From `docs/screenshots`: a video (FilmCraft), a GIF (AniCraft), AVIF copies
+  (LightCraft). From files git tracks: Mermaid flowcharts as SVG (FigCraft), SVG as PNG (VectorCraft),
+  sounds as FLAC (SoundCraft), DXF and DWG as PDF (CADCraft), STEP as STL (SolidCraft), pictures of 3D
+  models (TextureCraft), a PDF check (PdfCraft). One bad file does not stop the others: it is listed in
+  `not-converted.txt`. More than 100 files are refused. TextureCraft's renderer sometimes never
+  returns; the job stops it after 10 seconds and tries twice more.
 - **My Crafts** (2026-12-22): the Craft apps page now has a tab per domain (Business, Shops, Robotics
   and electronics, Maker and 3D, Media and music, AI and agents, Developer and system, Science and
   thinking, Life and leisure) with a card per app: Open, Smoke check, PDF manual, Folder, Details.
