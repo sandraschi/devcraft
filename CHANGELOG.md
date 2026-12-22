@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Runway warning on Today** (2026-12-22): a card appears when a coding agent is ahead of its week,
+  will run out more than 24 hours before its reset, or has reached its limit. No card when none is.
+- **Export card on Reports** (2026-12-22): one click makes a PDF manual of a checkout (README,
+  INSTALL and HELP) or a fleet spreadsheet, through the installed WordCraft, PdfCraft and GridCraft.
+  Files go to `.devcraft/exports`. Also a tool, `devcraft_export`. 90 tools.
+- `devcraft_refresh` scans eight checkouts at a time: 31 seconds for the whole workspace on Goliath,
+  where the old scan had not finished after two minutes.
+- Opening a report passes Explorer a plain path instead of one with the `\\?\` prefix.
+
 ## 0.8.2 - 2026-12-22
 
 - **Shared state is no longer lost between processes** (2026-12-22): the window, every IDE's

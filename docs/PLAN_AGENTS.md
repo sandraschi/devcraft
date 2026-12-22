@@ -218,7 +218,7 @@ Checked against the repo and Goliath the morning after the plan was written.
 
 ## Runway - token and quota supervision across agents (added 2026-12-08)
 
-Status 2026-12-22: R2, the tool and Overview block of R4, and R5 are built. R1 has storage but no field on the card. R3 has the verdicts but no warning on Today or in the digest. D6 is open: `agy usage` runs only on the button or `refresh=true`.
+Status 2026-12-22: R2, the tool and Overview block of R4, and R5 are built. R1 has storage but no field on the card. R3 warns on Today but not yet in the digest. D6 is open: `agy usage` runs only on the button or `refresh=true`.
 
 **R0 done 2026-12-17:** the Antigravity CLI (agy) 1.5.30 (auto-updated to 1.5.32 the same day) is installed at
 `C:\Users\sandr\AppData\Local\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Local\agy\bin\agy.exe`

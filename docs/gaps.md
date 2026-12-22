@@ -12,14 +12,16 @@ Remove a line only when the item is fixed and tested.
   parser is tested against one real `agy usage --json` output (1.5.30).
 - NSSM create, edit, remove and an elevated restart have never been run live (needs the UAC prompt).
 - Claude week: the token refresh has only run against a fake transport.
+- 2026-12-22: the Runway warning on Today and the Export card have only been tested headless.
 
 ## Behaviour
 
+- Export: pictures placed with HTML `<img>` tags do not appear in the PDF manual.
 - CI: the watchlist default was emptied in `eda1b16`, so a workspace that never saved one watches
   nothing. The snapshot refreshes only when the GitHub page opens or on request, and the Today KPI
   does not show its age.
 - Runway: the "Set from usage page" field (R1) has storage (`usage::save_manual`) but no UI. The pace
-  warning (R3) is not on the Today card or in the morning digest. Decision D6 (how often DevCraft may
+  warning (R3) is on Today but not in the morning digest, which another repo writes. Decision D6 (how often DevCraft may
   run `agy usage`) is open; today it runs only on the button or `refresh=true`.
 - State lock: only builds after 0.8.1 take `.devcraft/state.lock`. An older `devcraft-mcp` that is
   still running can overwrite newer state until it is restarted on the new build.
