@@ -6555,6 +6555,7 @@ Repos scanned: 2
                 resets_at: Some(reset),
             }),
             five_hour: None,
+            source: None,
         });
         pace(snapshot.as_ref(), now, reset)
     }
