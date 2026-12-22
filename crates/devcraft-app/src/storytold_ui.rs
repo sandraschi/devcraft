@@ -1,5 +1,6 @@
 //! Storytold Apps: the installed craft apps, one tab per topic, one card per
-//! app with Open, its jobs, and which coding agents have its MCP server.
+//! app with Open, its jobs, and which coding agents have its MCP server. The
+//! last tab, Media libraries, is in `media_ui`.
 
 use crate::export_ui::Job;
 use craft_biz_ui::skins::{self, SkinPalette};
@@ -22,11 +23,27 @@ fn jobs(app: &str) -> &'static [Job] {
         "DeckCraft" => &[Job::Slides],
         "PhotoCraft" => &[Job::Screenshots],
         "Craft Anything" => &[Job::ExeReport],
+        "PdfCraft" => &[Job::PdfCheck],
+        "DesignCraft" => &[Job::ReleaseSheet],
+        "FigCraft" => &[Job::Diagrams],
+        "VectorCraft" => &[Job::SvgPng],
+        "LightCraft" => &[Job::Avif],
+        "FilmCraft" => &[Job::Video],
+        "AniCraft" => &[Job::Gif],
+        "EffectCraft" => &[Job::TitleClip],
+        "SoundCraft" => &[Job::Audio],
+        "CADCraft" => &[Job::CadPdf],
+        "SolidCraft" => &[Job::Stl],
+        "TextureCraft" => &[Job::ModelPreview],
+        "MailCraft" => &[Job::Mail],
         _ => &[],
     }
 }
 
-/// `tab` is an index into `storytold::GROUPS`, `None` for All.
+/// The tab after the app groups.
+const MEDIA: usize = storytold::GROUPS.len();
+
+/// `tab` is an index into `storytold::GROUPS`, `MEDIA`, or `None` for All.
 pub struct StorytoldPage {
     tab: Option<usize>,
     rows: Vec<Row>,
@@ -49,6 +66,10 @@ impl Default for StorytoldPage {
 }
 
 impl StorytoldPage {
+    pub fn on_media(&self) -> bool {
+        self.tab == Some(MEDIA)
+    }
+
     pub fn rescan(&mut self) {
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
@@ -98,6 +119,7 @@ impl StorytoldPage {
                 let text = format!("{title} {}", installed(Some(title)));
                 ui.selectable_value(&mut tab, Some(i), text);
             }
+            ui.selectable_value(&mut tab, Some(MEDIA), tla!("Media libraries"));
             ui.selectable_value(
                 &mut tab,
                 None,
@@ -269,6 +291,32 @@ mod tests {
                 },
                 (page, None, 0.0),
             )
+    }
+
+    #[test]
+    fn every_core_job_has_one_button() {
+        let mut kinds: Vec<&str> = storytold::GROUPS
+            .iter()
+            .flat_map(|(_, apps)| apps.iter())
+            .flat_map(|app| jobs(app.name))
+            .map(|job| job.kind())
+            .filter(|kind| *kind != "fleet")
+            .collect();
+        kinds.sort_unstable();
+        let mut known = devcraft_core::craft_jobs::KINDS.to_vec();
+        known.sort_unstable();
+        assert_eq!(kinds, known);
+    }
+
+    #[test]
+    fn the_media_tab_replaces_the_cards() {
+        let mut page = harness(1200.0, page(""));
+        page.run();
+        assert!(!page.state().0.on_media());
+        page.get_by_label("Media libraries").click();
+        page.run();
+        assert!(page.state().0.on_media());
+        assert!(page.query_by_label("WordCraft").is_none());
     }
 
     #[test]

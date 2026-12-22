@@ -4,8 +4,8 @@
 use craft_biz_ui::skins::{self, SkinPalette};
 use devcraft_core::{
     cockpit::Cockpit,
+    convert_jobs, craft_jobs,
     export::{self, Tools},
-    export_jobs,
 };
 use eframe::egui::{self, RichText};
 use std::path::{Path, PathBuf};
@@ -18,9 +18,46 @@ pub enum Job {
     Slides,
     Screenshots,
     ExeReport,
+    PdfCheck,
+    ReleaseSheet,
+    Diagrams,
+    SvgPng,
+    Avif,
+    Video,
+    Gif,
+    TitleClip,
+    Audio,
+    CadPdf,
+    Stl,
+    ModelPreview,
+    Mail,
 }
 
 impl Job {
+    /// Its name in `craft_jobs`.
+    pub fn kind(self) -> &'static str {
+        match self {
+            Job::Manual => "manual",
+            Job::Fleet => "fleet",
+            Job::Slides => "slides",
+            Job::Screenshots => "screenshots",
+            Job::ExeReport => "exe-report",
+            Job::PdfCheck => "pdf-check",
+            Job::ReleaseSheet => "release-sheet",
+            Job::Diagrams => "diagrams",
+            Job::SvgPng => "svg-png",
+            Job::Avif => "avif",
+            Job::Video => "video",
+            Job::Gif => "gif",
+            Job::TitleClip => "title-clip",
+            Job::Audio => "audio",
+            Job::CadPdf => "cad-pdf",
+            Job::Stl => "stl",
+            Job::ModelPreview => "model-preview",
+            Job::Mail => "mail",
+        }
+    }
+
     pub fn label(self) -> String {
         match self {
             Job::Manual => tla!("PDF manual"),
@@ -28,6 +65,19 @@ impl Job {
             Job::Slides => tla!("Release slides"),
             Job::Screenshots => tla!("Smaller screenshots"),
             Job::ExeReport => tla!("Report on the exe"),
+            Job::PdfCheck => tla!("Check the PDFs"),
+            Job::ReleaseSheet => tla!("Release sheet"),
+            Job::Diagrams => tla!("Diagrams as SVG"),
+            Job::SvgPng => tla!("SVGs as PNG"),
+            Job::Avif => tla!("Screenshots as AVIF"),
+            Job::Video => tla!("Screenshot video"),
+            Job::Gif => tla!("Screenshot GIF"),
+            Job::TitleClip => tla!("Title clip"),
+            Job::Audio => tla!("Sounds as FLAC"),
+            Job::CadPdf => tla!("Drawings as PDF"),
+            Job::Stl => tla!("STEP as STL"),
+            Job::ModelPreview => tla!("3D model pictures"),
+            Job::Mail => tla!("Release mail draft"),
         }
     }
 
@@ -38,6 +88,21 @@ impl Job {
             Job::Slides => tla!("The newest release in CHANGELOG.md, one slide per entry."),
             Job::Screenshots => tla!("Copies of docs/screenshots at 1200 pixels wide."),
             Job::ExeReport => tla!("Craft Anything's first look at the release build."),
+            Job::PdfCheck => tla!("Opens every page of the checkout's PDFs and lists what fails."),
+            Job::ReleaseSheet => tla!("The newest release as an A4 PDF with the first screenshot."),
+            Job::Diagrams => {
+                tla!("Mermaid flowcharts in the Markdown files. Other kinds are listed.")
+            }
+            Job::SvgPng => tla!("Every SVG at 1024 pixels wide, up to 100 files."),
+            Job::Avif => tla!("Small copies of docs/screenshots for web pages."),
+            Job::Video => tla!("The first 12 docs/screenshots PNGs, four seconds each, MP4."),
+            Job::Gif => tla!("The first 12 docs/screenshots PNGs, two seconds each."),
+            Job::TitleClip => tla!("Name and newest release as a four second MP4."),
+            Job::Audio => tla!("Every sound file, peak levelled, 16 bit, up to 100 files."),
+            Job::CadPdf => tla!("Every DXF and DWG drawing, up to 100 files."),
+            Job::Stl => tla!("Every STEP model as a mesh for printing."),
+            Job::ModelPreview => tla!("A picture of every GLB, OBJ, FBX and STL, up to 100 files."),
+            Job::Mail => tla!("The newest release as an .eml file. Nothing is sent."),
         }
     }
 }
@@ -47,6 +112,8 @@ pub struct ExportCard {
     repo: String,
     rx: Option<Receiver<Result<PathBuf, String>>>,
     last: Option<Result<PathBuf, String>>,
+    /// The last job left files out and listed them.
+    partly: bool,
 }
 
 impl ExportCard {
@@ -65,7 +132,7 @@ impl ExportCard {
 
     pub fn start_manual(&mut self, root: &Path, repo: &str) {
         let (root, repo) = (root.to_path_buf(), repo.to_string());
-        self.start(move || export::manual(&root, &repo, &Tools::discover()));
+        self.start(move || craft_jobs::run(Job::Manual.kind(), &root, &repo));
     }
 
     pub fn can_run(&self, job: Job, pit: &Cockpit) -> bool {
@@ -77,20 +144,11 @@ impl ExportCard {
     pub fn run(&mut self, job: Job, pit: &Cockpit) {
         let (root, repo) = (pit.root.clone(), self.repo.clone());
         match job {
-            Job::Manual => self.start_manual(&root, &repo),
             Job::Fleet => {
                 let csv = export::fleet_csv(pit.repos(), pit.crafts(), &pit.ci_failing());
                 self.start(move || export::fleet_sheet(&root, &csv, &Tools::discover()));
             }
-            Job::Slides => {
-                self.start(move || export_jobs::slides(&root, &repo, &Tools::discover()));
-            }
-            Job::Screenshots => {
-                self.start(move || export_jobs::screenshots(&root, &repo, &Tools::discover()));
-            }
-            Job::ExeReport => {
-                self.start(move || export_jobs::exe_report(&root, &repo, &Tools::discover()));
-            }
+            job => self.start(move || craft_jobs::run(job.kind(), &root, &repo)),
         }
     }
 
@@ -118,6 +176,9 @@ impl ExportCard {
     pub fn status(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) -> Option<PathBuf> {
         match self.rx.as_ref().map(|rx| rx.try_recv()) {
             Some(Ok(result)) => {
+                self.partly = result
+                    .as_ref()
+                    .is_ok_and(|made| made.join(convert_jobs::FAILED).is_file());
                 self.last = Some(result);
                 self.rx = None;
             }
@@ -141,6 +202,11 @@ impl ExportCard {
                     ui.label(RichText::new(name).color(palette.accent_ok));
                     if ui.button(tla!("Open file")).clicked() {
                         open = Some(path.clone());
+                    }
+                    if self.partly {
+                        let note =
+                            tla!("Some did not convert, see not-converted.txt in the folder.");
+                        ui.label(RichText::new(note).color(palette.accent_warn));
                     }
                 });
             }

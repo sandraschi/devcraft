@@ -50,6 +50,7 @@ mod export_ui;
 mod graphs_ui;
 mod inventory_ui;
 mod lunch_ui;
+mod media_ui;
 mod onboard;
 mod opencode_ui;
 mod runway_ui;
@@ -190,6 +191,7 @@ struct DevApp {
     export: export_ui::ExportCard,
     craft_tabs: crafts_ui::CraftTabs,
     storytold: storytold_ui::StorytoldPage,
+    media: media_ui::MediaTab,
     inventory: inventory_ui::InventoryPage,
     /// Which dashboard cards are folded (persisted in `.devcraft/ui.json`).
     folded: cards::Collapsed,
@@ -373,6 +375,7 @@ impl DevApp {
             export: export_ui::ExportCard::default(),
             craft_tabs: crafts_ui::CraftTabs::default(),
             storytold: storytold_ui::StorytoldPage::default(),
+            media: media_ui::MediaTab::default(),
             root_label: root_display,
             locale: "auto".to_string(),
         })
@@ -2376,6 +2379,10 @@ impl DevApp {
         self.storytold.poll(ui.ctx());
         let palette = self.skin.palette();
         self.storytold.bar(ui);
+        if self.storytold.on_media() {
+            self.media.ui(ui, &palette, &self.pit.root);
+            return;
+        }
         ui.horizontal_wrapped(|ui| {
             ui.label(tla!("Jobs work on"));
             self.export.picker(ui, &self.pit);
@@ -5188,6 +5195,7 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_reports", "Reports page"),
     ("devcraft_crafts", "My Crafts page"),
     ("devcraft_storytold", "Storytold Apps page"),
+    ("devcraft_media", "Storytold Apps page, Media libraries tab"),
     ("devcraft_upstream", "Upstream page"),
     ("devcraft_brief", "Detail drawer"),
     ("devcraft_claim", "Detail drawer, Open in IDE"),
