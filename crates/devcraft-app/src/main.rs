@@ -50,6 +50,7 @@ mod inventory_ui;
 mod lunch_ui;
 mod onboard;
 mod opencode_ui;
+mod runway_ui;
 mod services_ui;
 use craft_biz_ui::a11y::AutomationId;
 use craft_biz_ui::skins;
@@ -5133,6 +5134,7 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_adn_search", "Memory page"),
     ("devcraft_ci_failures", "GitHub page, failed runs"),
     ("devcraft_claude_usage", "Today, Claude week"),
+    ("devcraft_runway", "Agents page, Overview, Runway"),
     (
         "devcraft_opencode_sessions",
         "Agents page, OpenCode sessions",
@@ -6555,6 +6557,7 @@ Repos scanned: 2
                 resets_at: Some(reset),
             }),
             five_hour: None,
+            source: None,
         });
         pace(snapshot.as_ref(), now, reset)
     }

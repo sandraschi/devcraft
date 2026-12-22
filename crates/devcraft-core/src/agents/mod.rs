@@ -16,6 +16,7 @@ pub mod opencode;
 pub mod opencode_plugins;
 pub mod overview;
 pub mod paths;
+pub mod runway;
 pub mod store;
 pub mod tools;
 

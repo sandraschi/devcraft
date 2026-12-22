@@ -100,6 +100,7 @@ pub struct AgentsPage {
     overview: Option<Overview>,
     overview_rx: Option<Receiver<Overview>>,
     overview_note: String,
+    runway: crate::runway_ui::RunwayBlock,
     matrix: Option<devcraft_core::agents::mcp_matrix::Matrix>,
     matrix_filter: String,
     copy_server: String,
@@ -137,6 +138,7 @@ impl AgentsPage {
             overview: None,
             overview_rx: None,
             overview_note: String::new(),
+            runway: crate::runway_ui::RunwayBlock::new(root),
             matrix: None,
             matrix_filter: String::new(),
             copy_server: String::new(),
@@ -151,6 +153,7 @@ impl AgentsPage {
     pub fn refresh(&mut self) {
         self.sources = AgentPaths::discover().sources();
         self.overview = None;
+        self.runway.reload();
         self.matrix = None;
         self.cursor.reload();
     }
@@ -276,6 +279,7 @@ impl AgentsPage {
         ui.horizontal_wrapped(|ui| {
             if ui.button(tla!("Reload")).clicked() {
                 self.overview = None;
+                self.runway.reload();
                 self.ensure_overview();
             }
             if self.overview_rx.is_some() {
@@ -294,6 +298,7 @@ impl AgentsPage {
             );
             return;
         };
+        self.runway.ui(ui, palette);
         let now_ms = chrono::Utc::now().timestamp_millis();
         for agent in &over.agents {
             ui.add_space(4.0);

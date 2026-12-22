@@ -176,7 +176,7 @@ impl Cockpit {
         pit.reload_light()?;
         pit.ensure_registry();
         pit.activity = activity::load_cached(&pit.root);
-        pit.ci = ci::load_cached(&pit.root);
+        pit.ci = ci::load_watched(&pit.root);
         Ok(pit)
     }
 
@@ -189,12 +189,55 @@ impl Cockpit {
     }
 
     pub fn reload_light(&mut self) -> Result<(), String> {
-        self.claims = read_json(&self.state_dir().join("claims.json")).unwrap_or_default();
-        self.tasks = read_json(&self.state_dir().join("tasks.json")).unwrap_or_default();
-        self.todos = todos::load(&self.state_dir());
-        self.pins = read_json(&self.state_dir().join("pins.json")).unwrap_or_default();
-        self.snooze = read_json(&self.state_dir().join("snooze.json")).unwrap_or_default();
+        // A damaged file keeps the values already in memory. Anything that
+        // would write goes through `call`, which refuses in that case.
+        let _ = self.load_state();
+        self.load_digest();
+        self.lock = PortSentinel::lock_findings(&self.root);
+        self.reports = report_rows(&self.root);
+        self.crafts = craft_rows(&self.root);
+        self.upstream.clear();
+        self.upstream_loaded = false;
+        self.apply_claims_to_repos();
+        Ok(())
+    }
+
+    /// Read claims, tasks, todos, pins and snoozes from disk. Every readable
+    /// file is taken; the first unreadable one is reported.
+    fn load_state(&mut self) -> Result<(), String> {
+        fn take<T>(slot: &mut T, read: Result<T, String>, bad: &mut Option<String>) {
+            match read {
+                Ok(value) => *slot = value,
+                Err(error) => {
+                    bad.get_or_insert(error);
+                }
+            }
+        }
+        let dir = self.state_dir();
+        let mut bad = None;
+        take(&mut self.claims, read_state(&dir, "claims.json"), &mut bad);
+        take(&mut self.tasks, read_state(&dir, "tasks.json"), &mut bad);
+        take(&mut self.todos, read_state(&dir, "todos.json"), &mut bad);
+        take(&mut self.pins, read_state(&dir, "pins.json"), &mut bad);
+        take(&mut self.snooze, read_state(&dir, "snooze.json"), &mut bad);
         self.drop_expired_snooze();
+        bad.map_or(Ok(()), Err)
+    }
+
+    /// Pick up what other DevCraft processes (the window, one MCP server per
+    /// IDE, the iPad companion) and the scheduled digest wrote since the last
+    /// read. Small files only: no git, no network.
+    pub fn sync_from_disk(&mut self) {
+        let _ = self.load_state();
+        self.load_digest();
+        if let Some(activity) = activity::load_cached(&self.root) {
+            self.activity = Some(activity);
+        }
+        self.ci = ci::load_watched(&self.root);
+        self.apply_claims_to_repos();
+    }
+
+    fn load_digest(&mut self) {
         let digest_path = self
             .root
             .join("mcp-central-docs")
@@ -208,13 +251,6 @@ impl Cockpit {
             }
             Err(_) => Digest::missing(format!("missing {}", digest_path.display())),
         };
-        self.lock = PortSentinel::lock_findings(&self.root);
-        self.reports = report_rows(&self.root);
-        self.crafts = craft_rows(&self.root);
-        self.upstream.clear();
-        self.upstream_loaded = false;
-        self.apply_claims_to_repos();
-        Ok(())
     }
 
     pub fn refresh(&mut self) -> Result<Value, String> {
@@ -393,6 +429,18 @@ impl Cockpit {
     }
 
     pub fn call(&mut self, tool: &str, args: &Value) -> Result<Value, String> {
+        if !changes_state(tool) {
+            self.sync_from_disk();
+            return self.dispatch(tool, args);
+        }
+        // Several processes share these files and each write replaces them
+        // whole: hold the lock from the read to the write.
+        let _lock = lock_state(&self.state_dir())?;
+        self.load_state()?;
+        self.dispatch(tool, args)
+    }
+
+    fn dispatch(&mut self, tool: &str, args: &Value) -> Result<Value, String> {
         match tool {
             "devcraft_status" => Ok(self.status()),
             "devcraft_refresh" => self.refresh(),
@@ -753,6 +801,31 @@ impl Cockpit {
                 value["line"] = json!(crate::usage::summary_line(&pace));
                 if let Some(error) = pull_error {
                     value["pull_error"] = json!(error);
+                }
+                Ok(value)
+            }
+            "devcraft_runway" => {
+                // refresh=true reads `agy usage --json` once first (explicit
+                // action only; nothing polls). Every other source is local.
+                let asked = args["refresh"].as_bool().unwrap_or(false)
+                    || args["refresh"].as_str() == Some("true");
+                let now = chrono::Utc::now();
+                let mut refresh_note = None;
+                if asked {
+                    refresh_note =
+                        Some(match crate::agents::runway::refresh_agy(&self.root, now) {
+                            Ok(msg) => msg,
+                            Err(error) => format!("refresh failed: {error}"),
+                        });
+                }
+                let runway = crate::agents::runway::build(
+                    &self.root,
+                    &crate::agents::AgentPaths::discover(),
+                    now,
+                );
+                let mut value = serde_json::to_value(&runway).map_err(|e| e.to_string())?;
+                if let Some(note) = refresh_note {
+                    value["refresh_note"] = json!(note);
                 }
                 Ok(value)
             }
@@ -1755,7 +1828,7 @@ impl Cockpit {
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         write_json(&dir.join("claims.json"), &self.claims)?;
         write_json(&dir.join("tasks.json"), &self.tasks)?;
-        todos::save(&dir, &self.todos)?;
+        write_json(&dir.join("todos.json"), &self.todos)?;
         write_json(&dir.join("pins.json"), &self.pins)?;
         write_json(&dir.join("snooze.json"), &self.snooze)?;
         Ok(())
@@ -1823,6 +1896,7 @@ pub fn tool_read_only(name: &str) -> bool {
             | "devcraft_github_activity"
             | "devcraft_ci_failures"
             | "devcraft_claude_usage"
+            | "devcraft_runway"
             | "devcraft_nssm_list"
             | "devcraft_nssm_health"
             | "devcraft_lunch"
@@ -2140,6 +2214,11 @@ pub fn tool_specs() -> Vec<Value> {
             "devcraft_claude_usage",
             "Claude week: percent of the weekly limit used against percent of the week elapsed, with a pace verdict. Reads the stored snapshot (written by `devcraft-mcp statusline` or by a pull). pull=true asks Anthropic first through the unofficial OAuth usage endpoint with the Claude Code sign-in; a failed pull adds `pull_error`.",
             &[("pull", "true asks Anthropic now (unofficial endpoint, needs the Claude Code sign-in); otherwise the stored reading")],
+        ),
+        spec(
+            "devcraft_runway",
+            "Runway per coding agent: used percent, elapsed percent, reset, projected run-out, source, age and a pace verdict (unknown, cool, on pace, ahead, critical, limit reached). Claude from the stored week snapshot (statusline feed, pull or manual reading), Antigravity from the cached `agy usage --json` reading, OpenCode money this week (pay per token, no quota). Missing data says unknown. refresh=true runs `agy usage --json` once first (its own sign-in, like gh); without it nothing makes a network call.",
+            &[("refresh", "true reads Antigravity quota now with agy usage --json; otherwise the cached reading")],
         ),
         spec(
             "devcraft_lunch",
@@ -2860,14 +2939,71 @@ fn required_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
         .ok_or_else(|| format!("{key} is required"))
 }
 
-fn read_json<T: for<'de> Deserialize<'de>>(path: &Path) -> Option<T> {
-    let text = fs::read_to_string(path).ok()?;
-    serde_json::from_str(&text).ok()
+/// Tools that rewrite the shared state files (claims, tasks, todos, pins,
+/// snoozes). A new tool that calls `write_state` belongs here.
+fn changes_state(tool: &str) -> bool {
+    matches!(
+        tool,
+        "devcraft_claim"
+            | "devcraft_release"
+            | "devcraft_release_all"
+            | "devcraft_release_stale_claims"
+            | "devcraft_move"
+            | "devcraft_focus"
+            | "devcraft_pin"
+            | "devcraft_task"
+            | "devcraft_todo_add"
+            | "devcraft_todo_done"
+            | "devcraft_todo_clear"
+            | "devcraft_todo_set_due"
+    )
 }
 
+/// Take the lock that serializes state writes between DevCraft processes. The
+/// operating system drops it when the file closes, also after a crash.
+fn lock_state(dir: &Path) -> Result<fs::File, String> {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let file = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join("state.lock"))
+        .map_err(|e| format!("state.lock: {e}"))?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(fs::TryLockError::WouldBlock) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Err(e) => return Err(format!("another DevCraft process holds the state: {e}")),
+        }
+    }
+}
+
+/// One state file. Missing or empty reads as the default; a damaged file is an
+/// error, so nobody replaces it with an empty one.
+fn read_state<T: for<'de> Deserialize<'de> + Default>(dir: &Path, name: &str) -> Result<T, String> {
+    let path = dir.join(name);
+    match fs::read_to_string(&path) {
+        Ok(text) if text.trim().is_empty() => Ok(T::default()),
+        Ok(text) => serde_json::from_str(&text).map_err(|e| {
+            format!(
+                "{} is damaged ({e}). Nothing was changed: repair or move the file, then retry.",
+                path.display()
+            )
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
+/// Write through a temporary file, so a reader never sees half a file.
 fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    fs::write(path, text).map_err(|e| e.to_string())
+    let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
+    fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
 /// The GitHub account for activity: the setup answer, else whoever `gh auth` is.
@@ -3068,6 +3204,7 @@ mod tests {
                     resets_at: Some(now + chrono::Duration::days(2)),
                 }),
                 five_hour: None,
+                source: None,
             },
         )
         .unwrap();
@@ -3448,6 +3585,91 @@ mod tests {
             .call("devcraft_checkpoint_repo", &json!({"repo": "celcraft"}))
             .unwrap();
         assert!(snap["files"].as_u64().unwrap() >= 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn two_open_cockpits_do_not_overwrite_each_other() {
+        // The window, one MCP server per IDE and the iPad companion all keep
+        // a Cockpit open on the same state files.
+        let root = scratch("two-cockpits");
+        fs::create_dir_all(root.join("celcraft")).unwrap();
+        let mut window = Cockpit::open(&root).unwrap();
+        let mut server = Cockpit::open(&root).unwrap();
+        window
+            .call("devcraft_todo_add", &json!({"title": "from the window"}))
+            .unwrap();
+        window
+            .call("devcraft_pin", &json!({"repo": "celcraft"}))
+            .unwrap();
+        server
+            .call("devcraft_todo_add", &json!({"title": "from the server"}))
+            .unwrap();
+        let on_disk = Cockpit::open(&root).unwrap();
+        let titles: Vec<&str> = on_disk.todos().iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(titles, vec!["from the window", "from the server"]);
+        assert!(on_disk.pins.contains("celcraft"));
+        // Reads follow the disk as well, without a fleet refresh.
+        let seen = window.call("devcraft_todo_list", &json!({})).unwrap();
+        assert!(seen.to_string().contains("from the server"), "{seen}");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_damaged_state_file_is_never_overwritten() {
+        let root = scratch("damaged-state");
+        let state = root.join(".devcraft");
+        fs::create_dir_all(&state).unwrap();
+        fs::write(state.join("todos.json"), "[{\"id\": \"t1\", ").unwrap();
+        let mut pit = Cockpit::open(&root).unwrap();
+        let err = pit
+            .call("devcraft_todo_add", &json!({"title": "new"}))
+            .unwrap_err();
+        assert!(err.contains("todos.json"), "{err}");
+        assert_eq!(
+            fs::read_to_string(state.join("todos.json")).unwrap(),
+            "[{\"id\": \"t1\", "
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_snapshot_of_unwatched_repos_is_not_red() {
+        let root = scratch("ci-unwatched");
+        let state = root.join(".devcraft");
+        fs::create_dir_all(&state).unwrap();
+        let run = |repo: &str| {
+            json!({"repo": repo, "name": "CI", "head_branch": "main", "conclusion": "failure",
+                "created_at": "2026-12-14T03:26:09Z", "url": "https://x/1"})
+        };
+        let snap = json!({"fetched_at": "2026-12-14T10:19:04Z", "runs": [run("o/a"), run("o/b")]});
+        fs::write(state.join("ci.json"), snap.to_string()).unwrap();
+        // No watchlist: the old snapshot says nothing.
+        let mut pit = Cockpit::open(&root).unwrap();
+        assert!(pit.ci().is_none());
+        // Watching one repo: only that one counts.
+        let mut setup = setup::load(&root).0;
+        setup.ci_watch = vec!["o/a".into()];
+        setup::save(&root, &setup).unwrap();
+        pit.sync_from_disk();
+        assert_eq!(pit.ci_failing(), vec!["a".to_string()]);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_open_cockpit_sees_a_new_digest() {
+        let root = scratch("new-digest");
+        let ops = root.join("mcp-central-docs").join("operations");
+        let mut pit = Cockpit::open(&root).unwrap();
+        assert_eq!(pit.status()["digest_present"], false);
+        fs::create_dir_all(&ops).unwrap();
+        fs::write(
+            ops.join("fleet-status.md"),
+            "Generated: 2026-12-22T05:09:59+00:00\n",
+        )
+        .unwrap();
+        let status = pit.call("devcraft_status", &json!({})).unwrap();
+        assert_eq!(status["digest_present"], true);
         let _ = fs::remove_dir_all(&root);
     }
 }

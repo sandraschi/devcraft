@@ -1,7 +1,8 @@
 //! Failed GitHub Actions runs for a CI watchlist.
 //!
-//! Read-only against GitHub: one `gh run list --status failure` per watched
-//! repo, cached under `{workspace}/.devcraft/ci.json`. DevCraft never
+//! Read-only against GitHub: one `gh run list` per watched repo, cached under
+//! `{workspace}/.devcraft/ci.json`. A workflow is red on a branch when its
+//! newest decided run failed; a later green run clears it. DevCraft never
 //! retries, reruns, or cancels anything; it only surfaces red runs.
 
 use chrono::{DateTime, Utc};
@@ -51,6 +52,16 @@ pub fn load_cached(root: &Path) -> Option<CiSnapshot> {
     serde_json::from_str(&text).ok()
 }
 
+/// The cached snapshot, only for repos still on the Setup watchlist. With an
+/// empty watchlist there is no snapshot: nothing refreshes it any more.
+pub fn load_watched(root: &Path) -> Option<CiSnapshot> {
+    let watch = crate::setup::load(root).0.ci_watch;
+    let mut snap = load_cached(root)?;
+    snap.runs
+        .retain(|run| watch.iter().any(|w| w.trim() == run.repo));
+    (!watch.is_empty()).then_some(snap)
+}
+
 fn save_cached(root: &Path, snap: &CiSnapshot) -> Result<(), String> {
     if let Some(parent) = cache_path(root).parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -66,8 +77,6 @@ fn gh_runs(repo: &str, limit: usize) -> Result<serde_json::Value, String> {
         "list",
         "-R",
         repo,
-        "--status",
-        "failure",
         "--limit",
         &limit.to_string(),
         "--json",
@@ -86,8 +95,12 @@ fn gh_runs(repo: &str, limit: usize) -> Result<serde_json::Value, String> {
     serde_json::from_slice(&out.stdout).map_err(|e| format!("gh output is not JSON: {e}"))
 }
 
+/// The red runs in `gh run list` output, which is newest first: per workflow
+/// and branch only the newest run that passed or failed counts. Cancelled,
+/// skipped and running builds decide nothing.
 fn parse_runs(repo: &str, value: &serde_json::Value) -> Vec<CiRun> {
     let mut runs = Vec::new();
+    let mut decided = std::collections::HashSet::new();
     let arr = match value.as_array() {
         Some(a) => a,
         None => return runs,
@@ -100,7 +113,12 @@ fn parse_runs(repo: &str, value: &serde_json::Value) -> Vec<CiRun> {
                 .to_string()
         };
         let url = s("url");
-        if url.is_empty() {
+        let red = match s("conclusion").as_str() {
+            "success" => false,
+            "failure" | "timed_out" | "startup_failure" => true,
+            _ => continue,
+        };
+        if url.is_empty() || !decided.insert((s("name"), s("headBranch"))) || !red {
             continue;
         }
         runs.push(CiRun {
@@ -131,7 +149,7 @@ pub fn collect(root: &Path, repos: &[String]) -> Result<CiSnapshot, String> {
         if !repo.contains('/') {
             return Err(format!("CI watch entry is not owner/repo: {repo}"));
         }
-        runs.extend(parse_runs(repo, &gh_runs(repo, 10)?));
+        runs.extend(parse_runs(repo, &gh_runs(repo, 40)?));
     }
     let snap = CiSnapshot {
         fetched_at: Utc::now().to_rfc3339(),
@@ -169,5 +187,27 @@ mod tests {
     #[test]
     fn empty_snapshot_has_no_age() {
         assert_eq!(CiSnapshot::empty().age_hours(Utc::now()), None);
+    }
+
+    #[test]
+    fn a_later_green_run_clears_the_failure() {
+        // Newest first, the order `gh run list` prints.
+        let row = |branch: &str, conclusion: &str, n: u32| {
+            serde_json::json!({"name": "CI", "headBranch": branch, "conclusion": conclusion,
+                "createdAt": "2026-12-14T10:00:00Z", "url": format!("https://x/{n}")})
+        };
+        let green = serde_json::json!([row("main", "success", 3), row("main", "failure", 2)]);
+        assert!(parse_runs("o/r", &green).is_empty());
+        // A cancelled or running build decides nothing; repeats list once.
+        let red = serde_json::json!([
+            row("main", "", 9),
+            row("main", "cancelled", 8),
+            row("main", "timed_out", 7),
+            row("main", "failure", 6),
+            row("dev", "success", 5)
+        ]);
+        let runs = parse_runs("o/r", &red);
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].url, "https://x/7");
     }
 }

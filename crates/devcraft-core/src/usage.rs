@@ -43,7 +43,18 @@ pub struct UsageSnapshot {
     pub captured_at: DateTime<Utc>,
     pub seven_day: Option<Limit>,
     pub five_hour: Option<Limit>,
+    /// Where the reading came from: [`SOURCE_STATUSLINE`], [`SOURCE_PULL`] or
+    /// [`SOURCE_MANUAL`]. Absent on files written before the marker existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
+
+/// The Claude Code statusline command wrote the reading.
+pub const SOURCE_STATUSLINE: &str = "statusline";
+/// The on-demand pull (`usage_pull`) wrote the reading.
+pub const SOURCE_PULL: &str = "pull";
+/// The person typed it from the usage page.
+pub const SOURCE_MANUAL: &str = "manual";
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -75,6 +86,8 @@ pub struct Pace {
     pub runs_out_at: Option<DateTime<Utc>>,
     pub age_minutes: Option<i64>,
     pub stale: bool,
+    /// Where the current reading came from: `statusline`, `pull` or `manual`.
+    pub source: Option<String>,
     /// True when the week end came from the feed, false for the fallback.
     pub from_feed: bool,
     pub five_hour_pct: Option<f64>,
@@ -124,6 +137,7 @@ pub fn parse_statusline(input: &Value, now: DateTime<Utc>) -> Option<UsageSnapsh
         captured_at: now,
         seven_day,
         five_hour,
+        source: Some(SOURCE_STATUSLINE.to_string()),
     })
 }
 
@@ -147,6 +161,41 @@ pub fn save(root: &Path, snap: &UsageSnapshot) -> Result<(), String> {
     let tmp = path.with_extension("json.tmp");
     std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
     std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+}
+
+/// A manual reading from the usage page: the percent shown there, read at
+/// `read_at`. It carries no reset time, so the week end falls back to
+/// [`fallback_reset`] like any reading without one.
+pub fn manual_snapshot(used_pct: f64, read_at: DateTime<Utc>) -> Option<UsageSnapshot> {
+    if !used_pct.is_finite() || used_pct < 0.0 {
+        return None;
+    }
+    Some(UsageSnapshot {
+        captured_at: read_at,
+        seven_day: Some(Limit {
+            used_pct,
+            resets_at: None,
+        }),
+        five_hour: None,
+        source: Some(SOURCE_MANUAL.to_string()),
+    })
+}
+
+/// Store a manual reading for the Claude week. A feed or pull reading newer
+/// than `read_at` wins: the manual one is not written and `Ok(false)` comes
+/// back. `Ok(true)` means the manual reading is on file. A later statusline
+/// or pull reading replaces it as usual, because it is newer.
+pub fn save_manual(root: &Path, used_pct: f64, read_at: DateTime<Utc>) -> Result<bool, String> {
+    let snapshot =
+        manual_snapshot(used_pct, read_at).ok_or("used percent must be a number from 0 up")?;
+    if let Some(old) = load_cached(root) {
+        let old_is_manual = old.source.as_deref() == Some(SOURCE_MANUAL);
+        if !old_is_manual && old.captured_at > read_at {
+            return Ok(false);
+        }
+    }
+    save(root, &snapshot)?;
+    Ok(true)
 }
 
 /// Next Saturday 10:00 in `now`'s time zone, strictly after `now`.
@@ -208,6 +257,7 @@ pub fn pace(snap: Option<&UsageSnapshot>, now: DateTime<Utc>, fallback: DateTime
         runs_out_at: None,
         age_minutes: None,
         stale: false,
+        source: None,
         from_feed: feed_end.is_some(),
         five_hour_pct: None,
         verdict: Verdict::TimeOnly,
@@ -216,6 +266,7 @@ pub fn pace(snap: Option<&UsageSnapshot>, now: DateTime<Utc>, fallback: DateTime
         return out;
     };
 
+    out.source = snapshot.source.clone();
     let used = limit.used_pct;
     let age = now
         .signed_duration_since(snapshot.captured_at)
@@ -405,6 +456,7 @@ mod tests {
                 resets_at: resets,
             }),
             five_hour: None,
+            source: None,
         }
     }
 
@@ -658,5 +710,53 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn manual_reading_is_marked_and_ages_as_a_lower_bound() {
+        let dir = tempdir("manual");
+        let read_at = now() - Duration::minutes(20);
+        assert!(save_manual(&dir, 55.0, read_at).unwrap());
+        let stored = load_cached(&dir).unwrap();
+        assert_eq!(stored.source.as_deref(), Some(SOURCE_MANUAL));
+        assert_eq!(stored.seven_day.as_ref().unwrap().used_pct, 55.0);
+        // No reset time on a manual reading: the fallback week end applies.
+        let p = pace(Some(&stored), now(), reset());
+        assert_eq!(p.source.as_deref(), Some(SOURCE_MANUAL));
+        assert_eq!(p.age_minutes, Some(20));
+        assert!(!p.stale);
+        assert!(!p.from_feed);
+        // After 60 minutes the same reading is a lower bound.
+        let later = now() + Duration::minutes(41);
+        assert!(pace(Some(&stored), later, reset()).stale);
+        // Bad input is refused, never stored.
+        assert!(save_manual(&dir, f64::NAN, now()).is_err());
+        assert!(save_manual(&dir, -1.0, now()).is_err());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn newer_feed_wins_over_an_older_manual_reading() {
+        let dir = tempdir("manual-wins");
+        let feed_at = now();
+        save(&dir, &snap(60.0, feed_at, Some(reset()))).unwrap();
+        // A manual reading from before the feed reading is refused.
+        assert!(!save_manual(&dir, 30.0, feed_at - Duration::minutes(5)).unwrap());
+        assert_eq!(load_cached(&dir).unwrap().seven_day.unwrap().used_pct, 60.0);
+        // One read after the feed replaces it and carries the manual marker.
+        assert!(save_manual(&dir, 70.0, feed_at + Duration::minutes(1)).unwrap());
+        let stored = load_cached(&dir).unwrap();
+        assert_eq!(stored.source.as_deref(), Some(SOURCE_MANUAL));
+        assert_eq!(stored.seven_day.unwrap().used_pct, 70.0);
+        // A statusline reading after the manual one wins again.
+        let blob = json!({"rate_limits": {"seven_day": {
+            "used_percentage": 75, "resets_at": reset().timestamp()
+        }}})
+        .to_string();
+        ingest_statusline(&dir, &blob, feed_at + Duration::minutes(2), reset());
+        let stored = load_cached(&dir).unwrap();
+        assert_eq!(stored.source.as_deref(), Some(SOURCE_STATUSLINE));
+        assert_eq!(stored.seven_day.unwrap().used_pct, 75.0);
+        std::fs::remove_dir_all(&dir).ok();
     }
 }
