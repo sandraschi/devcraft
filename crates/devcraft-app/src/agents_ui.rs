@@ -100,7 +100,7 @@ pub struct AgentsPage {
     overview: Option<Overview>,
     overview_rx: Option<Receiver<Overview>>,
     overview_note: String,
-    runway: crate::runway_ui::RunwayBlock,
+    pub runway: crate::runway_ui::RunwayBlock,
     matrix: Option<devcraft_core::agents::mcp_matrix::Matrix>,
     matrix_filter: String,
     copy_server: String,

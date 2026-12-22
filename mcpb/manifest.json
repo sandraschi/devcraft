@@ -3,7 +3,7 @@
   "name": "devcraft",
   "display_name": "DevCraft",
   "version": "__VERSION__",
-  "description": "DevCraft MCP server (89 tools).",
+  "description": "DevCraft MCP server (90 tools).",
   "author": {
     "name": "Sandra Schipal",
     "url": "https://github.com/sandraschi"
@@ -260,6 +260,10 @@
     {
       "name": "devcraft_reveal_repo",
       "description": "Open a checkout folder in Explorer"
+    },
+    {
+      "name": "devcraft_export",
+      "description": "Write a file into .devcraft/exports with the installed craft apps: kind=manual makes one PDF of a repo's README, INSTALL and HELP (WordCraft, PdfCraft), kind=fleet an .xlsx with one line per checkout (GridCraft). Checkouts are only read."
     },
     {
       "name": "devcraft_doctor",

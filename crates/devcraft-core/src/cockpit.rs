@@ -255,27 +255,9 @@ impl Cockpit {
 
     pub fn refresh(&mut self) -> Result<Value, String> {
         self.reload_light()?;
-        let now = SystemTime::now();
-        let mut repos = Vec::new();
-        let entries = fs::read_dir(&self.root).map_err(|e| e.to_string())?;
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if !path.is_dir() {
-                continue;
-            }
-            let Some(name) = path.file_name().map(|n| n.to_string_lossy().to_string()) else {
-                continue;
-            };
-            if name.starts_with('.') || name.starts_with('_') || name.contains(' ') {
-                continue;
-            }
-            if crate::mirrored_upstream(&self.root, &name) {
-                continue;
-            }
-            repos.push(self.facts_for(&name, &path, now));
-        }
-        repos.sort_by_key(|a| a.name.to_lowercase());
-        self.repos = repos;
+        fs::read_dir(&self.root).map_err(|e| e.to_string())?;
+        self.repos = inspect_all(&self.scan_jobs(), SystemTime::now());
+        self.apply_claims_to_repos();
         self.scanned = true;
         Ok(json!({
             "scanned": self.repos.len(),
@@ -702,6 +684,24 @@ impl Cockpit {
             "devcraft_reveal_repo" => {
                 let repo = required_str(args, "repo")?;
                 self.reveal_repo(repo)
+            }
+            "devcraft_export" => {
+                let tools = crate::export::Tools::discover();
+                let made = match required_str(args, "kind")? {
+                    "manual" => {
+                        crate::export::manual(&self.root, required_str(args, "repo")?, &tools)?
+                    }
+                    "fleet" => {
+                        if !self.scanned {
+                            self.refresh()?;
+                        }
+                        let csv =
+                            crate::export::fleet_csv(&self.repos, &self.crafts, &self.ci_failing());
+                        crate::export::fleet_sheet(&self.root, &csv, &tools)?
+                    }
+                    other => return Err(format!("kind is manual or fleet, not {other}")),
+                };
+                Ok(json!({ "file": clean_display_path(&made) }))
             }
             "devcraft_doctor" => Ok(self.doctor()),
             "devcraft_adn_status" => Ok(adn::status(&self.root)),
@@ -1532,7 +1532,11 @@ impl Cockpit {
         if !canon.starts_with(&root) {
             return Err("that path is outside the workspace".into());
         }
-        match Command::new("explorer").arg(&canon).spawn() {
+        // Explorer does not take the `\\?\` prefix that canonicalize adds.
+        match Command::new("explorer")
+            .arg(clean_display_path(&canon))
+            .spawn()
+        {
             Ok(_) => Ok(json!({ "opened": canon.display().to_string() })),
             Err(e) => Err(format!("explorer did not start: {e}")),
         }
@@ -1788,20 +1792,6 @@ impl Cockpit {
         let mut value = serde_json::to_value(&setup).map_err(|e| e.to_string())?;
         value["saved"] = json!(true);
         Ok(value)
-    }
-
-    fn facts_for(&self, name: &str, path: &Path, now: SystemTime) -> Facts {
-        let mut facts = Cockpit::inspect(
-            &ScanJob {
-                name: name.to_string(),
-                path: path.to_path_buf(),
-                holder: self.claims.get(name).map(|c| c.holder.clone()),
-                pinned: self.pins.contains(name),
-            },
-            now,
-        );
-        facts.task_key = self.tasks.get(name).cloned();
-        facts
     }
 
     fn apply_claims_to_repos(&mut self) {
@@ -2184,6 +2174,14 @@ pub fn tool_specs() -> Vec<Value> {
             "devcraft_reveal_repo",
             "Open a checkout folder in Explorer",
             &[("repo", "Repository name")],
+        ),
+        spec(
+            "devcraft_export",
+            "Write a file into .devcraft/exports with the installed craft apps: kind=manual makes one PDF of a repo's README, INSTALL and HELP (WordCraft, PdfCraft), kind=fleet an .xlsx with one line per checkout (GridCraft). Checkouts are only read.",
+            &[
+                ("kind", "manual or fleet"),
+                ("repo", "Repository name, for kind=manual"),
+            ],
         ),
         spec(
             "devcraft_doctor",
@@ -2740,7 +2738,7 @@ fn cargo_version(toml: &str) -> String {
     String::new()
 }
 
-fn valid_repo_name(name: &str) -> bool {
+pub(crate) fn valid_repo_name(name: &str) -> bool {
     !name.is_empty()
         && !name.contains(['/', '\\', ':', '.'])
         && name
@@ -2957,6 +2955,35 @@ fn changes_state(tool: &str) -> bool {
             | "devcraft_todo_clear"
             | "devcraft_todo_set_due"
     )
+}
+
+/// Inspect every checkout, a few at a time: each one waits on several git
+/// commands. The result keeps the order of `jobs`.
+fn inspect_all(jobs: &[ScanJob], now: SystemTime) -> Vec<Facts> {
+    const WORKERS: usize = 8;
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut found: Vec<(usize, Facts)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..WORKERS.min(jobs.len()))
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut mine = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(job) = jobs.get(i) else {
+                            return mine;
+                        };
+                        mine.push((i, Cockpit::inspect(job, now)));
+                    }
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|w| w.join().unwrap_or_default())
+            .collect()
+    });
+    found.sort_by_key(|(i, _)| *i);
+    found.into_iter().map(|(_, facts)| facts).collect()
 }
 
 /// Take the lock that serializes state writes between DevCraft processes. The
@@ -3255,6 +3282,25 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].name, "web");
         assert_eq!(rows[0].image, "nginx:1");
+    }
+
+    #[test]
+    fn inspect_all_returns_every_checkout_once_in_order() {
+        let jobs: Vec<ScanJob> = (0..30)
+            .map(|i| ScanJob {
+                name: format!("repo{i:02}"),
+                path: std::env::temp_dir().join(format!("devcraft-none-{i}")),
+                holder: None,
+                pinned: false,
+            })
+            .collect();
+        let names: Vec<String> = inspect_all(&jobs, SystemTime::now())
+            .into_iter()
+            .map(|f| f.name)
+            .collect();
+        let want: Vec<String> = jobs.iter().map(|j| j.name.clone()).collect();
+        assert_eq!(names, want);
+        assert!(inspect_all(&[], SystemTime::now()).is_empty());
     }
 
     #[test]

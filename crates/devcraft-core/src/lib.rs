@@ -10,6 +10,7 @@ pub mod board;
 pub mod ci;
 pub mod cockpit;
 pub mod digest;
+pub mod export;
 pub mod fleet;
 pub mod freshness;
 pub mod graphs;

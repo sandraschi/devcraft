@@ -12,12 +12,17 @@ use devcraft_core::agents::{
 use eframe::egui::{self, RichText};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::time::{Duration, Instant};
+
+/// How often Today reads the stored readings again. Local files only.
+const REREAD: Duration = Duration::from_secs(300);
 
 pub struct RunwayBlock {
     root: PathBuf,
     runway: Option<Runway>,
     rx: Option<Receiver<(Runway, String)>>,
     note: String,
+    read_at: Option<Instant>,
 }
 
 impl RunwayBlock {
@@ -27,6 +32,7 @@ impl RunwayBlock {
             runway: None,
             rx: None,
             note: String::new(),
+            read_at: None,
         }
     }
 
@@ -50,7 +56,8 @@ impl RunwayBlock {
         self.rx = Some(rx);
     }
 
-    pub fn ui(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
+    /// Take a finished reading, and start the first one.
+    fn poll(&mut self, ui: &egui::Ui) {
         if self.runway.is_none() && self.rx.is_none() && self.note.is_empty() {
             self.start(false);
         }
@@ -58,6 +65,7 @@ impl RunwayBlock {
             Some(Ok((runway, note))) => {
                 self.runway = Some(runway);
                 self.note = note;
+                self.read_at = Some(Instant::now());
                 self.rx = None;
             }
             Some(Err(TryRecvError::Disconnected)) => {
@@ -69,6 +77,39 @@ impl RunwayBlock {
                 .request_repaint_after(std::time::Duration::from_millis(300)),
             None => {}
         }
+    }
+
+    /// The warning on Today: one line per agent that will run out before its
+    /// reset, nothing when none will. Returns true when Details was clicked.
+    pub fn warning(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) -> bool {
+        self.poll(ui);
+        if self.rx.is_none() && self.read_at.is_some_and(|at| at.elapsed() > REREAD) {
+            self.start(false);
+        }
+        let mut details = false;
+        if let Some(runway) = self.runway.as_ref().filter(|r| r.warnings().count() > 0) {
+            skins::skin_card(ui, palette, |ui| {
+                ui.set_min_width(ui.available_width());
+                for row in runway.warnings() {
+                    ui.horizontal_wrapped(|ui| {
+                        skins::status_led(ui, palette.accent_warn);
+                        ui.label(
+                            RichText::new(format!("{} quota", row.label))
+                                .strong()
+                                .color(palette.accent_warn),
+                        );
+                        ui.label(RichText::new(row_text(row)).color(palette.text_primary));
+                    });
+                }
+                details = ui.button(tla!("Runway details")).clicked();
+            });
+            ui.add_space(6.0);
+        }
+        details
+    }
+
+    pub fn ui(&mut self, ui: &mut egui::Ui, palette: &SkinPalette) {
+        self.poll(ui);
         skins::skin_card(ui, palette, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
@@ -160,6 +201,44 @@ fn row_text(row: &ToolRunway) -> String {
 mod tests {
     use super::*;
     use devcraft_core::agents::runway::{agy_row, opencode_row};
+
+    /// Every text the warning paints for these rows.
+    fn warning_text(tools: Vec<ToolRunway>) -> String {
+        let mut block = RunwayBlock::new(Path::new("."));
+        block.runway = Some(Runway { tools });
+        let ctx = egui::Context::default();
+        let palette = skins::SkinState::load("devcraft").palette();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            block.warning(ui, &palette);
+        });
+        out.textures_delta.clear();
+        let mut text = String::new();
+        for clipped in out.shapes {
+            if let egui::Shape::Text(shape) = clipped.shape {
+                text.push_str(shape.galley.text());
+                text.push('\n');
+            }
+        }
+        text
+    }
+
+    #[test]
+    fn today_warns_only_about_agents_that_run_out_early() {
+        let now = chrono::Utc::now();
+        let calm = agy_row(None, None, now);
+        assert_eq!(
+            warning_text(vec![calm.clone(), opencode_row(Some(3.0))]),
+            ""
+        );
+        let mut hot = calm.clone();
+        hot.label = "Claude".into();
+        hot.used_pct = Some(80.0);
+        hot.verdict = RunwayVerdict::Critical;
+        let text = warning_text(vec![calm, hot]);
+        assert!(text.contains("Claude quota"), "{text}");
+        assert!(text.contains("80% used"), "{text}");
+        assert!(!text.contains("unknown"), "{text}");
+    }
 
     #[test]
     fn rows_say_unknown_money_or_percent() {

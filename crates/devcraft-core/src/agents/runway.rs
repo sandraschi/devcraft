@@ -562,6 +562,19 @@ pub fn build(root: &Path, paths: &AgentPaths, now: DateTime<Utc>) -> Runway {
     }
 }
 
+impl Runway {
+    /// The agents to warn about: ahead of the week, running out well before
+    /// the reset, or already out.
+    pub fn warnings(&self) -> impl Iterator<Item = &ToolRunway> {
+        self.tools.iter().filter(|t| {
+            matches!(
+                t.verdict,
+                RunwayVerdict::Ahead | RunwayVerdict::Critical | RunwayVerdict::Out
+            )
+        })
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -827,6 +840,21 @@ mod tests {
         assert!(save_agy_usage(&dir, "nope", at).is_err());
         assert!(load_agy_usage(&dir).is_some());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn only_ahead_critical_and_out_are_warnings() {
+        use RunwayVerdict::{Ahead, Cool, Critical, OnPace, Out, Unknown};
+        let tools = [Unknown, Cool, OnPace, Ahead, Critical, Out]
+            .into_iter()
+            .map(|verdict| ToolRunway {
+                verdict,
+                ..blank("t", "T")
+            })
+            .collect();
+        let runway = Runway { tools };
+        let warned: Vec<_> = runway.warnings().map(|t| t.verdict).collect();
+        assert_eq!(warned, [Ahead, Critical, Out]);
     }
 
     #[test]

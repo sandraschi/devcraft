@@ -45,6 +45,7 @@ mod cards;
 mod chat_dock;
 mod claude_ui;
 mod cursor_ui;
+mod export_ui;
 mod graphs_ui;
 mod inventory_ui;
 mod lunch_ui;
@@ -183,6 +184,7 @@ struct DevApp {
     lunch: lunch_ui::LunchPage,
     blogs: blogs_ui::BlogsPage,
     agents: agents_ui::AgentsPage,
+    export: export_ui::ExportCard,
     inventory: inventory_ui::InventoryPage,
     /// Which dashboard cards are folded (persisted in `.devcraft/ui.json`).
     folded: cards::Collapsed,
@@ -363,6 +365,7 @@ impl DevApp {
             ci_auto: false,
             claude_pace: None,
             claude_pull: ClaudePull::default(),
+            export: export_ui::ExportCard::default(),
             root_label: root_display,
             locale: "auto".to_string(),
         })
@@ -929,10 +932,15 @@ impl DevApp {
         if self.claude_pull.poll() {
             // A pull finished: drop the cached pace so the file is re-read.
             self.claude_pace = None;
+            self.agents.runway.reload();
         }
         if self.claude_pull.busy() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(200));
+        }
+        if self.agents.runway.warning(ui, &palette) {
+            self.agents.tab = agents_ui::Tab::Overview;
+            f.goto(V_AGENTS);
         }
         let (pace, offset) = self.claude_pace();
         let mut claude_refresh = false;
@@ -2113,6 +2121,14 @@ impl DevApp {
         skins::skin_card(ui, &palette, |ui| {
             report_strip(ui, reports, &palette);
         });
+        ui.add_space(4.0);
+        if let Some(file) = self.export.ui(ui, &palette, &self.pit) {
+            f.run(
+                "Opened",
+                "devcraft_reveal",
+                json!({ "path": file.display().to_string() }),
+            );
+        }
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
             ui.label(
@@ -5135,6 +5151,7 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_ci_failures", "GitHub page, failed runs"),
     ("devcraft_claude_usage", "Today, Claude week"),
     ("devcraft_runway", "Agents page, Overview, Runway"),
+    ("devcraft_export", "Reports page, Export card"),
     (
         "devcraft_opencode_sessions",
         "Agents page, OpenCode sessions",
