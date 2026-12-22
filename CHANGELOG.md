@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.2 - 2026-12-22
 
 - **Shared state is no longer lost between processes** (2026-12-22): the window, every IDE's
   `devcraft-mcp` and the iPad companion each kept their own copy of todos, claims, pins, snoozes and
@@ -21,6 +21,8 @@
 - **Runway** (first part): `devcraft_runway` and a block on the Agents Overview tab show, per agent,
   used percent, reset and projected run-out, or `unknown`. Antigravity is read with
   `agy usage --json`, only on Refresh quota or `refresh=true`. 89 tools.
+- **Installer** asks to close DevCraft, and the IDEs that run `devcraft-mcp.exe`, before it
+  replaces or removes files that are in use.
 
 ## 0.8.1 - 2026-12-14
 
