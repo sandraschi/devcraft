@@ -55,6 +55,8 @@ mod onboard;
 mod opencode_ui;
 mod runway_ui;
 mod services_ui;
+mod sky_map;
+mod sky_ui;
 mod storytold_ui;
 use craft_biz_ui::a11y::AutomationId;
 use craft_biz_ui::skins;
@@ -221,6 +223,7 @@ struct DevApp {
     fresh_rx: Option<Receiver<Vec<devcraft_core::freshness::FreshRow>>>,
     graph: Option<devcraft_core::graphs::GraphSnap>,
     graph_rx: Option<Receiver<devcraft_core::graphs::GraphSnap>>,
+    sky: sky_ui::Sky,
     graph_cache_loaded: bool,
     build_note: String,
     build_rx: Option<Receiver<String>>,
@@ -347,6 +350,7 @@ impl DevApp {
             fresh_rx: None,
             graph: None,
             graph_rx: None,
+            sky: sky_ui::Sky::default(),
             graph_cache_loaded: false,
             build_note: String::new(),
             build_rx: None,
@@ -3129,7 +3133,14 @@ impl DevApp {
         }
         ui.add_space(10.0);
         if let Some(snap) = &self.graph {
-            graphs_ui::show(ui, snap);
+            self.sky.still = self.folded.is_collapsed(sky_ui::STILL);
+            let opened = graphs_ui::show(ui, snap, &mut self.sky);
+            if self.sky.still != self.folded.is_collapsed(sky_ui::STILL) {
+                self.folded.toggle(sky_ui::STILL);
+            }
+            if opened.is_some() {
+                self.selected = opened;
+            }
         } else if self.graph_rx.is_none() {
             graphs_ui::empty(ui);
         }

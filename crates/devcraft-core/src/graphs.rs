@@ -55,6 +55,13 @@ pub struct Star {
     pub commits: u32,
     pub lines: u64,
     pub lang: String,
+    /// Commits per calendar week of the window, oldest first. Empty in a
+    /// picture measured before 0.10.
+    #[serde(default)]
+    pub weeks: Vec<u32>,
+    /// A commit in the last seven days.
+    #[serde(default)]
+    pub recent: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -91,6 +98,18 @@ pub struct GraphSnap {
     /// Checkouts with no commit in the window.
     #[serde(default)]
     pub quiet: u32,
+}
+
+impl GraphSnap {
+    /// The tool answer: the 72 busiest stars without their weeks. All of them
+    /// with 26 weeks each would only fill the reader's context.
+    pub fn brief(mut self) -> Self {
+        self.stars.truncate(72);
+        for star in &mut self.stars {
+            star.weeks = Vec::new();
+        }
+        self
+    }
 }
 
 #[derive(Debug, Default)]
@@ -232,8 +251,15 @@ fn assemble(today: NaiveDate, pieces: &[RepoPiece]) -> GraphSnap {
         }
         let mut commit_n = 0u32;
         let mut recent = false;
+        let mut star_weeks = vec![0u32; WEEKS as usize];
         for (day, count) in &piece.commits {
             commit_n = commit_n.saturating_add(*count);
+            let week = NaiveDate::parse_from_str(day, "%Y-%m-%d")
+                .map_or(0, |day| (day - start).num_days().div_euclid(7));
+            // A rebased commit keeps its old author date: it counts in the
+            // first week, so the weeks add up to `commits`.
+            let week = &mut star_weeks[week.clamp(0, WEEKS - 1) as usize];
+            *week = week.saturating_add(*count);
             if day.as_str() >= hot_from.as_str() && *count > 0 {
                 recent = true;
             }
@@ -247,6 +273,8 @@ fn assemble(today: NaiveDate, pieces: &[RepoPiece]) -> GraphSnap {
                 commits: commit_n,
                 lines: total,
                 lang: best_lang,
+                weeks: star_weeks,
+                recent,
             });
         }
         for (name, count) in &piece.authors {
@@ -259,7 +287,6 @@ fn assemble(today: NaiveDate, pieces: &[RepoPiece]) -> GraphSnap {
     sizes.sort_by(|a, b| b.lines.cmp(&a.lines).then(a.name.cmp(&b.name)));
     sizes.truncate(12);
     stars.sort_by(|a, b| b.commits.cmp(&a.commits).then(a.name.cmp(&b.name)));
-    stars.truncate(72);
     let mut authors: Vec<AuthorShare> = author_totals
         .into_iter()
         .map(|(name, commits)| AuthorShare { name, commits })
@@ -606,9 +633,27 @@ notes.md:4
         assert!(snap.added >= 15);
         assert_eq!(snap.authors[0].name, "Ada");
         assert_eq!(snap.stars[0].name, "demo");
+        assert_eq!(snap.stars[0].weeks.len(), WEEKS as usize);
+        assert_eq!(snap.stars[0].weeks[24..], [1, 1]);
+        assert_eq!(snap.stars[0].weeks.iter().sum::<u32>(), 2);
+        assert!(snap.stars[0].recent);
+        assert!(snap.clone().brief().stars[0].weeks.is_empty());
         assert_eq!(snap.weekdays[0], 1);
         assert_eq!(snap.hot, 1);
         assert_eq!(snap.quiet, 0);
+    }
+
+    #[test]
+    fn a_commit_dated_before_the_window_counts_in_the_first_week() {
+        let mut piece = RepoPiece {
+            name: "rebased".into(),
+            ..RepoPiece::default()
+        };
+        piece.commits.insert("2025-01-02".into(), 3);
+        piece.commits.insert("2026-11-16".into(), 1);
+        let today = NaiveDate::from_ymd_opt(2026, 11, 16).unwrap();
+        let star = &assemble(today, &[piece]).stars[0];
+        assert_eq!((star.weeks[0], star.weeks[25], star.commits), (3, 1, 4));
     }
 
     #[test]

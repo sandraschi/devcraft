@@ -1,5 +1,6 @@
 //! Poster charts for the fleet. Dark cards, so the colors read in light and dark.
 
+use crate::sky_ui::Sky;
 use devcraft_core::graphs::{GraphSnap, LangShare, ReleaseMark, WeekFlow};
 use eframe::egui::epaint::{Mesh, Vertex};
 use eframe::egui::{
@@ -7,15 +8,15 @@ use eframe::egui::{
     Stroke, Vec2,
 };
 
-const INK: Color32 = Color32::from_rgb(10, 14, 28);
-const PAPER: Color32 = Color32::from_rgb(236, 240, 252);
-const MUTED: Color32 = Color32::from_rgb(154, 166, 198);
+pub(crate) const INK: Color32 = Color32::from_rgb(10, 14, 28);
+pub(crate) const PAPER: Color32 = Color32::from_rgb(236, 240, 252);
+pub(crate) const MUTED: Color32 = Color32::from_rgb(154, 166, 198);
 const TEAL: Color32 = Color32::from_rgb(45, 212, 191);
 const PINK: Color32 = Color32::from_rgb(244, 114, 182);
 const AMBER: Color32 = Color32::from_rgb(251, 191, 36);
 const SKY: Color32 = Color32::from_rgb(56, 189, 248);
 const VIOLET: Color32 = Color32::from_rgb(167, 139, 250);
-const EMPTY: Color32 = Color32::from_rgb(22, 30, 52);
+pub(crate) const EMPTY: Color32 = Color32::from_rgb(22, 30, 52);
 
 const PAL: [Color32; 9] = [
     Color32::from_rgb(45, 212, 191),
@@ -52,16 +53,18 @@ pub fn empty(ui: &mut egui::Ui) {
     );
 }
 
-pub fn show(ui: &mut egui::Ui, snap: &GraphSnap) {
+/// Returns the checkout clicked in the night sky.
+pub fn show(ui: &mut egui::Ui, snap: &GraphSnap, sky: &mut Sky) -> Option<String> {
     hero(ui, snap);
     ui.add_space(12.0);
     let sky_note = format!(
-        "{} lit in 26 weeks. {} touched this week. {} quiet. Size is commits.",
+        "{} checkouts with commits in 26 weeks, {} quiet. Size is commits. The {} touched in the last seven days glow.",
         snap.stars.len(),
-        snap.hot,
-        snap.quiet
+        snap.quiet,
+        snap.hot
     );
-    card(ui, "Night sky", &sky_note, |ui| sky(ui, snap));
+    let mut opened = None;
+    card(ui, "Night sky", &sky_note, |ui| opened = sky.ui(ui, snap));
     ui.add_space(12.0);
     let width = ui.available_width();
     if width > 920.0 {
@@ -155,6 +158,7 @@ pub fn show(ui: &mut egui::Ui, snap: &GraphSnap) {
                 .color(MUTED),
         );
     }
+    opened
 }
 
 fn hero(ui: &mut egui::Ui, snap: &GraphSnap) {
@@ -432,68 +436,6 @@ fn spine(ui: &mut egui::Ui, snap: &GraphSnap) {
     }
 }
 
-fn sky(ui: &mut egui::Ui, snap: &GraphSnap) {
-    let (rect, response) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), 280.0), Sense::hover());
-    ui.painter()
-        .rect_filled(rect, CornerRadius::same(12), Color32::from_rgb(6, 8, 18));
-    if snap.stars.is_empty() {
-        ui.painter().text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            "No commits in this window yet",
-            FontId::proportional(14.0),
-            MUTED,
-        );
-        return;
-    }
-    let center = rect.center();
-    let max_r = (rect.width().min(rect.height()) * 0.46).max(40.0);
-    let spread = max_r / (snap.stars.len() as f32).sqrt();
-    let mut tip = None;
-    for (index, star) in snap.stars.iter().enumerate() {
-        let angle = index as f32 * 2.399963;
-        let orbit = 16.0 + (index as f32).sqrt() * spread;
-        let at = center + Vec2::new(angle.cos(), angle.sin()) * orbit.min(max_r);
-        let radius = (3.2 + (star.commits as f32).sqrt() * 1.15).min(16.0);
-        let color = if star.lang.is_empty() {
-            AMBER
-        } else {
-            color_for(&star.lang)
-        };
-        ui.painter()
-            .circle_filled(at, radius * 2.4, color.gamma_multiply(0.28));
-        ui.painter().circle_filled(at, radius, color);
-        if index < 8 {
-            ui.painter().text(
-                at + Vec2::new(radius + 4.0, -radius),
-                Align2::LEFT_BOTTOM,
-                &star.name,
-                FontId::proportional(11.0),
-                PAPER,
-            );
-        }
-        if let Some(pos) = response.hover_pos() {
-            if pos.distance(at) <= radius + 6.0 {
-                tip = Some(format!(
-                    "{}  ·  {} commits  ·  {} lines  ·  {}",
-                    star.name,
-                    star.commits,
-                    commas(star.lines),
-                    if star.lang.is_empty() {
-                        "mixed"
-                    } else {
-                        star.lang.as_str()
-                    }
-                ));
-            }
-        }
-    }
-    if let Some(tip) = tip {
-        response.on_hover_text(tip);
-    }
-}
-
 fn authors(ui: &mut egui::Ui, snap: &GraphSnap) {
     if snap.authors.is_empty() {
         ui.label(RichText::new(tla!("No author names in this window.")).color(MUTED));
@@ -575,7 +517,12 @@ fn weekdays(ui: &mut egui::Ui, snap: &GraphSnap) {
     }
 }
 
-fn card(ui: &mut egui::Ui, title: &str, subtitle: &str, body: impl FnOnce(&mut egui::Ui)) {
+pub(crate) fn card(
+    ui: &mut egui::Ui,
+    title: &str,
+    subtitle: &str,
+    body: impl FnOnce(&mut egui::Ui),
+) {
     egui::Frame::new()
         .fill(INK)
         .inner_margin(Margin::same(16))
@@ -588,7 +535,7 @@ fn card(ui: &mut egui::Ui, title: &str, subtitle: &str, body: impl FnOnce(&mut e
         });
 }
 
-fn swatch(ui: &mut egui::Ui, color: Color32, label: &str) {
+pub(crate) fn swatch(ui: &mut egui::Ui, color: Color32, label: &str) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(12.0, 12.0), Sense::hover());
     ui.painter().rect_filled(rect, CornerRadius::same(3), color);
     ui.label(RichText::new(label).color(PAPER));
@@ -679,7 +626,7 @@ fn lang_label(lang: &LangShare, total: u64) -> String {
     format!("{}   {}   {pct:.0}%", lang.name, commas(lang.lines))
 }
 
-fn color_for(lang: &str) -> Color32 {
+pub(crate) fn color_for(lang: &str) -> Color32 {
     match lang {
         "Rust" => TEAL,
         "Python" => AMBER,
@@ -720,7 +667,7 @@ fn parse_day(text: &str) -> Option<chrono::NaiveDate> {
     chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").ok()
 }
 
-fn commas(value: u64) -> String {
+pub(crate) fn commas(value: u64) -> String {
     let raw = value.to_string();
     let mut out = String::new();
     for (index, ch) in raw.chars().rev().enumerate() {

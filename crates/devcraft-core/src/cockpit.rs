@@ -590,9 +590,8 @@ impl Cockpit {
                         .ok_or_else(|| format!("unknown skill: {name}"))
                 }
             }
-            "devcraft_graphs" => {
-                serde_json::to_value(crate::graphs::measure(&self.root)).map_err(|e| e.to_string())
-            }
+            "devcraft_graphs" => serde_json::to_value(crate::graphs::measure(&self.root).brief())
+                .map_err(|e| e.to_string()),
             "devcraft_freshness" => {
                 let rows: Vec<_> = self
                     .crafts
