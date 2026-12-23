@@ -25,7 +25,7 @@ Today is the morning digest. The checkouts and the reports are already on disk.
 
 ![Graphs](docs/screenshots/graphs.png)
 
-Graphs is the night sky of the fleet. A circle is a checkout. Size is commits over 26 weeks.
+Graphs is the night sky of the fleet. A circle is a checkout. Size is commits over 26 weeks. After 0.9.0 the sky is 3D: drag to turn, wheel to zoom, click a checkout for its details, search to fly to one, and replay the 26 weeks. The picture still shows the 0.9.0 sky.
 
 ![Checkouts](docs/screenshots/board.png)
 
