@@ -50,6 +50,10 @@ struct Page {
 
 /// The sky in a scrolling page, 200 points below the top.
 fn page(width: f32, snap: GraphSnap) -> Harness<'static, Page> {
+    page_with_frames(width, snap, 0.25)
+}
+
+fn page_with_frames(width: f32, snap: GraphSnap, dt: f32) -> Harness<'static, Page> {
     let state = Page {
         sky: Sky {
             still: true,
@@ -62,6 +66,7 @@ fn page(width: f32, snap: GraphSnap) -> Harness<'static, Page> {
     };
     let mut page = Harness::builder()
         .with_size(egui::vec2(width, 900.0))
+        .with_step_dt(dt)
         .with_accessibility_check(false)
         .build_ui_state(
             |ui, page: &mut Page| {
@@ -291,4 +296,53 @@ fn the_sky_drifts_only_when_switched_on() {
     page.get_by_label("Drift").click();
     page.run_steps(20);
     assert!(page.state().sky.yaw > YAW);
+}
+
+fn press(page: &mut Harness<'static, Page>, at: Pos2, button: egui::PointerButton, down: bool) {
+    page.event(egui::Event::PointerButton {
+        pos: at,
+        button,
+        pressed: down,
+        modifiers: egui::Modifiers::NONE,
+    });
+    page.run_steps(1);
+}
+
+#[test]
+fn right_drag_moves_the_sky_and_a_double_click_resets_it() {
+    let mut page = page_with_frames(1200.0, fleet(50), 1.0 / 60.0);
+    // The top left corner of the sky, away from every star.
+    let from = egui::pos2(60.0, 300.0);
+    let to = from + egui::vec2(80.0, 30.0);
+    page.hover_at(from);
+    page.run_steps(2);
+    press(&mut page, from, egui::PointerButton::Secondary, true);
+    page.hover_at(to);
+    page.run_steps(2);
+    press(&mut page, to, egui::PointerButton::Secondary, false);
+    let sky = &page.state().sky;
+    assert!((sky.pan - (to - from)).length() < 1.0, "{:?}", sky.pan);
+    assert_eq!((sky.yaw, sky.pitch), (YAW, PITCH));
+    for down in [true, false, true, false] {
+        press(&mut page, to, egui::PointerButton::Primary, down);
+    }
+    page.run_steps(2);
+    assert_eq!(page.state().sky.pan, Vec2::ZERO);
+    assert_eq!(page.state().opened, None);
+}
+
+#[test]
+fn a_double_click_on_a_star_also_opens_it() {
+    let mut page = page_with_frames(1200.0, snap(vec![star("only", "Rust", &[3])]), 1.0 / 60.0);
+    let help = page.get_by_label_contains("Group by").rect();
+    let at = egui::pos2(600.0, help.bottom() + 6.0 + HEIGHT / 2.0);
+    page.state_mut().sky.yaw = YAW + 1.0;
+    page.hover_at(at);
+    page.run_steps(2);
+    for down in [true, false, true, false] {
+        press(&mut page, at, egui::PointerButton::Primary, down);
+    }
+    page.run_steps(2);
+    assert_eq!(page.state().sky.yaw, YAW);
+    assert_eq!(page.state().opened.as_deref(), Some("only"));
 }
