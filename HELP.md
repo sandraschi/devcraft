@@ -58,6 +58,7 @@ DevCraft is organized into three crates:
   cargo run -p devcraft-app -- --smoke
   cargo run -p devcraft-app -- --screenshot target\shots\today.png --view 0
   ```
+  `--screenshot` saves after ten frames, before the git scan and the app list are read. For a full page, open the window, wait for the scan and capture it.
 
 ### CLI (`devcraft-mcp`)
 

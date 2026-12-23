@@ -29,7 +29,15 @@ Graphs is the night sky of the fleet. A circle is a checkout. Size is commits ov
 
 ![Checkouts](docs/screenshots/board.png)
 
-Checkouts is every checkout and worktree placed by git state. Click a bar to open that column.
+Checkouts is every checkout and worktree placed by git state. Click a bar to open that column. Two cards are blanked in this picture.
+
+![My Crafts](docs/screenshots/my-crafts.png)
+
+My Crafts is our own craft apps, with a tab per domain.
+
+![Storytold Apps](docs/screenshots/storytold-apps.png)
+
+Storytold Apps is the installed craft apps, each with the jobs it can do on a checkout.
 
 Local fleet cockpit for one person and four IDEs: Cursor, OpenCode, Antigravity, and Claude.
 

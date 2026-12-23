@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- README screenshots retaken with 0.9.0 (2026-12-23): Today, Graphs, Checkouts, and new ones of My Crafts
+  and Storytold Apps. The old ones showed 0.2.0.
+
 ## 0.9.0 - 2026-12-23
 
 - **Storytold Apps** (2026-12-22): a page for the 20 installed craft apps, with a tab per topic and a
