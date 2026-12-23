@@ -1,5 +1,26 @@
 # Build Log - DevCraft
 
+## v0.9.0 - 2026-12-23
+
+- **Built and published by**: claude (Claude Opus 5.6, Claude Code session on Goliath), from `fc19f14`.
+- **NSIS gate**: `TAURI_PRODUCTION_PITFALLS.md` Phase 1 read. Same installer script as v0.8.2, no new
+  binaries or ports. B-H and J are Tauri, web frontend and Python sidecar items and do not apply; I
+  (locked files) is covered by the close-the-program check from v0.8.2.
+- **Gates**: run on `fc19f14` beside the release build, then `release.ps1 -SkipGates -Publish`. fmt and
+  clippy clean; tests 261 core + 57 app (1 ignored, needs a GPU) + 24 mcp passed, plus the 5 core
+  tests that drive the installed craft apps.
+- **MCP smoke**: `[Console]::InputEncoding` set to UTF-8 without a byte order mark in the same process,
+  as for v0.8.2. `release.ps1` itself is still unchanged. No failures in this run.
+- **Release & Artifacts**: `devcraft.exe` (26.1 MB), `devcraft-mcp.exe` (6.6 MB),
+  `devcraft-0.9.0-setup.exe` (9.6 MB), `devcraft-0.9.0-windows-x64-portable.zip`,
+  `devcraft-v0.9.0.mcpb` (2.8 MB, 92 tools), `SHA256SUMS.txt`. The SHA-256 of all six matches GitHub's
+  digest. The setup was downloaded again and unpacked: both exes are the built ones.
+- **Smoke**: `cli` + `MCP initialize` in `release.ps1`; `devcraft.exe --smoke` exit 0, version 0.9.0.
+- **CI**: not finished when this was written. The run for `9ee17fc`, the commit before, passed on
+  Windows and Ubuntu; macOS never got a runner.
+- **Not verified**: the real 0.9.0 installer has not been run. My Crafts, Storytold Apps and Media
+  libraries have not been looked at on a real screen.
+
 ## v0.8.2 - 2026-12-22
 
 - **Built and published by**: claude (Claude Opus 5.6, Claude Code session on Goliath).
