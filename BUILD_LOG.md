@@ -1,5 +1,29 @@
 # Build Log - DevCraft
 
+## v0.10.0 - 2026-12-23
+
+- **Built and published by**: claude (Claude Opus 5.6, Claude Code session on Goliath), from `a4ec8df`.
+- **NSIS gate**: `TAURI_PRODUCTION_PITFALLS.md` Phase 1 read. Installer script, manifest and binaries are
+  the same set as v0.9.0, no new ports. B-H and J are Tauri, web frontend and Python sidecar items and
+  do not apply; I (locked files) is covered by the close-the-program check from v0.8.2.
+- **Gates**: run on `a4ec8df` beside the release build, then `release.ps1 -SkipGates -Publish`. fmt and
+  clippy clean; tests 262 core + 73 app (1 ignored, needs a GPU) + 24 mcp passed, plus the 5 core tests
+  that drive the installed craft apps.
+- **Build folder**: a DevCraft window was running from `target\release`, which `release.ps1` refuses to
+  build over. Built with `CARGO_TARGET_DIR` set to a folder of its own instead of closing the window;
+  the script follows that variable. No failures in this run.
+- **MCP smoke**: `[Console]::InputEncoding` set to UTF-8 without a byte order mark, as for v0.8.2.
+- **Release & Artifacts**: `devcraft.exe` (26.2 MB), `devcraft-mcp.exe` (6.6 MB),
+  `devcraft-0.10.0-setup.exe` (9.6 MB), `devcraft-0.10.0-windows-x64-portable.zip`,
+  `devcraft-v0.10.0.mcpb` (2.8 MB, 92 tools), `SHA256SUMS.txt`. The SHA-256 of all six matches GitHub's
+  digest. The setup was downloaded again and unpacked: both exes are the built ones.
+- **Smoke**: `cli` + `MCP initialize` in `release.ps1`; `devcraft.exe --smoke` exit 0; both exes 0.10.0.
+- **CI**: not finished for `a4ec8df` when this was written. `e48e02e`, the commit before (same code,
+  older version number), passed on Windows and Ubuntu; its macOS job was still waiting for a runner
+  when the next push cancelled the run.
+- **Not verified**: the real 0.10.0 installer has not been run. Turning, zooming, clicking and the search
+  flight in the night sky are covered by automated tests, not by hand. Drift CPU cost not measured.
+
 ## v0.9.0 - 2026-12-23
 
 - **Built and published by**: claude (Claude Opus 5.6, Claude Code session on Goliath), from `fc19f14`.
