@@ -260,3 +260,11 @@
 	open run	打开运行
 	sc.exe query and restart. Nothing restarts until the button is pressed.	sc.exe 查询与重启。按下按钮前不会重启任何内容。
 	this week	本周
+	This PC	此电脑
+	PC health details	电脑健康详情
+	Check this PC again	再次检查此电脑
+	PATH length, disks, memory and disk errors. Read only: nothing is changed.	PATH 长度、磁盘、内存和磁盘错误。只读：不会更改任何内容。
+	No warnings	没有警告
+	Warn again	重新警告
+	Full on purpose	有意占满
+	Stops the warning for this drive.	停止此驱动器的警告。

@@ -260,3 +260,11 @@
 	open run	ouvrir l'execution
 	sc.exe query and restart. Nothing restarts until the button is pressed.	sc.exe query et redemarrage. Rien ne redemarre avant l'appui sur le bouton.
 	this week	this week
+	This PC	Ce PC
+	PC health details	Détails de l'état du PC
+	Check this PC again	Vérifier à nouveau ce PC
+	PATH length, disks, memory and disk errors. Read only: nothing is changed.	Longueur du PATH, disques, mémoire et erreurs de disque. Lecture seule : rien n'est modifié.
+	No warnings	Aucun avertissement
+	Warn again	Avertir à nouveau
+	Full on purpose	Plein volontairement
+	Stops the warning for this drive.	Arrête l'avertissement pour ce lecteur.

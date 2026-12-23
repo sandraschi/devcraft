@@ -259,3 +259,11 @@
 	open run	open run
 	sc.exe query and restart. Nothing restarts until the button is pressed.	sc.exe query and restart. Nothing restarts until the button is pressed.
 	this week	this week
+	This PC	This PC
+	PC health details	PC health details
+	Check this PC again	Check this PC again
+	PATH length, disks, memory and disk errors. Read only: nothing is changed.	PATH length, disks, memory and disk errors. Read only: nothing is changed.
+	No warnings	No warnings
+	Warn again	Warn again
+	Full on purpose	Full on purpose
+	Stops the warning for this drive.	Stops the warning for this drive.

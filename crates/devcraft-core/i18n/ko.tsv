@@ -260,3 +260,11 @@
 	open run	실행 열기
 	sc.exe query and restart. Nothing restarts until the button is pressed.	sc.exe 조회와 재시작. 버튼을 누르기 전에는 아무것도 재시작되지 않습니다.
 	this week	이번 주
+	This PC	이 PC
+	PC health details	PC 상태 세부 정보
+	Check this PC again	이 PC 다시 확인
+	PATH length, disks, memory and disk errors. Read only: nothing is changed.	PATH 길이, 디스크, 메모리, 디스크 오류. 읽기 전용이며 아무것도 변경하지 않습니다.
+	No warnings	경고 없음
+	Warn again	다시 경고
+	Full on purpose	의도적으로 가득 참
+	Stops the warning for this drive.	이 드라이브의 경고를 중지합니다.

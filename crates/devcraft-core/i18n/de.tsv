@@ -260,3 +260,11 @@
 	open run	Lauf öffnen
 	sc.exe query and restart. Nothing restarts until the button is pressed.	sc.exe abfragen und neu starten. Nichts startet neu, bis der Knopf gedrückt wird.
 	this week	this week
+	This PC	Dieser PC
+	PC health details	Details zum PC-Zustand
+	Check this PC again	Diesen PC erneut prüfen
+	PATH length, disks, memory and disk errors. Read only: nothing is changed.	PATH-Länge, Laufwerke, Speicher und Laufwerksfehler. Nur lesend: nichts wird geändert.
+	No warnings	Keine Warnungen
+	Warn again	Wieder warnen
+	Full on purpose	Absichtlich voll
+	Stops the warning for this drive.	Beendet die Warnung für dieses Laufwerk.

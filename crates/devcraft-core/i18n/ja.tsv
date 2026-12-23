@@ -260,3 +260,11 @@
 	open run	実行を開く
 	sc.exe query and restart. Nothing restarts until the button is pressed.	sc.exe でクエリと再起動。ボタンが押されるまで何も再起動しません。
 	this week	今週
+	This PC	この PC
+	PC health details	PC の状態の詳細
+	Check this PC again	この PC を再確認
+	PATH length, disks, memory and disk errors. Read only: nothing is changed.	PATH の長さ、ディスク、メモリ、ディスクエラー。読み取り専用で、何も変更しません。
+	No warnings	警告なし
+	Warn again	再び警告する
+	Full on purpose	意図的に満杯
+	Stops the warning for this drive.	このドライブの警告を止めます。
