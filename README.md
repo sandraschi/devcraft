@@ -85,6 +85,7 @@ DevCraft includes a DJCraft-inspired skin engine (`crates/devcraft-app/src/skins
 | Week: 7-day Gantt over dated todos | Implemented | Drag a diamond to reschedule, double-click to tick off, backlog dating per selected row |
 | Upstream Storytold Tracker, Graphs, Ports, Services, Sandbox | Implemented | Read-only `_upstream` scan; `sc.exe` service control; confirmed sandbox |
 | Dev-focus QoL tools (focus, find, recent, reveal, doctor) | Implemented | One-call claim+pin+open; fuzzy find; recent commits; Explorer reveal; env check |
+| PC health: PATH too long for Explorer, full disks, low RAM and commit charge, disk errors | Implemented | Today card, Telemetry page + `devcraft_doctor` (`health`); Windows only, read only, a drive can be ignored or get its own threshold; the 4095-character PATH limit is inferred from one case; the case where Explorer has lost the user PATH is tested with fake input only; not yet looked at on screen |
 | Memory page + read-only ADN connector | Implemented | Daemon health on `127.0.0.1:10732`, `adn_search` via streamable HTTP; never opens the DB |
 | Runway: quota used, reset and projected run-out per agent | Partial | Agents Overview block + `devcraft_runway`; Claude, Antigravity (`agy usage --json`, on request only), OpenCode money; warning card on Today; no manual entry field; not yet looked at on screen |
 | Export: PDF manual of a checkout, fleet spreadsheet | Implemented | Reports page + `devcraft_export`; needs WordCraft, PdfCraft and GridCraft installed |
@@ -127,6 +128,7 @@ cargo run -p devcraft-mcp -- tool devcraft_adn_status
 cargo run -p devcraft-mcp -- tool devcraft_adn_search --query fleet --limit 2
 cargo run -p devcraft-mcp -- tool devcraft_setup_get
 cargo run -p devcraft-mcp -- tool devcraft_setup_set --gh-account sandraschi --scan-telemetry false
+cargo run -p devcraft-mcp -- tool devcraft_setup_set --args "health_drives=F=ignore, K=ignore"
 cargo run -p devcraft-mcp -- serve
 ```
 

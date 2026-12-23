@@ -51,6 +51,11 @@ DevCraft is organized into three crates:
 
 - **Navigation Rail**: Switch across all 20 views. **Fleet** and **View** menus also jump directly to any page.
 - **Memory page**: Dev-focus buttons (Doctor, Recent 24h, Reveal selected, Focus selected), daemon probe, and an `adn_search` box. Search failures that mention the writer lock mean the daemon is healthy but a stray stdio writer holds `.writer.lock` - kill the stray `advanced-memory-mcp` process, keep the NSSM daemon.
+- **Telemetry page, This PC**: Health of this Windows PC, read once at start and every half hour. Nothing is changed. Warnings also show on Today and in `devcraft_doctor` under `health`.
+  - *PATH*: error when Explorer has dropped the user half of the PATH, warning when fewer than 300 of about 4095 characters are left. The limit is inferred from one case (BUG-125). "PATH entries that do nothing" lists what you can remove yourself in Windows.
+  - *Disks*: warns under 5% and 100 GB free, or under 10% and 20 GB; under 10% and 5 GB is an error. For an archive drive that is full on purpose click **Full on purpose**, or set `health_drives` in `devcraft_setup_set` (`F=ignore, D=20GB, G=5%`; the list replaces the old one).
+  - *Memory*: warns under 10% available RAM (error under 5%) and above 90% commit charge (error above 95%).
+  - *Disk errors*: System log, provider `disk`, events 7, 11, 51, 52, 153 and 154 of the last 7 days, with the letters now on that disk number.
 - **Command Palette (`Ctrl+K`)**: Fuzzy-search any cockpit tool or UI action and execute it with schema-generated forms.
 - **Chat Dock (`Ctrl+J` / `Window > Chat`)**: Select a local Ollama model in **LLM & Settings**, ask questions about stale repos, failing logs, or port conflicts, and approve/deny any write tool call inline.
 - **Headless Smoke & Screenshots**:

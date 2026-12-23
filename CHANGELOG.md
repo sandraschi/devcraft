@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **PC health warnings** (2026-12-24): DevCraft flags a Windows PATH that is too long or nearly so, nearly
+  full disks, little available RAM, a commit charge near its limit, and disk errors Windows logged in the
+  last 7 days. They show as a card on Today, on the Telemetry page under "This PC" with the measured value,
+  the limit and what to do, as a badge on Telemetry, and as `health` in `devcraft_doctor`.
+  - PATH: an error when Explorer has really dropped the user half (`RegenerateUserEnvironment`, read only),
+    a warning with fewer than 300 of about 4095 characters left. Entries that do nothing are listed:
+    duplicates, missing folders, empty entries, unexpanded `%VAR%`. DevCraft never changes the PATH.
+  - Disks: "Full on purpose" stops the warning for one drive; `devcraft_setup_set` takes `health_drives`,
+    for example `F=ignore, D=20GB, G=5%`. Google Drive and `subst` letters are listed but not judged.
+  - The check takes two to three seconds; `devcraft_doctor` with `health=false` skips it. Windows only.
 - README screenshot of Graphs retaken with 0.10.0 (2026-12-23): it shows the 3D night sky.
 
 ## 0.10.0 - 2026-12-23

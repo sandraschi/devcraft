@@ -13,9 +13,13 @@ Remove a line only when the item is fixed and tested.
 - NSSM create, edit, remove and an elevated restart have never been run live (needs the UAC prompt).
 - Claude week: the token refresh has only run against a fake transport.
 - 2026-12-22: the Runway warning on Today and the Export card have only been tested headless.
+- 2026-12-24: PC health has not been seen with a PATH that Explorer really dropped; that case is tested
+  with fake input only. The card and the Telemetry part have only been laid out headless, never looked at:
+  rendering to PNG failed with a lost GPU device.
 
 ## Behaviour
 
+- PC health: Windows only. The 4095-character PATH limit is inferred from one case (BUG-125).
 - Export: pictures placed with HTML `<img>` tags do not appear in the PDF manual.
 - CI: the watchlist default was emptied in `eda1b16`, so a workspace that never saved one watches
   nothing. The snapshot refreshes only when the GitHub page opens or on request, and the Today KPI
