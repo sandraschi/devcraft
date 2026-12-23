@@ -1,3 +1,15 @@
+## 0.10.0 - 2026-12-23
+
+- **Night sky in 3D** (2026-12-23): the sky on the Graphs page turns, zooms and drifts (the drift has a
+  switch that is remembered). Checkouts sit in groups by language or by craft domain, the newest commits
+  nearest the middle of a group. It shows every checkout with commits instead of the 72 busiest, sizes no
+  longer stop growing at 124 commits, and the ones touched in the last seven days glow. Click a star for
+  its details, search to fly to one, and replay the 26 weeks. `devcraft_graphs` still answers with the
+  72 busiest and now says which were touched in the last seven days. An older measurement needs one
+  "Measure again" for the replay and the glow.
+- README screenshots retaken with 0.9.0 (2026-12-23): Today, Graphs, Checkouts, and new ones of My Crafts
+  and Storytold Apps. The old ones showed 0.2.0.
+
 ## 0.9.0 - 2026-12-23
 
 - **Storytold Apps** (2026-12-22): a page for the 20 installed craft apps, with a tab per topic and a

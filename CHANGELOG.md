@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.10.0 - 2026-12-23
+
 - **Night sky in 3D** (2026-12-23): the sky on the Graphs page turns, zooms and drifts (the drift has a
   switch that is remembered). Checkouts sit in groups by language or by craft domain, the newest commits
   nearest the middle of a group. It shows every checkout with commits instead of the 72 busiest, sizes no

@@ -25,7 +25,7 @@ Today is the morning digest. The checkouts and the reports are already on disk.
 
 ![Graphs](docs/screenshots/graphs.png)
 
-Graphs is the night sky of the fleet. A circle is a checkout. Size is commits over 26 weeks. After 0.9.0 the sky is 3D: drag to turn, wheel to zoom, click a checkout for its details, search to fly to one, and replay the 26 weeks. The picture still shows the 0.9.0 sky.
+Graphs is the night sky of the fleet. A circle is a checkout. Size is commits over 26 weeks. Since 0.10.0 the sky is 3D: drag to turn, wheel to zoom, click a checkout for its details, search to fly to one, and replay the 26 weeks. The picture still shows the 0.9.0 sky.
 
 ![Checkouts](docs/screenshots/board.png)
 
@@ -41,7 +41,7 @@ Storytold Apps is the installed craft apps, each with the jobs it can do on a ch
 
 Local fleet cockpit for one person and four IDEs: Cursor, OpenCode, Antigravity, and Claude.
 
-Status: **v0.9.0**. The window is the craft shell. It calls `devcraft-core` in-process. MCP stays on stdio. Nothing listens on a port except the opt-in `devcraft-mcp serve` Tailnet companion.
+Status: **v0.10.0**. The window is the craft shell. It calls `devcraft-core` in-process. MCP stays on stdio. Nothing listens on a port except the opt-in `devcraft-mcp serve` Tailnet companion.
 
 CraftDeck installs apps. This checkout is the view of the fleet. TaskCraft keeps issues.
 
