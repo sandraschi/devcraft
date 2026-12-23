@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.9.0 - 2026-12-23
+
 - **Storytold Apps** (2026-12-22): a page for the 20 installed craft apps, with a tab per topic and a
   card per app: version, Open, and which agents have its MCP server on or off. Jobs on a checkout you
   pick: PDF manual, fleet spreadsheet, release slides from CHANGELOG.md (DeckCraft), copies of the
