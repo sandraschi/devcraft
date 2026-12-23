@@ -423,7 +423,7 @@ impl AgentsPage {
                         } else if !cell.url.is_empty() {
                             short_url(&cell.url)
                         } else {
-                            "—".to_string()
+                            "-".to_string()
                         };
                         let mut label =
                             RichText::new(text).size(11.5).color(palette.text_secondary);

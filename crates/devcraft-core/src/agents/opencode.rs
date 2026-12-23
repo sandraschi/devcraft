@@ -1,4 +1,4 @@
-//! OpenCode 2.x sessions, transcripts, search and cost, read-only — plus
+//! OpenCode 2.x sessions, transcripts, search and cost, read-only - plus
 //! the Phase 4 write actions, which shell out to the `opencode` CLI the
 //! same way DevCraft shells out to `gh`.
 //!
