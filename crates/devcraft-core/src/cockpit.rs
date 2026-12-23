@@ -715,7 +715,7 @@ impl Cockpit {
                 }
                 Ok(answer)
             }
-            "devcraft_doctor" => Ok(self.doctor()),
+            "devcraft_doctor" => Ok(self.doctor(args)),
             "devcraft_adn_status" => Ok(adn::status(&self.root)),
             "devcraft_adn_search" => {
                 let query = args.get("query").and_then(Value::as_str).unwrap_or("");
@@ -1678,7 +1678,7 @@ impl Cockpit {
         }
     }
 
-    fn doctor(&self) -> Value {
+    fn doctor(&self, args: &Value) -> Value {
         let bins = ["git", "cargo", "bun", "uv", "node", "powershell"];
         let rows: Vec<Value> = bins
             .iter()
@@ -1692,6 +1692,12 @@ impl Cockpit {
             })
             .collect();
         let agent_paths = crate::agents::AgentPaths::discover();
+        // `health=false` skips the two to three seconds it takes to read this PC.
+        let health = args
+            .get("health")
+            .and_then(setup::parse_flag)
+            .unwrap_or(true)
+            .then(|| crate::health::check(&self.root));
         json!({
             "root": clean_display_path(&self.root),
             "root_present": self.root.join("mcp-central-docs").is_dir(),
@@ -1702,6 +1708,7 @@ impl Cockpit {
             "bins": rows,
             "agents": agent_paths.sources(),
             "opencode_plugins": crate::agents::opencode_plugins::check(&agent_paths),
+            "health": health,
         })
     }
 
@@ -1759,6 +1766,9 @@ impl Cockpit {
                 return Err("ci_watch entries must look like owner/repo".into());
             }
             setup.ci_watch = repos;
+        }
+        if let Some(rules) = args.get("health_drives").and_then(Value::as_str) {
+            setup.health_drives = crate::health::parse_drive_rules(rules)?;
         }
         if let Some(roots_raw) = args.get("repo_roots").and_then(Value::as_str) {
             setup.profile.repo_roots = setup::validate_repo_roots(roots_raw)?;
@@ -2209,8 +2219,8 @@ pub fn tool_specs() -> Vec<Value> {
         ),
         spec(
             "devcraft_doctor",
-            "Env check: root, scan state, digest, tool bins",
-            &[],
+            "Env check: root, scan state, digest, tool bins, and `health` of this Windows PC: PATH too long for Explorer (with entries to trim), nearly full disks, low RAM or commit charge, recent disk errors. Each warning has measured, limit and action; `not_checked` names checks that could not run. Read only.",
+            &[("health", "false skips the PC health part, which takes a few seconds")],
         ),
         spec(
             "devcraft_adn_status",
@@ -2336,6 +2346,7 @@ pub fn tool_specs() -> Vec<Value> {
                 ("sched_html_mins", "Minutes between HTML report tasks (0 = off)"),
                 ("staleness_hours", "Digest stale threshold in hours"),
                 ("ci_watch", "Comma-separated owner/repo list for CI failures (empty = off)"),
+                ("health_drives", "Disk warnings per drive, replaces the whole list: F=ignore, D=20GB, G=5% (empty = defaults for every drive)"),
                 ("repo_roots", "Comma-separated extra repository root folders"),
                 ("machine_label", "Local PC or workstation label"),
                 ("gpu_model", "Local GPU and VRAM (e.g. RTX 4090 24GB, CPU only)"),

@@ -78,6 +78,9 @@ pub struct Setup {
     /// User's repos, hardware, IDE tiers, and locale profile.
     #[serde(default)]
     pub profile: UserProfile,
+    /// Disk warnings per drive letter: `ignore`, `20GB` or `5%` (see `health`).
+    #[serde(default)]
+    pub health_drives: crate::health::DriveRules,
 }
 
 fn default_ci_watch() -> Vec<String> {
@@ -103,6 +106,7 @@ impl Default for Setup {
             staleness_hours: default_staleness(),
             ci_watch: default_ci_watch(),
             profile: UserProfile::default(),
+            health_drives: Default::default(),
         }
     }
 }

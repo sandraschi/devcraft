@@ -48,6 +48,7 @@ mod crafts_ui;
 mod cursor_ui;
 mod export_ui;
 mod graphs_ui;
+mod health_ui;
 mod inventory_ui;
 mod lunch_ui;
 mod media_ui;
@@ -195,6 +196,7 @@ struct DevApp {
     storytold: storytold_ui::StorytoldPage,
     media: media_ui::MediaTab,
     inventory: inventory_ui::InventoryPage,
+    health: health_ui::HealthBlock,
     /// Which dashboard cards are folded (persisted in `.devcraft/ui.json`).
     folded: cards::Collapsed,
     /// Todos card: the new todo's due choice, date, note, and last error.
@@ -305,6 +307,7 @@ impl DevApp {
         let lunch = lunch_ui::LunchPage::new(&pit.root);
         let blogs = blogs_ui::BlogsPage::new(&pit.root);
         let inventory = inventory_ui::InventoryPage::new(&pit.root);
+        let health = health_ui::HealthBlock::new(&pit.root);
         let agents = agents_ui::AgentsPage::new(&pit.root);
         let folded = cards::Collapsed::load(&pit.root);
         Ok(DevApp {
@@ -324,6 +327,7 @@ impl DevApp {
             blogs,
             agents,
             inventory,
+            health,
             folded,
             todo_due: TodoDue::Today,
             todo_date: String::new(),
@@ -780,6 +784,7 @@ impl DevApp {
 
     fn nav_entries(&self) -> Vec<NavEntry> {
         let loc = self.loc();
+        let (health_warnings, health_error) = self.health.attention();
         let shown = self.pit.cards().len();
         let claims = self
             .pit
@@ -820,7 +825,16 @@ impl DevApp {
                 .group(tl!(loc, "Ops"))
                 .view(V_TASKS),
             NavEntry::new("\u{2263}", tl!(loc, "Logs")).view(V_LOGS),
-            NavEntry::new("\u{25CE}", tl!(loc, "Telemetry")).view(V_TELEMETRY),
+            NavEntry::new("\u{25CE}", tl!(loc, "Telemetry"))
+                .badge(
+                    health_warnings,
+                    if health_error {
+                        Tone::Danger
+                    } else {
+                        Tone::Warn
+                    },
+                )
+                .view(V_TELEMETRY),
             NavEntry::new("\u{25B6}", tl!(loc, "Workflows"))
                 .group(tl!(loc, "Craft"))
                 .view(V_WORKFLOWS),
@@ -952,6 +966,9 @@ impl DevApp {
         if self.claude_pull.busy() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(200));
+        }
+        if self.health.warning(ui, &palette) {
+            f.goto(V_TELEMETRY);
         }
         if self.agents.runway.warning(ui, &palette) {
             self.agents.tab = agents_ui::Tab::Overview;
@@ -3275,7 +3292,9 @@ impl DevApp {
         widgets::section(ui, "Dev focus", Some(self.pit.repos().len()));
         ui.horizontal_wrapped(|ui| {
             if ui.button(tla!("Doctor")).clicked() {
-                f.run("Doctor", "devcraft_doctor", json!({}));
+                // The PC part runs on a worker and shows on Telemetry.
+                self.health.start();
+                f.run("Doctor", "devcraft_doctor", json!({ "health": false }));
             }
             if ui.button(tla!("Recent 24h")).clicked() {
                 f.run("Recent", "devcraft_recent", json!({"hours": 24}));
@@ -3775,6 +3794,14 @@ impl DevApp {
             "The unified monitoring stack on ports 12000-12008.",
             f,
         );
+        let palette = self.skin.palette();
+        if let Some(rules) = self.health.ui(ui, &palette) {
+            f.run(
+                "Drive rule saved",
+                "devcraft_setup_set",
+                json!({ "health_drives": rules }),
+            );
+        }
         self.ensure_ops_view();
         if ui.button(tla!("Probe again")).clicked() {
             f.run("Telemetry", "devcraft_telemetry", json!({}));
@@ -4881,7 +4908,7 @@ Window > Chat (Ctrl+J) opens the right-hand chat. Its prompt is the bundled skil
 Workflows scans craft-app freshness and queues SOP requests. Memory probes the advanced-memory daemon (read-only) and hosts the dev-focus tools. LLM & Settings picks an Ollama model.
 Tasks lists the scheduled fleet jobs. Selecting a row shows the report in the drawer.
 Logs lists fleet, NSSM, and IDE MCP logs. The drawer shows the tail and the failure lines.
-Telemetry probes Grafana and the rest of the monitoring stack on 12000-12008.
+Telemetry shows the health of this PC (PATH length, disks, memory, disk errors) and probes Grafana and the rest of the monitoring stack on 12000-12008. \"Full on purpose\" stops the warning for one drive. DevCraft never changes the PATH.
 Inventory lists the IDEs, terminal clients, coding-agent CLIs, and LLM harnesses installed on this machine, and shows whether Ollama, llama-server, and LM Studio are up. It looks along PATH and the usual installer folders; \"Where DevCraft looked\" at the bottom lists them, and DEVCRAFT_INVENTORY_DIRS adds more. It starts nothing. A runtime that was answering and has vanished gets a red rail badge and a recovery workflow with copyable commands.\nOn the dashboard, the Todos card takes a title, a day (Today, Tomorrow, In a week, a date, or none), and a note. Every dashboard card folds from its header; Collapse all and Expand all sit above them.\nUpstream reads the Storytold clones under _upstream: commits and the diff from the last 24 hours, the newest tag, and the top of CHANGELOG.md. It does not fetch.
 Refresh in the top bar reads every sibling checkout. The morning digest tables are already filled.
 Drag a checkout card only where the column allows it. Blocked, Review, and Quiet are computed.
@@ -5259,7 +5286,10 @@ const COVERAGE: &[(&str, &str)] = &[
     ("devcraft_find", "Memory page and command palette"),
     ("devcraft_recent", "Memory page"),
     ("devcraft_reveal_repo", "Memory page and detail drawer"),
-    ("devcraft_doctor", "Memory page and Fleet menu"),
+    (
+        "devcraft_doctor",
+        "Memory page; Telemetry page and Today, This PC",
+    ),
     ("devcraft_adn_status", "Memory page"),
     ("devcraft_adn_search", "Memory page"),
     ("devcraft_ci_failures", "GitHub page, failed runs"),
@@ -5364,6 +5394,13 @@ impl SuiteApp for DevApp {
                 self.kick_craft_stats(&repo);
                 Ok(json!({ "started": "craft_stats", "repo": repo }))
             }
+            "devcraft_setup_set" => {
+                let saved = self.pit.call(tool, args);
+                if args.get("health_drives").is_some() {
+                    self.health.start();
+                }
+                saved
+            }
             "devcraft_sandbox_run" => self.kick_sandbox(args),
             "devcraft_freshness" => self.kick_freshness(),
             "devcraft_graphs" => self.kick_graphs(),
@@ -5419,6 +5456,11 @@ impl SuiteApp for DevApp {
         // One background scan at start so the rail badge is right before the
         // Inventory page is ever opened.
         self.inventory.warm_up();
+        self.health.warm_up();
+        if self.health.poll() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(250));
+        }
         if self.inventory.poll() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(250));
@@ -6555,6 +6597,65 @@ Repos scanned: 2
             .unwrap();
         let shown = devcraft_core::nssm::masked_env(&daemon.env_extra);
         assert_eq!(shown[1], "INTEL_REPORTS_HUB_PASS=***");
+    }
+
+    #[test]
+    fn health_block_fits() {
+        use devcraft_core::health::{
+            self, DiskEvents, DriveFacts, Facts, Memory, PathFacts, PathValue,
+        };
+        let value = |text: String| PathValue {
+            expanded: text,
+            expandable: true,
+        };
+        let drive = |letter: &str, label: &str, free: u64| DriveFacts {
+            letter: letter.into(),
+            label: label.into(),
+            total: 5_000 << 30,
+            free,
+            partition: Some(true),
+        };
+        let machine = format!(
+            r"C:\Windows;C:\WINDOWS;{}",
+            r"C:\Program Files\Tool;".repeat(180)
+        );
+        let facts = Facts {
+            path: Some(PathFacts {
+                machine: value(machine.clone()),
+                user: value(r"C:\Users\someone\AppData\Local\Programs\Ollama".into()),
+            }),
+            explorer_path: Some(machine),
+            drives: Some(vec![
+                drive("C", "", 900 << 30),
+                drive("F", "Video archive with a long label", 190 << 20),
+                drive("K", "Media", 190 << 20),
+            ]),
+            memory: Some(Memory {
+                total: 64 << 30,
+                available: 10 << 30,
+                commit_limit: 256 << 30,
+                commit_free: 3 << 30,
+            }),
+            disk_events: Some(vec![DiskEvents {
+                disk: Some(3),
+                id: 51,
+                count: 5,
+                last: "2026-12-23 23:28".into(),
+                letters: vec!["J".into()],
+            }]),
+            errors: Default::default(),
+        };
+        let rules = health::parse_drive_rules("K=ignore").unwrap();
+        for width in [1100.0_f32, 600.0, 450.0] {
+            let report = health::evaluate(&facts, &rules, &|_| true);
+            assert_eq!(report.warnings.len(), 4);
+            let mut block = health_ui::HealthBlock::with_report(report);
+            let over = body_overflow("health", width, move |ui, palette| {
+                block.warning(ui, palette);
+                block.ui(ui, palette);
+            });
+            assert!(over <= 1.0, "health at {width}: {over:.1} too wide");
+        }
     }
 
     #[test]
