@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- README screenshot of Graphs retaken with 0.10.0 (2026-12-23): it shows the 3D night sky.
+
 ## 0.10.0 - 2026-12-23
 
 - **Night sky in 3D** (2026-12-23): the sky on the Graphs page turns, zooms and drifts (the drift has a
