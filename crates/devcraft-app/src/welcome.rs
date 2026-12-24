@@ -188,13 +188,15 @@ impl WelcomeState {
                     for (text, ok) in ready.pills() {
                         pill(ui, palette, &text, ok);
                     }
-                    ui.separator();
-                    ui.label(
-                        egui::RichText::new("Ctrl+K Palette  |  F1 Shortcuts  |  Ctrl+J AI Chat")
-                            .small()
-                            .color(palette.text_secondary),
-                    );
                 });
+                // On its own line: beside the pills it wrapped mid-phrase when
+                // a pill was long ("Reading git 12/425", a long model name).
+                ui.add_space(6.0);
+                ui.label(
+                    egui::RichText::new("Ctrl+K Palette  |  F1 Shortcuts  |  Ctrl+J AI Chat")
+                        .small()
+                        .color(palette.text_secondary),
+                );
 
                 ui.add_space(18.0);
                 ui.separator();

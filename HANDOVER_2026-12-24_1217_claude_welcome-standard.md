@@ -53,3 +53,10 @@ defects in devcraft's welcome screen: fixed colours and a constant "Fleet Gate: 
 ## Next step
 
 Open the app once and click through the welcome screen in a light skin.
+
+## Addendum, 12:40
+
+The screen came free. The real window was started on a throwaway data folder (Starship skin) and
+captured: the screen opens over the app and the pills showed live state ("Reading git 19/425",
+"2 bundled skills", "AI chat model: gemma4:12b"). The shortcut hint wrapped beside the pills, so it
+now has its own line. Still not clicked: the buttons, the checkbox, Escape.
