@@ -5515,7 +5515,20 @@ impl SuiteApp for DevApp {
                 onboard::OnboardAction::None => {}
             }
         } else {
-            match self.welcome.draw(ui.ctx(), skills_count) {
+            let ready = welcome::Readiness {
+                checkouts: self
+                    .pit
+                    .scanned()
+                    .then(|| self.pit.repos().iter().filter(|r| r.has_git).count()),
+                reading: self
+                    .scan_rx
+                    .is_some()
+                    .then_some((self.scan_done, self.scan_total)),
+                skills: skills_count,
+                chat_model: self.chat.model.clone(),
+            };
+            let palette = self.skin.palette();
+            match self.welcome.draw(ui.ctx(), &palette, &ready) {
                 welcome::WelcomeAction::RefreshDigest => {
                     f.goto(V_TODAY);
                     f.run("Refreshing fleet digest", "devcraft_refresh", json!({}));

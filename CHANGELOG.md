@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Welcome screen follows the craft standard** (2026-12-24): its colours come from the active skin, so it is
+  readable in light skins too (it was fixed dark blue before). The three pills report real state: checkouts
+  read (or "Reading git n/m", "Git not read yet"), bundled skills, and the AI chat model ("no model chosen"
+  in the warning colour). The constant "Fleet Gate: Ready" pill is gone. A Help button sits in the footer and
+  card text is left-aligned. Tests check text contrast (4.5:1) in all 11 skins and draw the screen in a light
+  and a dark skin.
 - The night sky's controls (group by, search, drift, reset, replay) and the Graphs measure button have automation
   ids (`sky.*`, `graphs.measure`), so the demobench tour can drive them in any language.
 - **PC health warnings** (2026-12-24): DevCraft flags a Windows PATH that is too long or nearly so, nearly
