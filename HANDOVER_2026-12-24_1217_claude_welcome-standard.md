@@ -54,7 +54,7 @@ defects in devcraft's welcome screen: fixed colours and a constant "Fleet Gate: 
 
 Open the app once and click through the welcome screen in a light skin.
 
-## Addendum, 12:40
+## Addendum, 12:23
 
 The screen came free. The real window was started on a throwaway data folder (Starship skin) and
 captured: the screen opens over the app and the pills showed live state ("Reading git 19/425",
