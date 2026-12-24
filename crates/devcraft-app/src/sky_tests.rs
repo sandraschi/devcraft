@@ -346,3 +346,24 @@ fn a_double_click_on_a_star_also_opens_it() {
     assert_eq!(page.state().sky.yaw, YAW);
     assert_eq!(page.state().opened.as_deref(), Some("only"));
 }
+
+/// Demo tours find these by id, whatever the language. Renaming one breaks them.
+#[test]
+fn the_controls_have_automation_ids() {
+    use egui_kittest::kittest::By as Find;
+    let sky = page(900.0, fleet(12));
+    for id in [
+        "sky.by_language",
+        "sky.by_domain",
+        "sky.search",
+        "sky.drift",
+        "sky.reset",
+        "sky.replay",
+        "sky.week",
+    ] {
+        let found = sky
+            .query_all(Find::new().predicate(move |n| n.author_id() == Some(id)))
+            .count();
+        assert_eq!(found, 1, "{id}");
+    }
+}

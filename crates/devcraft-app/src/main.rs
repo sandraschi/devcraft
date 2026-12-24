@@ -3141,7 +3141,8 @@ impl DevApp {
         } else {
             "Measure the fleet"
         };
-        if ui.button(label).clicked() {
+        let measure = ui.button(label).automation_id("graphs.measure");
+        if measure.clicked() {
             f.run(tla!("Graphs"), "devcraft_graphs", json!({}));
         }
         if self.graph_rx.is_some() {

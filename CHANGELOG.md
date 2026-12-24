@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The night sky's controls (group by, search, drift, reset, replay) and the Graphs measure button have automation
+  ids (`sky.*`, `graphs.measure`), so the demobench tour can drive them in any language.
 - **PC health warnings** (2026-12-24): DevCraft flags a Windows PATH that is too long or nearly so, nearly
   full disks, little available RAM, a commit charge near its limit, and disk errors Windows logged in the
   last 7 days. They show as a card on Today, on the Telemetry page under "This PC" with the measured value,

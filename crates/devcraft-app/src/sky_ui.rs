@@ -4,6 +4,7 @@
 
 use crate::graphs_ui::{color_for, commas, swatch, INK, MUTED, PAPER};
 use crate::sky_map::{at_week, find, language, layout, By, Map, FLAT, P3};
+use craft_biz_ui::a11y::AutomationId as _;
 use devcraft_core::graphs::GraphSnap;
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, CursorIcon, FontId, Pos2, Rect, RichText, Sense, Vec2,
@@ -141,14 +142,18 @@ impl Sky {
     fn controls(&mut self, ui: &mut egui::Ui, snap: &GraphSnap) {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(tla!("Group by")).color(MUTED));
-            ui.selectable_value(&mut self.by, By::Language, tla!("Language"));
-            ui.selectable_value(&mut self.by, By::Domain, tla!("Craft domain"));
+            ui.selectable_value(&mut self.by, By::Language, tla!("Language"))
+                .automation_id("sky.by_language");
+            ui.selectable_value(&mut self.by, By::Domain, tla!("Craft domain"))
+                .automation_id("sky.by_domain");
             ui.separator();
-            let field = ui.add(
-                egui::TextEdit::singleline(&mut self.search)
-                    .hint_text(tla!("Find a checkout"))
-                    .desired_width(150.0),
-            );
+            let field = ui
+                .add(
+                    egui::TextEdit::singleline(&mut self.search)
+                        .hint_text(tla!("Find a checkout"))
+                        .desired_width(150.0),
+                )
+                .automation_id("sky.search");
             let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             if field.changed() || enter {
                 let (count, best) = find(&snap.stars, &self.search);
@@ -160,10 +165,12 @@ impl Sky {
             }
             ui.separator();
             let mut drift = !self.still;
-            if ui.checkbox(&mut drift, tla!("Drift")).changed() {
+            let turn = ui.checkbox(&mut drift, tla!("Drift"));
+            if turn.automation_id("sky.drift").changed() {
                 self.still = !drift;
             }
-            if ui.button(tla!("Reset view")).clicked() {
+            let back = ui.button(tla!("Reset view"));
+            if back.automation_id("sky.reset").clicked() {
                 self.reset();
             }
         });
@@ -421,7 +428,8 @@ impl Sky {
             } else {
                 tla!("Replay 26 weeks")
             };
-            if ui.button(label).clicked() {
+            let play = ui.button(label).automation_id("sky.replay");
+            if play.clicked() {
                 self.playing = !self.playing;
                 if self.playing && self.week.is_none() {
                     self.week = Some(0.0);
@@ -442,7 +450,8 @@ impl Sky {
                     .map(|day| tla!("Week of {day}").replace("{day}", &day.day))
                     .unwrap_or_default(),
             };
-            ui.label(RichText::new(shown).color(PAPER));
+            ui.label(RichText::new(shown).color(PAPER))
+                .automation_id("sky.week");
         });
     }
 }
