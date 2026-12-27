@@ -2396,10 +2396,15 @@ fn spec(name: &str, description: &str, fields: &[(&str, &str)]) -> Value {
     for (key, desc) in fields {
         properties.insert((*key).to_string(), field_schema(name, key, desc));
     }
+    let read_only = tool_read_only(name);
     json!({
         "name": name,
         "description": description,
-        "inputSchema": { "type": "object", "properties": properties }
+        "inputSchema": { "type": "object", "properties": properties },
+        "annotations": {
+            "readOnlyHint": read_only,
+            "idempotentHint": read_only
+        }
     })
 }
 
