@@ -304,6 +304,12 @@ fn main() {
     }
 
     if cli.mcp || cli.http.is_some() {
+        if !matches!(cli.command, None | Some(Commands::Mcp { action: None })) {
+            eprintln!(
+                "--mcp and --http cannot be combined with a CLI subcommand (use `devcraft-mcp mcp` or omit the subcommand)"
+            );
+            std::process::exit(2);
+        }
         match build_mcp_config(&cli).and_then(mcp_host::run_mcp) {
             Ok(()) => return,
             Err(e) => {

@@ -2362,13 +2362,39 @@ pub fn tool_specs() -> Vec<Value> {
     specs
 }
 
+fn field_schema(tool_name: &str, key: &str, desc: &str) -> Value {
+    match key {
+        "max_age_hours" | "hours" | "limit" | "offset" | "max_messages" | "days"
+        | "sched_digest_mins" | "sched_html_mins" | "staleness_hours" | "cloud_budget_usd" => {
+            json!({ "type": "integer", "description": desc })
+        }
+        "show_done" | "versions" | "probe" | "health" | "refresh" | "pull" | "restart"
+        | "elevate" | "include_archived" | "archived" | "scan_git" | "scan_digest"
+        | "scan_docker" | "scan_upstream" | "scan_ports" | "scan_telemetry" | "scan_adn" => {
+            json!({ "type": "boolean", "description": desc })
+        }
+        "confirm" if tool_name != "devcraft_nssm_remove" => {
+            json!({ "type": "boolean", "description": desc })
+        }
+        "ide_tiers" => json!({
+            "anyOf": [{ "type": "object" }, { "type": "string" }],
+            "description": desc
+        }),
+        "env_extra" => json!({
+            "anyOf": [
+                { "type": "string" },
+                { "type": "array", "items": { "type": "string" } }
+            ],
+            "description": desc
+        }),
+        _ => json!({ "type": "string", "description": desc }),
+    }
+}
+
 fn spec(name: &str, description: &str, fields: &[(&str, &str)]) -> Value {
     let mut properties = serde_json::Map::new();
     for (key, desc) in fields {
-        properties.insert(
-            (*key).to_string(),
-            json!({ "type": "string", "description": desc }),
-        );
+        properties.insert((*key).to_string(), field_schema(name, key, desc));
     }
     json!({
         "name": name,

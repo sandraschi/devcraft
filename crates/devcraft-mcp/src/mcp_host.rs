@@ -31,7 +31,7 @@ use devcraft_core::sandbox::ContainerSandbox;
 use devcraft_core::services::ServiceSentinel;
 use devcraft_core::{skills, APP_VERSION};
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// Runtime options for launching DevCraft's MCP server (stdio or Streamable HTTP).
 #[derive(Debug, Clone, Default)]
@@ -64,16 +64,21 @@ impl DevCraftHost {
         }
     }
 
-    fn check_path_arg(&self, args: &Value, key: &str, write: bool) -> Result<(), String> {
+    fn check_path_str(&self, raw: &str, write: bool) -> Result<PathBuf, String> {
+        if self.confinement.0.is_none() {
+            return Ok(PathBuf::from(raw));
+        }
+        self.confinement.check(raw, write)
+    }
+
+    fn check_workspace_confined(&self) -> Result<(), String> {
         if self.confinement.0.is_none() {
             return Ok(());
         }
-        if let Some(p) = args.get(key).and_then(Value::as_str) {
-            if !p.trim().is_empty() {
-                self.confinement.check(p, write)?;
-            }
-        }
-        Ok(())
+        let ws = workspace_root();
+        self.confinement
+            .check(&ws.to_string_lossy(), false)
+            .map(|_| ())
     }
 
     fn legacy_effect(name: &str) -> ToolEffect {
@@ -84,7 +89,16 @@ impl DevCraftHost {
             | mcp_app::TOOL_NAME => ToolEffect::ReadOnly,
             "devcraft_checkpoint_worktree"
             | "devcraft_sandbox_run"
-            | "devcraft_restart_service" => ToolEffect::Files,
+            | "devcraft_restart_service"
+            | "devcraft_restart"
+            | "devcraft_nssm_control"
+            | "devcraft_nssm_install"
+            | "devcraft_nssm_edit"
+            | "devcraft_nssm_remove"
+            | "devcraft_craft_start"
+            | "devcraft_craft_smoke"
+            | "devcraft_kill_stale_processes"
+            | "devcraft_export" => ToolEffect::Files,
             other if tool_read_only(other) => ToolEffect::ReadOnly,
             other
                 if other.contains("delete")
@@ -109,13 +123,16 @@ impl DevCraftHost {
     }
 
     fn run_tool(&mut self, name: &str, args: &Value) -> Result<Value, String> {
+        self.pre_call_check(name, args)?;
         let result = match name {
             "devcraft_audit_fleet" => {
-                self.check_path_arg(args, "root", false)?;
                 let root_str = args.get("root").and_then(Value::as_str);
                 let target = match root_str {
-                    Some(r) if r != ".." && !r.is_empty() => PathBuf::from(r),
-                    _ => workspace_root(),
+                    Some(r) if r != ".." && !r.is_empty() => self.check_path_str(r, false)?,
+                    _ => {
+                        let ws = workspace_root();
+                        self.check_path_str(&ws.to_string_lossy(), false)?
+                    }
                 };
                 Ok(json!(FleetScanner::scan_workspace(&target)))
             }
@@ -128,52 +145,68 @@ impl DevCraftHost {
                     .get("description")
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                let files: Vec<PathBuf> = args
+                let raw_files: Vec<&str> = args
                     .get("files")
                     .and_then(Value::as_array)
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(Value::as_str)
-                            .map(PathBuf::from)
-                            .collect()
-                    })
+                    .map(|arr| arr.iter().filter_map(Value::as_str).collect())
                     .unwrap_or_default();
-                if self.confinement.0.is_some() {
-                    for f in &files {
-                        self.confinement.check(&f.to_string_lossy(), false)?;
-                    }
+                let mut files = Vec::with_capacity(raw_files.len());
+                for f in raw_files {
+                    files.push(self.check_path_str(f, false)?);
                 }
-                BackupEngine::create_snapshot(Path::new("."), &files, tag, desc)
-                    .map(|rec| json!(rec))
+                let base = self.check_path_str(".", false)?;
+                BackupEngine::create_snapshot(&base, &files, tag, desc).map(|rec| json!(rec))
             }
-            "devcraft_audit_ports" => Ok(json!(PortSentinel::audit_ports(&workspace_root()))),
+            "devcraft_audit_ports" => {
+                let ws = workspace_root();
+                let target = self.check_path_str(&ws.to_string_lossy(), false)?;
+                Ok(json!(PortSentinel::audit_ports(&target)))
+            }
             "devcraft_sandbox_run" => {
-                self.check_path_arg(args, "repo", false)?;
+                let confirmed = matches!(args.get("confirm"), Some(Value::Bool(true)))
+                    || args
+                        .get("confirm")
+                        .and_then(Value::as_str)
+                        .is_some_and(|s| s.eq_ignore_ascii_case("true"));
+                if !confirmed {
+                    return Err("confirm=true is required to run a sandbox command".into());
+                }
                 let repo_str = args.get("repo").and_then(Value::as_str).unwrap_or(".");
+                let repo_path = self.check_path_str(repo_str, false)?;
                 let cmd = args
                     .get("command")
                     .and_then(Value::as_str)
                     .unwrap_or("cargo check");
                 let image = args.get("image").and_then(Value::as_str);
-                ContainerSandbox::execute(Path::new(repo_str), image, cmd).map(|res| json!(res))
+                ContainerSandbox::execute(&repo_path, image, cmd).map(|res| json!(res))
             }
             "devcraft_restart_service" => {
                 let sname = args
                     .get("service_name")
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                let port = args
-                    .get("expected_port")
-                    .and_then(Value::as_u64)
-                    .map(|p| p as u16);
+                let port = match args.get("expected_port") {
+                    None | Some(Value::Null) => None,
+                    Some(v) => {
+                        let raw = v.as_u64().ok_or_else(|| {
+                            "expected_port must be an integer 1..=65535".to_string()
+                        })?;
+                        let p = u16::try_from(raw)
+                            .ok()
+                            .filter(|&p| p > 0)
+                            .ok_or_else(|| format!("expected_port {raw} out of range 1..=65535"))?;
+                        Some(p)
+                    }
+                };
                 Ok(json!(ServiceSentinel::restart_service_safely(sname, port)))
             }
             "devcraft_discover_tools" => {
+                let ws = workspace_root();
+                let target = self.check_path_str(&ws.to_string_lossy(), false)?;
                 let q = args.get("query").and_then(Value::as_str);
-                Ok(json!(MetaMcpDepot::discover_servers(&workspace_root(), q)))
+                Ok(json!(MetaMcpDepot::discover_servers(&target, q)))
             }
             other => {
-                self.check_path_arg(args, "path", false)?;
                 let mut pit = open_cockpit()?;
                 pit.call(other, args)
             }
@@ -210,11 +243,12 @@ pub fn annotated_tools() -> Vec<Value> {
         }),
         json!({
             "name": "devcraft_sandbox_run",
-            "description": "Run a command in Docker or a local subprocess.",
+            "description": "Run a command in Docker or a local subprocess. Requires confirm=true.",
             "inputSchema": { "type": "object", "properties": {
                 "repo": { "type": "string" },
                 "command": { "type": "string" },
-                "image": { "type": "string" }
+                "image": { "type": "string" },
+                "confirm": { "type": "boolean", "description": "true to execute the command" }
             }, "required": ["repo", "command"] }
         }),
         json!({
@@ -265,10 +299,11 @@ impl ToolHost for DevCraftHost {
     fn instructions(&self) -> Option<String> {
         Some(
             "DevCraft sovereign fleet cockpit. Start with devcraft_status or devcraft_board \
-             for a workspace overview; use find_commands, describe_command, call_command, and \
-             batch to discover and execute any of the 92 cockpit tools cleanly. Read bundled \
-             SOPs via skill://devcraft-workflow/SKILL.md and skill://devcraft-sops/SKILL.md, \
-             or open the interactive SEP-1865 UI with devcraft_dashboard."
+             for a workspace overview. Meta-tools find_commands, describe_command, call_command, \
+             and batch are callable by name in both full and --compact modes to search, inspect, \
+             and pipeline any of the 92 cockpit tools cleanly. Read bundled SOPs via \
+             skill://devcraft-workflow/SKILL.md and skill://devcraft-sops/SKILL.md, or open \
+             the interactive SEP-1865 UI with devcraft_dashboard."
                 .into(),
         )
     }
@@ -287,6 +322,63 @@ impl ToolHost for DevCraftHost {
             "devcraft_claim",
             "devcraft_release",
         ]
+    }
+
+    fn pre_call_check(&self, name: &str, args: &Value) -> Result<(), String> {
+        if self.confinement.0.is_none() {
+            return Ok(());
+        }
+        match name {
+            "devcraft_audit_fleet" => match args.get("root").and_then(Value::as_str) {
+                Some(r) if r != ".." && !r.is_empty() => self.check_path_str(r, false).map(|_| ()),
+                _ => self.check_workspace_confined(),
+            },
+            "devcraft_checkpoint_worktree" => {
+                self.check_path_str(".", false)?;
+                if let Some(arr) = args.get("files").and_then(Value::as_array) {
+                    for f in arr.iter().filter_map(Value::as_str) {
+                        self.check_path_str(f, false)?;
+                    }
+                }
+                Ok(())
+            }
+            "devcraft_sandbox_run" => {
+                let repo_str = args.get("repo").and_then(Value::as_str).unwrap_or(".");
+                self.check_path_str(repo_str, false).map(|_| ())
+            }
+            "devcraft_audit_ports" | "devcraft_discover_tools" => self.check_workspace_confined(),
+            _ => {
+                if let Some(p) = args.get("path").and_then(Value::as_str) {
+                    let trimmed = p.trim();
+                    if !trimmed.is_empty()
+                        && !trimmed.starts_with("http://")
+                        && !trimmed.starts_with("https://")
+                    {
+                        self.check_path_str(trimmed, false)?;
+                    }
+                }
+                self.check_workspace_confined()
+            }
+        }
+    }
+
+    fn is_local_only(&self, name: &str) -> bool {
+        matches!(
+            name,
+            mcp_app::TOOL_NAME
+                | "devcraft_audit_fleet"
+                | "devcraft_checkpoint_worktree"
+                | "devcraft_audit_ports"
+                | "devcraft_sandbox_run"
+                | "devcraft_restart_service"
+                | "devcraft_discover_tools"
+        )
+    }
+
+    fn is_dynamic_resource(&self, uri: &str) -> bool {
+        !uri.starts_with("skill://")
+            && !uri.starts_with("ui://")
+            && !uri.starts_with("devcraft://skill/")
     }
 
     fn call(&mut self, name: &str, args: &Value) -> Result<Value, String> {
@@ -538,9 +630,13 @@ pub fn run_mcp(cfg: McpRunConfig) -> Result<(), String> {
         Confinement::unrestricted()
     };
 
-    let compact = cfg.compact || (env_truthy("DEVCRAFT_MCP_COMPACT") && !cfg.all_tools);
-    let all_tools = cfg.all_tools || env_truthy("DEVCRAFT_MCP_ALL_TOOLS");
-    let tool_mode = if compact && !all_tools {
+    let tool_mode = if cfg.all_tools {
+        ToolMode::All
+    } else if cfg.compact {
+        ToolMode::Core
+    } else if env_truthy("DEVCRAFT_MCP_ALL_TOOLS") {
+        ToolMode::All
+    } else if env_truthy("DEVCRAFT_MCP_COMPACT") {
         ToolMode::Core
     } else {
         ToolMode::All
@@ -550,7 +646,7 @@ pub fn run_mcp(cfg: McpRunConfig) -> Result<(), String> {
         param_check: cfg.param_check,
         tool_mode,
         structured_content: cfg.structured,
-        compact_json: compact,
+        compact_json: tool_mode == ToolMode::Core,
         expose_meta_tools: false,
         strict_request_ids: false,
     };
@@ -724,5 +820,85 @@ mod tests {
             .drain_notifications()
             .iter()
             .any(|n| n["method"] == "notifications/progress"));
+    }
+
+    #[test]
+    fn sandbox_requires_confirm_port_checked_and_typed_schemas_pass_strict_validation() {
+        let mut srv = Server::new(
+            DevCraftHost::new(Confinement::unrestricted()),
+            ServerOptions {
+                param_check: ParamCheck::Strict,
+                ..ServerOptions::default()
+            },
+        );
+
+        // devcraft_sandbox_run MUST refuse without confirm: true
+        let unconfirmed = srv
+            .handle_line(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"devcraft_sandbox_run","arguments":{"repo":".","command":"echo hi"}}}"#)
+            .unwrap();
+        assert_eq!(unconfirmed["result"]["isError"], true);
+        assert!(unconfirmed["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("confirm=true"));
+
+        // expected_port > 65535 MUST fail instead of truncating via `as u16`
+        let bad_port = srv
+            .handle_line(r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"devcraft_restart_service","arguments":{"service_name":"demo","expected_port":70000}}}"#)
+            .unwrap();
+        assert_eq!(bad_port["result"]["isError"], true);
+        assert!(bad_port["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("out of range"));
+
+        // Typed cockpit schemas (boolean/integer/object) validate cleanly under ParamCheck::Strict
+        let all = annotated_tools();
+        let todo_list = all
+            .iter()
+            .find(|t| t["name"] == "devcraft_todo_list")
+            .unwrap();
+        assert_eq!(
+            todo_list["inputSchema"]["properties"]["show_done"]["type"],
+            "boolean"
+        );
+        let recent = all.iter().find(|t| t["name"] == "devcraft_recent").unwrap();
+        assert_eq!(
+            recent["inputSchema"]["properties"]["hours"]["type"],
+            "integer"
+        );
+        let setup_set = all
+            .iter()
+            .find(|t| t["name"] == "devcraft_setup_set")
+            .unwrap();
+        assert!(setup_set["inputSchema"]["properties"]["ide_tiers"]["anyOf"].is_array());
+        let nssm_rm = all
+            .iter()
+            .find(|t| t["name"] == "devcraft_nssm_remove")
+            .unwrap();
+        assert_eq!(
+            nssm_rm["inputSchema"]["properties"]["confirm"]["type"],
+            "string"
+        );
+
+        // Local-only and dynamic resource boundaries
+        let host = DevCraftHost::new(Confinement::unrestricted());
+        assert!(host.is_local_only(mcp_app::TOOL_NAME));
+        assert!(host.is_local_only("devcraft_sandbox_run"));
+        assert!(!host.is_local_only("devcraft_status"));
+        assert!(!host.is_dynamic_resource("devcraft://skill/devcraft-workflow"));
+        assert!(!host.is_dynamic_resource("skill://devcraft-workflow/SKILL.md"));
+        assert!(host.is_dynamic_resource("devcraft://status"));
+
+        // External side-effect tools carry openWorldHint: true
+        for name in [
+            "devcraft_nssm_control",
+            "devcraft_craft_start",
+            "devcraft_craft_smoke",
+            "devcraft_kill_stale_processes",
+        ] {
+            let t = all.iter().find(|t| t["name"] == name).unwrap();
+            assert_eq!(t["annotations"]["openWorldHint"], true, "for {name}");
+        }
     }
 }
