@@ -3,18 +3,19 @@
 //! Follows the MCP 2026-07-28 standard: stdout is 100% JSON-RPC, diagnostics go to stderr.
 
 use clap::{Parser, Subcommand};
-use devcraft_core::cockpit::{tool_specs, Cockpit};
+use craft_biz::mcp::ParamCheck;
+use craft_biz::mcp_setup::{run_setup, ClientKind, ServerEntry, SetupOptions};
+use devcraft_core::cockpit::Cockpit;
 use devcraft_core::{
     backup::BackupEngine, fleet::FleetScanner, meta::MetaMcpDepot, ports::PortSentinel,
-    resolve_workspace_root, sandbox::ContainerSandbox, services::ServiceSentinel, skills,
-    DevCraftStatus, APP_VERSION,
+    resolve_workspace_root, skills, DevCraftStatus, APP_VERSION,
 };
 use serde_json::{json, Value};
-use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 mod mcp_app;
+mod mcp_host;
 mod mobile;
 mod serve;
 
@@ -33,12 +34,67 @@ fn workspace_root() -> PathBuf {
 struct Cli {
     #[command(subcommand)]
     command: Option<Commands>,
-    /// Run as MCP 2026-07-28 stdio server
+    /// Run as MCP 2026-07-28 stdio server (legacy flag; equivalent to `devcraft-mcp mcp`)
     #[arg(long)]
     mcp: bool,
+    /// Compact Core tool mode (11 core tools + find_commands/call_command/batch; cuts token cost)
+    #[arg(long, global = true)]
+    compact: bool,
+    /// List all 92 tools explicitly (overrides DEVCRAFT_MCP_COMPACT)
+    #[arg(long, global = true)]
+    all_tools: bool,
+    /// Include structuredContent on every tool reply (for programmatic clients)
+    #[arg(long, global = true)]
+    structured: bool,
+    /// Argument validation level: off (default), warn, or strict
+    #[arg(long, global = true, default_value = "off")]
+    param_check: String,
+    /// Allow MCP file tools to reach DIR (repeatable)
+    #[arg(long = "allow-path", global = true)]
+    allow_paths: Vec<PathBuf>,
+    /// Fail at startup if no usable --allow-path is given
+    #[arg(long, global = true)]
+    require_allow_path: bool,
+    /// Force headless in-process execution (never bridge to a running DevCraft GUI)
+    #[arg(long, global = true)]
+    headless: bool,
+    /// Bridge MCP calls to a running DevCraft GUI control port (e.g. 127.0.0.1:11259)
+    #[arg(long, global = true)]
+    connect: Option<String>,
+    /// Serve MCP Streamable HTTP on loopback HOST:PORT (e.g. 127.0.0.1:8765)
+    #[arg(long, global = true)]
+    http: Option<String>,
+    /// Write Streamable HTTP {url, token, pid} metadata JSON to PATH (required for generated tokens)
+    #[arg(long, global = true)]
+    http_info_file: Option<PathBuf>,
+    /// Read explicit Streamable HTTP Bearer token from PATH (or set DEVCRAFT_MCP_TOKEN)
+    #[arg(long, global = true)]
+    http_token_file: Option<PathBuf>,
     /// Override the fleet workspace root (default: DEVCRAFT_ROOT, ancestor walk, or the working directory)
     #[arg(long, global = true)]
     root: Option<PathBuf>,
+}
+
+#[derive(Subcommand)]
+enum McpAction {
+    /// Atomically configure installed AI clients (Antigravity, Claude, Cursor, OpenCode, Codex, ...)
+    Setup {
+        /// Preview changes without writing any client config file
+        #[arg(long)]
+        dry_run: bool,
+        /// Target only one client (antigravity, claude-desktop, claude-code, cursor, opencode, codex, gemini, windsurf, vscode, copilot, zed)
+        #[arg(long)]
+        client: Option<String>,
+        /// Overwrite existing custom entries
+        #[arg(long)]
+        force: bool,
+        /// Remove managed DevCraft entries instead of adding them
+        #[arg(long)]
+        remove: bool,
+        /// Also add a `devcraft-live` entry that bridges to a running GUI on --connect PORT
+        #[arg(long)]
+        live: Option<u16>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -59,6 +115,11 @@ enum SkillAction {
 #[derive(Subcommand)]
 #[allow(clippy::large_enum_variant)]
 enum Commands {
+    /// Run MCP server (stdio or --http) or `mcp setup` to configure AI clients
+    Mcp {
+        #[command(subcommand)]
+        action: Option<McpAction>,
+    },
     /// Check DevCraft status and active subsystems
     Status,
     /// Audit fleet workspace repos and git health
@@ -152,28 +213,88 @@ enum Commands {
     },
 }
 
-/// Newest MCP revision this server speaks.
-const PROTOCOL_VERSION: &str = "2026-07-28";
-/// Revisions this server can answer in. On `initialize` the client's requested version is
-/// echoed when listed, else [`PROTOCOL_VERSION`] (MCP version negotiation, as in craft-biz).
-/// Claude Desktop rejected a fixed 2026-07-28 reply ("protocol version is not supported").
-const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &[
-    PROTOCOL_VERSION,
-    "2025-11-25",
-    "2025-06-18",
-    "2025-03-26",
-    "2024-11-05",
-];
+fn build_mcp_config(cli: &Cli) -> Result<mcp_host::McpRunConfig, String> {
+    let param_check = ParamCheck::parse(&cli.param_check)?;
+    Ok(mcp_host::McpRunConfig {
+        compact: cli.compact,
+        all_tools: cli.all_tools,
+        structured: cli.structured,
+        param_check,
+        allow_paths: cli.allow_paths.clone(),
+        require_allow_path: cli.require_allow_path,
+        headless: cli.headless,
+        connect: cli.connect.clone(),
+        control_token: None,
+        http_bind: cli.http.clone(),
+        http_info_file: cli.http_info_file.clone(),
+        http_token_file: cli.http_token_file.clone(),
+    })
+}
 
-fn negotiate_protocol(params: Option<&Value>) -> &'static str {
-    let asked = params
-        .and_then(|p| p.get("protocolVersion"))
-        .and_then(Value::as_str);
-    SUPPORTED_PROTOCOL_VERSIONS
-        .iter()
-        .copied()
-        .find(|v| Some(*v) == asked)
-        .unwrap_or(PROTOCOL_VERSION)
+fn run_mcp_setup(
+    dry_run: bool,
+    client: Option<String>,
+    force: bool,
+    remove: bool,
+    live: Option<u16>,
+    compact: bool,
+) -> Result<(), String> {
+    let filter = match client {
+        Some(ref c) => Some(ClientKind::parse(c)?),
+        None => None,
+    };
+    let exe = std::env::current_exe()
+        .map(|p| craft_biz::confine::plain(p).display().to_string())
+        .unwrap_or_else(|_| "devcraft-mcp".to_string());
+    let mut args = vec!["--mcp".to_string()];
+    if compact {
+        args.push("--compact".to_string());
+    }
+    let mut entries = vec![ServerEntry {
+        server_name: "devcraft".to_string(),
+        command: exe.clone(),
+        args,
+    }];
+    if let Some(port) = live {
+        entries.push(ServerEntry {
+            server_name: "devcraft-live".to_string(),
+            command: exe,
+            args: vec![
+                "--mcp".to_string(),
+                "--connect".to_string(),
+                format!("127.0.0.1:{port}"),
+            ],
+        });
+    }
+    let opts = SetupOptions {
+        dry_run,
+        force,
+        remove,
+    };
+    let mut report = Vec::new();
+    for entry in &entries {
+        for res in run_setup(entry, filter, &opts) {
+            match res {
+                Ok(out) => report.push(json!({
+                    "server": entry.server_name,
+                    "client": out.client,
+                    "config_path": out.config_path,
+                    "action": out.action,
+                    "detail": out.detail,
+                })),
+                Err(err) => report.push(json!({
+                    "server": entry.server_name,
+                    "error": err,
+                })),
+            }
+        }
+    }
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&json!({ "dry_run": dry_run, "results": report }))
+            .unwrap_or_default()
+    );
+    Ok(())
 }
 
 fn main() {
@@ -182,12 +303,38 @@ fn main() {
         let _ = ROOT_OVERRIDE.set(root);
     }
 
-    if cli.mcp {
-        run_mcp_server();
-        return;
+    if cli.mcp || cli.http.is_some() {
+        match build_mcp_config(&cli).and_then(mcp_host::run_mcp) {
+            Ok(()) => return,
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
     }
 
     match cli.command {
+        Some(Commands::Mcp {
+            action:
+                Some(McpAction::Setup {
+                    dry_run,
+                    client,
+                    force,
+                    remove,
+                    live,
+                }),
+        }) => {
+            if let Err(e) = run_mcp_setup(dry_run, client, force, remove, live, cli.compact) {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+        Some(Commands::Mcp { action: None }) => {
+            if let Err(e) = build_mcp_config(&cli).and_then(mcp_host::run_mcp) {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
         Some(Commands::Status) => {
             let status = DevCraftStatus::default();
             println!(
@@ -345,212 +492,9 @@ fn main() {
     }
 }
 
-fn run_mcp_server() {
-    eprintln!("DevCraft FastMCP Server starting (MCP 2026-07-28 protocol)...");
-    let stdin = std::io::stdin();
-    let stdout = std::io::stdout();
-    let mut out = stdout.lock();
-
-    for line in stdin.lock().lines() {
-        let line = match line {
-            Ok(l) => l,
-            Err(_) => break,
-        };
-
-        if line.trim().is_empty() {
-            continue;
-        }
-
-        let req: Value = match serde_json::from_str(&line) {
-            Ok(v) => v,
-            Err(e) => {
-                let err = json!({
-                    "jsonrpc": "2.0",
-                    "id": Value::Null,
-                    "error": { "code": -32700, "message": format!("Parse error: {}", e) }
-                });
-                let _ = writeln!(out, "{}", err);
-                let _ = out.flush();
-                continue;
-            }
-        };
-
-        let id = req.get("id").cloned().unwrap_or(Value::Null);
-        let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("");
-
-        let resp = match method {
-            "initialize" => {
-                json!({
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "result": {
-                        "protocolVersion": negotiate_protocol(req.get("params")),
-                        "serverInfo": {
-                            "name": "devcraft-mcp",
-                            "version": APP_VERSION
-                        },
-                        "capabilities": {
-                            "tools": {},
-                            "resources": { "listChanged": false }
-                        }
-                    }
-                })
-            }
-            "notifications/initialized" => continue,
-            "resources/list" => {
-                let mut list = skills::resources_list();
-                if let Some(arr) = list.get_mut("resources").and_then(Value::as_array_mut) {
-                    arr.push(mcp_app::resource_entry());
-                }
-                json!({
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "result": list
-                })
-            }
-            "resources/read" => {
-                let uri = req
-                    .get("params")
-                    .and_then(|params| params.get("uri"))
-                    .and_then(|uri| uri.as_str())
-                    .unwrap_or("");
-                if uri == mcp_app::APP_URI {
-                    json!({"jsonrpc": "2.0", "id": id, "result": mcp_app::resource_read()})
-                } else {
-                    match skills::resource_read(uri) {
-                        Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
-                        Err((code, message)) => json!({
-                            "jsonrpc": "2.0",
-                            "id": id,
-                            "error": { "code": code, "message": message }
-                        }),
-                    }
-                }
-            }
-            "tools/list" => {
-                json!({
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "result": {
-                        "tools": listed_tools()
-                    }
-                })
-            }
-            "tools/call" => {
-                let params = req.get("params").cloned().unwrap_or(json!({}));
-                let name = params.get("name").and_then(|n| n.as_str()).unwrap_or("");
-                let args = params.get("arguments").cloned().unwrap_or(json!({}));
-
-                if name == mcp_app::TOOL_NAME {
-                    let result = match open_cockpit() {
-                        Ok(mut pit) => mcp_app::call_dashboard(&mut pit, &args),
-                        Err(e) => json!({
-                            "content": [{ "type": "text", "text": format!("DevCraft error: {e}") }],
-                            "isError": true
-                        }),
-                    };
-                    json!({
-                        "jsonrpc": "2.0",
-                        "id": id,
-                        "result": result
-                    })
-                } else {
-                    let result_value = match name {
-                        "devcraft_audit_fleet" => {
-                            let root_str =
-                                args.get("root").and_then(|r| r.as_str()).unwrap_or("..");
-                            let rep = FleetScanner::scan_workspace(Path::new(root_str));
-                            json!(rep)
-                        }
-                        "devcraft_checkpoint_worktree" => {
-                            let tag = args
-                                .get("tag")
-                                .and_then(|t| t.as_str())
-                                .unwrap_or("agent-checkpoint");
-                            let desc = args
-                                .get("description")
-                                .and_then(|d| d.as_str())
-                                .unwrap_or("");
-                            let files: Vec<PathBuf> = args
-                                .get("files")
-                                .and_then(|f| f.as_array())
-                                .map(|arr| {
-                                    arr.iter()
-                                        .filter_map(|v| v.as_str())
-                                        .map(PathBuf::from)
-                                        .collect()
-                                })
-                                .unwrap_or_default();
-                            match BackupEngine::create_snapshot(Path::new("."), &files, tag, desc) {
-                                Ok(rec) => json!(rec),
-                                Err(e) => json!({ "error": e }),
-                            }
-                        }
-                        "devcraft_audit_ports" => {
-                            let rep = PortSentinel::audit_ports(Path::new(".."));
-                            json!(rep)
-                        }
-                        "devcraft_sandbox_run" => {
-                            let repo_str = args.get("repo").and_then(|r| r.as_str()).unwrap_or(".");
-                            let cmd = args
-                                .get("command")
-                                .and_then(|c| c.as_str())
-                                .unwrap_or("cargo check");
-                            let image = args.get("image").and_then(|i| i.as_str());
-                            match ContainerSandbox::execute(Path::new(repo_str), image, cmd) {
-                                Ok(res) => json!(res),
-                                Err(e) => json!({ "error": e }),
-                            }
-                        }
-                        "devcraft_restart_service" => {
-                            let sname = args
-                                .get("service_name")
-                                .and_then(|s| s.as_str())
-                                .unwrap_or("");
-                            let port = args
-                                .get("expected_port")
-                                .and_then(|p| p.as_u64())
-                                .map(|p| p as u16);
-                            let res = ServiceSentinel::restart_service_safely(sname, port);
-                            json!(res)
-                        }
-                        "devcraft_discover_tools" => {
-                            let q = args.get("query").and_then(|s| s.as_str());
-                            let servers = MetaMcpDepot::discover_servers(Path::new(".."), q);
-                            json!(servers)
-                        }
-                        other => match run_cockpit(other, &args) {
-                            Ok(v) => v,
-                            Err(e) => json!({ "error": e }),
-                        },
-                    };
-
-                    json!({
-                        "jsonrpc": "2.0",
-                        "id": id,
-                        "result": {
-                            "content": [
-                                {
-                                    "type": "text",
-                                    "text": serde_json::to_string_pretty(&result_value).unwrap_or_default()
-                                }
-                            ]
-                        }
-                    })
-                }
-            }
-            _ => {
-                json!({
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "error": { "code": -32601, "message": format!("Method not found: {}", method) }
-                })
-            }
-        };
-
-        let _ = writeln!(out, "{}", resp);
-        let _ = out.flush();
-    }
+#[cfg(test)]
+fn listed_tools() -> Vec<Value> {
+    mcp_host::annotated_tools()
 }
 
 fn export_skills(dest: &Path, force: bool) -> Result<Vec<PathBuf>, String> {
@@ -569,62 +513,6 @@ fn export_skills(dest: &Path, force: bool) -> Result<Vec<PathBuf>, String> {
         written.push(target);
     }
     Ok(written)
-}
-
-fn listed_tools() -> Vec<Value> {
-    let mut tools = vec![
-        json!({
-            "name": "devcraft_audit_fleet",
-            "description": "Audit workspace repositories, git status, and AGENTS.md.",
-            "inputSchema": { "type": "object", "properties": { "root": { "type": "string" } } }
-        }),
-        json!({
-            "name": "devcraft_checkpoint_worktree",
-            "description": "Snapshot files into the time-machine ledger.",
-            "inputSchema": { "type": "object", "properties": {
-                "tag": { "type": "string" },
-                "description": { "type": "string" },
-                "files": { "type": "array", "items": { "type": "string" } }
-            }, "required": ["tag", "description", "files"] }
-        }),
-        json!({
-            "name": "devcraft_audit_ports",
-            "description": "Audit reserved ports against listeners.",
-            "inputSchema": { "type": "object", "properties": {} }
-        }),
-        json!({
-            "name": "devcraft_sandbox_run",
-            "description": "Run a command in Docker or a local subprocess.",
-            "inputSchema": { "type": "object", "properties": {
-                "repo": { "type": "string" },
-                "command": { "type": "string" },
-                "image": { "type": "string" }
-            }, "required": ["repo", "command"] }
-        }),
-        json!({
-            "name": "devcraft_restart_service",
-            "description": "Restart a Windows service with sc.exe.",
-            "inputSchema": { "type": "object", "properties": {
-                "service_name": { "type": "string" },
-                "expected_port": { "type": "integer" }
-            }, "required": ["service_name"] }
-        }),
-        json!({
-            "name": "devcraft_discover_tools",
-            "description": "Find MCP servers in the workspace by keyword.",
-            "inputSchema": { "type": "object", "properties": { "query": { "type": "string" } } }
-        }),
-    ];
-    tools.push(mcp_app::tool_spec());
-    // `devcraft_sandbox_run` exists both as a legacy tool above and as a cockpit
-    // spec. A name may be listed once; the legacy entry keeps answering the call.
-    for spec in tool_specs() {
-        let taken = tools.iter().any(|tool| tool["name"] == spec["name"]);
-        if !taken {
-            tools.push(spec);
-        }
-    }
-    tools
 }
 
 /// Merge every `--args` (`key=value` or a JSON object) over the flag
@@ -787,20 +675,31 @@ fn run_cockpit(name: &str, args: &Value) -> Result<Value, String> {
 mod tests {
     #[test]
     fn initialize_echoes_a_supported_client_version() {
-        let p = |v: &str| serde_json::json!({ "protocolVersion": v });
-        assert_eq!(
-            super::negotiate_protocol(Some(&p("2024-11-05"))),
-            "2024-11-05"
+        let mut srv = craft_biz::mcp::Server::new(
+            mcp_host::DevCraftHost::new(craft_biz::confine::Confinement::unrestricted()),
+            craft_biz::mcp::ServerOptions::default(),
         );
+        let init = |srv: &mut craft_biz::mcp::Server<mcp_host::DevCraftHost>, v: Option<&str>| {
+            let params = match v {
+                Some(ver) => serde_json::json!({ "protocolVersion": ver }),
+                None => serde_json::json!({}),
+            };
+            let line = serde_json::json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": params
+            })
+            .to_string();
+            srv.handle_line(&line).unwrap()["result"]["protocolVersion"].clone()
+        };
+        assert_eq!(init(&mut srv, Some("2024-11-05")), "2024-11-05");
+        assert_eq!(init(&mut srv, Some("2025-06-18")), "2025-06-18");
         assert_eq!(
-            super::negotiate_protocol(Some(&p("2025-06-18"))),
-            "2025-06-18"
+            init(&mut srv, Some("1999-01-01")),
+            craft_biz::mcp::PROTOCOL_VERSION
         );
-        assert_eq!(
-            super::negotiate_protocol(Some(&p("1999-01-01"))),
-            super::PROTOCOL_VERSION
-        );
-        assert_eq!(super::negotiate_protocol(None), super::PROTOCOL_VERSION);
+        assert_eq!(init(&mut srv, None), craft_biz::mcp::PROTOCOL_VERSION);
     }
 
     use super::*;
