@@ -1,4 +1,6 @@
 //! DevCraft window: fleet board on the shared craft shell.
+// No console window beside the app. Debug builds keep it for messages.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -5880,8 +5882,7 @@ fn main() -> std::process::ExitCode {
     let mut application = match DevApp::open() {
         Ok(app) => app,
         Err(e) => {
-            eprintln!("cannot open cockpit: {e}");
-            return ExitCode::FAILURE;
+            return start_failed(&format!("cannot open cockpit: {e}"), args.smoke);
         }
     };
     if let Some(skin) = args.skin.as_deref().and_then(shell::skin_by_name) {
@@ -5902,11 +5903,22 @@ fn main() -> std::process::ExitCode {
     }
     match sh.run(args.size) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("{e}");
-            ExitCode::FAILURE
-        }
+        Err(e) => start_failed(&e, false),
     }
+}
+
+/// Say why the window did not open. The release build has no console, so from
+/// the Start menu a printed message would be lost: show it.
+fn start_failed(reason: &str, unattended: bool) -> std::process::ExitCode {
+    eprintln!("{reason}");
+    if cfg!(all(windows, not(debug_assertions))) && !unattended {
+        rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title("DevCraft")
+            .set_description(reason)
+            .show();
+    }
+    std::process::ExitCode::FAILURE
 }
 
 fn yes_no(flag: bool) -> String {

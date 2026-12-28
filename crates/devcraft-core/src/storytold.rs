@@ -3,6 +3,7 @@
 
 use crate::agents::mcp_matrix::{self, Client, ServerEntry};
 use crate::agents::AgentPaths;
+use crate::quiet::NoWindow;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -216,6 +217,7 @@ pub fn open(name: &str) -> Result<(), String> {
         .ok_or_else(|| format!("{name} is not a known craft app"))?;
     let exe = exe_in(&bases(), known.name).ok_or_else(|| format!("{name} is not installed"))?;
     Command::new(&exe)
+        .no_window()
         .current_dir(exe.parent().unwrap_or(Path::new(".")))
         .stdin(Stdio::null())
         .stdout(Stdio::null())

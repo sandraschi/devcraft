@@ -24,6 +24,7 @@
 //! `GET /api/health`, the PWA manifest and the icons stay public.
 
 use devcraft_core::cockpit::Cockpit;
+use devcraft_core::quiet::NoWindow;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -156,6 +157,7 @@ fn load_allow(root: &Path) -> Vec<String> {
 /// Tailscale IPv4 from `tailscale ip -4`, empty when Tailscale is down.
 fn tailscale_ip() -> String {
     let output = std::process::Command::new("tailscale")
+        .no_window()
         .arg("ip")
         .arg("-4")
         .output();

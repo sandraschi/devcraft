@@ -733,6 +733,7 @@ pub fn pids_of(image: &str) -> Vec<u32> {
     }
     #[cfg(not(windows))]
     {
+        // visible: not a Windows program, there is no console to hide.
         let mut command = Command::new("pgrep");
         command
             .args(["-x", image])

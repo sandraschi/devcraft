@@ -2,6 +2,7 @@
 //! MagpieCraft indexes the files and reads Plex, Jellyfin, Calibre and Immich;
 //! DevCraft has no client for any of them and changes nothing.
 
+use crate::quiet::NoWindow;
 use serde::Serialize;
 use serde_json::Value;
 use std::ffi::OsString;
@@ -177,6 +178,7 @@ pub fn search(root: &Path, query: &str) -> Result<Found, String> {
 pub fn open(root: &Path) -> Result<(), String> {
     let exe = program(root, APP)?;
     Command::new(&exe)
+        .no_window()
         .current_dir(exe.parent().unwrap_or(root))
         .stdin(Stdio::null())
         .stdout(Stdio::null())

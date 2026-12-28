@@ -2,6 +2,7 @@
 //! Ollama is the only provider this build calls. A missing model is an error.
 
 use devcraft_core::cockpit::{tool_read_only, tool_specs};
+use devcraft_core::quiet::NoWindow;
 use devcraft_core::skills::{self, PromptPart};
 use egui::{Layout, RichText, ScrollArea, TextEdit, TextWrapMode, Ui};
 use serde_json::{json, Value};
@@ -583,7 +584,8 @@ fn curl(
             .map_err(|err| err.to_string())?;
     }
     let mut cmd = Command::new("curl.exe");
-    cmd.arg("--silent")
+    cmd.no_window()
+        .arg("--silent")
         .arg("--show-error")
         .arg("--connect-timeout")
         .arg("5")

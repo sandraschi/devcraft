@@ -12,6 +12,7 @@ use crate::handover;
 use crate::ops::{self, OpsSnap};
 use crate::ports::{LockFinding, PortAuditReport, PortSentinel};
 use crate::processes;
+use crate::quiet::NoWindow;
 use crate::sandbox::ContainerSandbox;
 use crate::services::ServiceSentinel;
 use crate::setup;
@@ -1252,6 +1253,7 @@ impl Cockpit {
             return Err(format!("{repo} has no start.ps1"));
         }
         let output = Command::new("powershell.exe")
+            .no_window()
             .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
             .arg(&script)
             .arg("-Smoke")
@@ -1294,7 +1296,10 @@ impl Cockpit {
             return Err(format!("{repo} has no Cargo.toml"));
         }
         let mut cmd = Command::new("cargo");
-        cmd.arg("build").arg("--manifest-path").arg(&manifest);
+        cmd.no_window()
+            .arg("build")
+            .arg("--manifest-path")
+            .arg(&manifest);
         if profile == "release" {
             cmd.arg("--release");
         }
@@ -1332,6 +1337,7 @@ impl Cockpit {
         if !script.is_file() {
             return Err(format!("{repo} has no start.ps1"));
         }
+        // visible: the script builds first, its console shows the progress and any error.
         Command::new("powershell.exe")
             .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
             .arg(&script)
@@ -1533,7 +1539,7 @@ impl Cockpit {
             if path.chars().any(|c| c.is_control() || c == '"') {
                 return Err("refused link".into());
             }
-            return match Command::new("explorer").arg(path).spawn() {
+            return match Command::new("explorer").no_window().arg(path).spawn() {
                 Ok(_) => Ok(json!({ "opened": path })),
                 Err(e) => Err(format!("explorer did not start: {e}")),
             };
@@ -1549,6 +1555,7 @@ impl Cockpit {
         }
         // Explorer does not take the `\\?\` prefix that canonicalize adds.
         match Command::new("explorer")
+            .no_window()
             .arg(clean_display_path(&canon))
             .spawn()
         {
@@ -1578,10 +1585,11 @@ impl Cockpit {
         let mut cmd = Command::new(program);
         match ide {
             "cursor" => {
-                cmd.arg(path.as_os_str());
+                cmd.no_window().arg(path.as_os_str());
             }
+            // The other three run in a terminal.
             _ => {
-                cmd.arg(path.as_os_str());
+                cmd.own_console().arg(path.as_os_str());
             }
         }
         match cmd.spawn() {
@@ -1678,7 +1686,7 @@ impl Cockpit {
         if !path.is_dir() {
             return Err(format!("{repo} is not a directory"));
         }
-        match Command::new("explorer").arg(&path).spawn() {
+        match Command::new("explorer").no_window().arg(&path).spawn() {
             Ok(_) => Ok(json!({ "opened": clean_display_path(&path) })),
             Err(e) => Err(format!("explorer did not start: {e}")),
         }
@@ -1690,6 +1698,7 @@ impl Cockpit {
             .iter()
             .map(|bin| {
                 let found = Command::new("where")
+                    .no_window()
                     .arg(bin)
                     .output()
                     .map(|o| o.status.success())
@@ -2507,6 +2516,7 @@ pub fn parse_docker_ps(text: &str) -> Vec<ContainerRow> {
 
 fn probe_docker() -> DockerReport {
     let version = Command::new("docker")
+        .no_window()
         .args(["info", "--format", "{{.ServerVersion}}"])
         .output();
     let Ok(version_out) = version else {
@@ -2530,6 +2540,7 @@ fn probe_docker() -> DockerReport {
         .trim()
         .to_string();
     let ps = Command::new("docker")
+        .no_window()
         .args(["ps", "--format", "{{.Names}}\t{{.Image}}\t{{.Status}}"])
         .output();
     let containers = match ps {
@@ -2561,6 +2572,7 @@ fn probe_docker() -> DockerReport {
 
 fn git(path: &Path, args: &[&str]) -> Option<String> {
     let output = Command::new("git")
+        .no_window()
         .arg("-C")
         .arg(path)
         .args(args)
