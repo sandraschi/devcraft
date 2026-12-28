@@ -31,11 +31,25 @@ impl BackupEngine {
         } else {
             tag.trim()
         };
-        let snapshot_id = format!("{}_{}", timestamp, clean_tag);
-        let snapshot_dir = root_dir
-            .join(".devcraft")
-            .join("snapshots")
-            .join(&snapshot_id);
+        // The tag becomes part of a folder name.
+        if clean_tag.contains("..")
+            || clean_tag
+                .chars()
+                .any(|c| c.is_control() || r#"/\:*?"<>|"#.contains(c))
+        {
+            return Err(format!(
+                "a tag cannot be used as a folder name: {clean_tag}"
+            ));
+        }
+        let ledger = root_dir.join(".devcraft").join("snapshots");
+        let mut snapshot_id = format!("{}_{}", timestamp, clean_tag);
+        // Another one with this tag in the same second.
+        let mut again = 2;
+        while ledger.join(&snapshot_id).exists() {
+            snapshot_id = format!("{timestamp}_{clean_tag}_{again}");
+            again += 1;
+        }
+        let snapshot_dir = ledger.join(&snapshot_id);
 
         if let Err(e) = fs::create_dir_all(&snapshot_dir) {
             return Err(format!(
@@ -56,7 +70,13 @@ impl BackupEngine {
                 None => continue,
             };
 
-            let dest = snapshot_dir.join(&file_name);
+            // Files of the same name from different folders, and `metadata.json`, stay apart.
+            let mut dest = snapshot_dir.join(&file_name);
+            let mut copy = 2;
+            while dest.exists() || file_name.eq_ignore_ascii_case("metadata.json") && copy == 2 {
+                dest = snapshot_dir.join(format!("{copy}-{file_name}"));
+                copy += 1;
+            }
             if let Err(e) = fs::copy(file, &dest) {
                 return Err(format!(
                     "Failed to copy file {:?} to {:?}: {}",

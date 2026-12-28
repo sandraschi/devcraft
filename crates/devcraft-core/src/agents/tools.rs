@@ -117,7 +117,12 @@ fn client_config_path(paths: &AgentPaths, client: super::mcp_matrix::Client) -> 
 /// Run one Agents tool against the agent stores found by `paths`. Each tool
 /// opens only the store it reads, so a missing OpenCode database does not
 /// break an Antigravity or Claude call.
-pub fn call(name: &str, args: &Value, paths: &AgentPaths) -> Result<Value, String> {
+pub fn call(
+    name: &str,
+    args: &Value,
+    paths: &AgentPaths,
+    workspace: &std::path::Path,
+) -> Result<Value, String> {
     match name {
         "devcraft_opencode_sessions" => {
             let conn = store::open_ro(&paths.opencode_db)?;
@@ -296,7 +301,7 @@ pub fn call(name: &str, args: &Value, paths: &AgentPaths) -> Result<Value, Strin
                     ),
                 ),
             ];
-            let registry = registry_names();
+            let registry = registry_names(workspace);
             let mut matrix = super::mcp_matrix::build(clients, &registry);
             if let Some(server) = text(args, "server") {
                 matrix
@@ -393,8 +398,8 @@ fn read_config(path: &std::path::Path) -> String {
 }
 
 /// Load the fleet registry names; a missing registry reads as empty.
-fn registry_names() -> Vec<String> {
-    let path = crate::resolve_workspace_root()
+fn registry_names(workspace: &std::path::Path) -> Vec<String> {
+    let path = workspace
         .join("mcp-central-docs")
         .join("operations")
         .join("fleet-registry.json");
@@ -539,7 +544,13 @@ mod tests {
     fn missing_database_is_an_error_not_a_panic() {
         let paths =
             AgentPaths::from_env(|k: &str| (k == "HOME").then(|| "/nonexistent-home".to_string()));
-        let err = call("devcraft_opencode_sessions", &json!({}), &paths).unwrap_err();
+        let err = call(
+            "devcraft_opencode_sessions",
+            &json!({}),
+            &paths,
+            std::path::Path::new(""),
+        )
+        .unwrap_err();
         assert!(err.starts_with("not found"), "{err}");
     }
 
@@ -580,6 +591,7 @@ mod tests {
             "devcraft_opencode_search",
             &json!({"query": "quokka"}),
             &paths,
+            std::path::Path::new(""),
         )
         .unwrap();
         assert_eq!(out["count"], 1, "{out}");
@@ -587,7 +599,13 @@ mod tests {
         assert_eq!(out["hits"][0]["title"], "Old work");
         assert!(paths.opencode_index().is_file());
         // Two characters cannot use the trigram index: bounded scan, no hit.
-        let short = call("devcraft_opencode_search", &json!({"query": "qu"}), &paths).unwrap();
+        let short = call(
+            "devcraft_opencode_search",
+            &json!({"query": "qu"}),
+            &paths,
+            std::path::Path::new(""),
+        )
+        .unwrap();
         assert_eq!(short["count"], 0, "{short}");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -615,6 +633,7 @@ mod tests {
             "devcraft_opencode_session_update",
             &json!({"id": "s1", "title": "x"}),
             &paths,
+            std::path::Path::new(""),
         )
         .unwrap_err();
         assert!(err.contains("confirm"), "{err}");
@@ -623,6 +642,7 @@ mod tests {
             "devcraft_opencode_session_delete",
             &json!({"id": "s 1", "confirm": true}),
             &paths,
+            std::path::Path::new(""),
         )
         .unwrap_err();
         assert!(err.contains("session id"), "{err}");
@@ -630,20 +650,23 @@ mod tests {
             "devcraft_agy_skill_install",
             &json!({"repo": "ftp://x/y", "confirm": true}),
             &paths,
+            std::path::Path::new(""),
         )
         .unwrap_err();
         assert!(err.contains("https"), "{err}");
         assert!(super::call(
             "devcraft_agy_skill_delete",
             &json!({"name": "../x", "confirm": true}),
-            &paths
+            &paths,
+            std::path::Path::new("")
         )
         .unwrap_err()
         .contains("no such skill"));
         assert!(super::call(
             "devcraft_mcp_copy_server",
             &json!({"server": "a", "from": "nope", "to": "cursor"}),
-            &paths
+            &paths,
+            std::path::Path::new("")
         )
         .unwrap_err()
         .contains("unknown client"));
@@ -670,7 +693,13 @@ mod tests {
             _ => None,
         });
         // Missing stores: overview reads as absent agents, not an error.
-        let over = super::call("devcraft_agents_overview", &json!({}), &paths).unwrap();
+        let over = super::call(
+            "devcraft_agents_overview",
+            &json!({}),
+            &paths,
+            std::path::Path::new(""),
+        )
+        .unwrap();
         assert_eq!(over["days"].as_array().unwrap().len(), 14);
         assert!(over["agents"]
             .as_array()
@@ -679,7 +708,13 @@ mod tests {
             .all(|a| !a["present"].as_bool().unwrap()));
         // No configs: rows come from the real fleet registry, with no
         // findings and no drift.
-        let matrix = super::call("devcraft_mcp_matrix", &json!({}), &paths).unwrap();
+        let matrix = super::call(
+            "devcraft_mcp_matrix",
+            &json!({}),
+            &paths,
+            std::path::Path::new(""),
+        )
+        .unwrap();
         assert_eq!(
             matrix["rows"].as_array().unwrap().len(),
             matrix["servers"].as_array().unwrap().len()
@@ -713,6 +748,7 @@ mod tests {
             "devcraft_mcp_copy_server",
             &json!({"server": "demo", "from": "opencode", "to": "cursor"}),
             &paths,
+            std::path::Path::new(""),
         )
         .unwrap();
         assert_eq!(preview["applied"], false);
@@ -727,7 +763,8 @@ mod tests {
         assert!(super::call(
             "devcraft_mcp_copy_server",
             &json!({"server": "demo", "from": "cursor", "to": "cursor", "confirm": true}),
-            &paths
+            &paths,
+            std::path::Path::new("")
         )
         .is_err());
         // With confirm: backup beside the target, then the write.
@@ -735,6 +772,7 @@ mod tests {
             "devcraft_mcp_copy_server",
             &json!({"server": "demo", "from": "opencode", "to": "cursor", "confirm": true}),
             &paths,
+            std::path::Path::new(""),
         )
         .unwrap();
         assert_eq!(done["applied"], true);
@@ -793,21 +831,46 @@ mod tests {
         });
         // The summaries DB lives under the agy home in the test env.
         std::fs::copy(&db, agy.join("conversation_summaries.db")).unwrap();
-        let listed = super::call("devcraft_agy_conversations", &json!({}), &paths).unwrap();
+        let listed = super::call(
+            "devcraft_agy_conversations",
+            &json!({}),
+            &paths,
+            std::path::Path::new(""),
+        )
+        .unwrap();
         assert_eq!(listed["count"], 1);
         let found = super::call(
             "devcraft_agy_conversations",
             &json!({"query": "quokka"}),
             &paths,
+            std::path::Path::new(""),
         )
         .unwrap();
         assert_eq!(found["count"], 1);
         assert_eq!(found["scope"], "all history (index)");
-        let skills = super::call("devcraft_agy_skills", &json!({}), &paths).unwrap();
+        let skills = super::call(
+            "devcraft_agy_skills",
+            &json!({}),
+            &paths,
+            std::path::Path::new(""),
+        )
+        .unwrap();
         assert_eq!(skills["count"], 1);
-        let body = super::call("devcraft_agy_skills", &json!({"name": "demo"}), &paths).unwrap();
+        let body = super::call(
+            "devcraft_agy_skills",
+            &json!({"name": "demo"}),
+            &paths,
+            std::path::Path::new(""),
+        )
+        .unwrap();
         assert!(body["body"].as_str().unwrap().contains("Demo"));
-        assert!(super::call("devcraft_agy_skills", &json!({"name": "nope"}), &paths).is_err());
+        assert!(super::call(
+            "devcraft_agy_skills",
+            &json!({"name": "nope"}),
+            &paths,
+            std::path::Path::new("")
+        )
+        .is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -847,12 +910,30 @@ mod tests {
             "DEVCRAFT_CLAUDE_HOME" => Some(home_s.clone()),
             _ => None,
         });
-        let listed = super::call("devcraft_claude_sessions", &json!({}), &paths).unwrap();
+        let listed = super::call(
+            "devcraft_claude_sessions",
+            &json!({}),
+            &paths,
+            std::path::Path::new(""),
+        )
+        .unwrap();
         assert_eq!(listed["count"], 1);
         assert_eq!(listed["sessions"][0]["tokens_input"], 10);
-        let one = super::call("devcraft_claude_sessions", &json!({"id": "ses1"}), &paths).unwrap();
+        let one = super::call(
+            "devcraft_claude_sessions",
+            &json!({"id": "ses1"}),
+            &paths,
+            std::path::Path::new(""),
+        )
+        .unwrap();
         assert_eq!(one["lines"].as_array().unwrap().len(), 2);
-        assert!(super::call("devcraft_claude_sessions", &json!({"id": "nope"}), &paths).is_err());
+        assert!(super::call(
+            "devcraft_claude_sessions",
+            &json!({"id": "nope"}),
+            &paths,
+            std::path::Path::new("")
+        )
+        .is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

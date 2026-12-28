@@ -151,7 +151,10 @@ fn model_preview(input: &Path, out: &Path) -> Result<(), String> {
 }
 
 /// The files git tracks with one of these extensions, relative and sorted.
-pub(crate) fn tracked(checkout: &Path, extensions: &[&str]) -> Result<Vec<String>, String> {
+///
+/// # Errors
+/// When git cannot be started or the folder is no checkout.
+pub fn tracked(checkout: &Path, extensions: &[&str]) -> Result<Vec<String>, String> {
     let mut command = Command::new("git");
     command
         .arg("-C")

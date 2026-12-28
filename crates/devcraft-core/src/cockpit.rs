@@ -842,9 +842,12 @@ impl Cockpit {
                 Ok(value)
             }
             crate::inventory::TOOL_NAME => crate::inventory::call(&self.root, args),
-            name if crate::agents::tools::handles(name) => {
-                crate::agents::tools::call(name, args, &crate::agents::AgentPaths::discover())
-            }
+            name if crate::agents::tools::handles(name) => crate::agents::tools::call(
+                name,
+                args,
+                &crate::agents::AgentPaths::discover(),
+                &self.root,
+            ),
             other => Err(format!("unknown tool: {other}")),
         }
     }
@@ -1557,6 +1560,9 @@ impl Cockpit {
     fn open_ide(&self, repo: &str, ide: &str) -> Result<Value, String> {
         if !board::holder_ok(ide) {
             return Err("ide is cursor, opencode, agy, or claude".into());
+        }
+        if repo.contains(['/', '\\', ':']) || matches!(repo, "." | "..") {
+            return Err("open a repository of the workspace by its name".into());
         }
         let path = self.root.join(repo);
         if !path.is_dir() {
