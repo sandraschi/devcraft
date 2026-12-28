@@ -3,6 +3,7 @@
 //! Enforces fleet rule: "Never restart an NSSM service by killing its child --
 //! sc.exe stop/start, then verify a NEW PID owns the port."
 
+use crate::quiet::NoWindow;
 use serde::{Deserialize, Serialize};
 use std::process::Command;
 use std::thread::sleep;
@@ -29,7 +30,11 @@ pub struct ServiceSentinel;
 impl ServiceSentinel {
     /// Query Windows service state via sc.exe.
     pub fn query_service(name: &str) -> ServiceStatus {
-        let output = match Command::new("sc.exe").args(["query", name]).output() {
+        let output = match Command::new("sc.exe")
+            .no_window()
+            .args(["query", name])
+            .output()
+        {
             Ok(out) => out,
             Err(_) => {
                 return ServiceStatus {
@@ -73,6 +78,7 @@ impl ServiceSentinel {
     pub fn restart_service_safely(name: &str, expected_port: Option<u16>) -> RestartResult {
         // Step 1: sc.exe stop <service>
         let stop_status = Command::new("sc.exe")
+            .no_window()
             .args(["stop", name])
             .output()
             .map(|o| o.status.success())
@@ -89,6 +95,7 @@ impl ServiceSentinel {
 
         // Step 2: sc.exe start <service>
         let start_status = Command::new("sc.exe")
+            .no_window()
             .args(["start", name])
             .output()
             .map(|o| o.status.success())

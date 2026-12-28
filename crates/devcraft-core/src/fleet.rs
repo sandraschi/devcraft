@@ -1,5 +1,6 @@
 //! Fleet scanner and git governance module.
 
+use crate::quiet::NoWindow;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -73,6 +74,7 @@ impl FleetScanner {
             if has_git {
                 // Check branch
                 if let Ok(output) = Command::new("git")
+                    .no_window()
                     .args([
                         "-C",
                         &path.to_string_lossy(),
@@ -89,6 +91,7 @@ impl FleetScanner {
 
                 // Check git status porcelain
                 if let Ok(output) = Command::new("git")
+                    .no_window()
                     .args(["-C", &path.to_string_lossy(), "status", "--porcelain"])
                     .output()
                 {

@@ -1,6 +1,7 @@
 //! Scheduled tasks, the logs those jobs and the IDEs write, and the unified
 //! monitoring stack. Parsing stays pure. The scheduler query is the only spawn.
 
+use crate::quiet::NoWindow;
 use serde::Deserialize;
 use serde_json::Value;
 use std::fs::{self, File};
@@ -651,6 +652,7 @@ fn query_tasks() -> Result<String, String> {
         "powershell.exe"
     };
     let output = Command::new(exe)
+        .no_window()
         .args(["-NoProfile", "-NonInteractive", "-Command", SCHEDULER])
         .output()
         .map_err(|err| format!("scheduler query did not start: {err}"))?;

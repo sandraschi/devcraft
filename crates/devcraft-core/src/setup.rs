@@ -4,6 +4,7 @@
 //! ignored). Missing or unreadable file means "not onboarded yet" and every
 //! reader falls back to compiled defaults, so the cockpit keeps working.
 
+use crate::quiet::NoWindow;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -180,6 +181,7 @@ pub fn match_gh_login(output: &str, account: &str) -> bool {
 /// Who `gh auth` says we are, without comparing to anything.
 pub fn current_gh_user() -> Result<String, String> {
     let out = std::process::Command::new("gh")
+        .no_window()
         .args(["api", "user", "--jq", ".login"])
         .output()
         .map_err(|e| format!("gh did not run: {e}"))?;

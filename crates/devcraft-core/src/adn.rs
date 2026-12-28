@@ -179,7 +179,9 @@ fn sse_json(body: &str) -> Value {
 fn service_state() -> Value {
     #[cfg(target_os = "windows")]
     {
+        use crate::quiet::NoWindow;
         let out = std::process::Command::new("sc.exe")
+            .no_window()
             .args(["query", "advanced-memory-mcp-daemon"])
             .output();
         match out {

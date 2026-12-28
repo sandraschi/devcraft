@@ -134,7 +134,9 @@ pub fn kill_stale_processes(max_age_hours: u64) -> Result<Value, String> {
 #[cfg(target_os = "windows")]
 fn query_host_processes() -> Vec<ProcessEntry> {
     let script = r#"$now = Get-Date; $rows = @(Get-CimInstance Win32_Process -Filter "Name like '%devcraft%'" -ErrorAction SilentlyContinue | ForEach-Object { $age = if ($_.CreationDate) { [math]::Floor(($now - $_.CreationDate).TotalHours) } else { $null }; [pscustomobject]@{ pid = [uint32]$_.ProcessId; parent_pid = [uint32]$_.ParentProcessId; name = [string]$_.Name; path = [string]$_.ExecutablePath; age_hours = $age } }); if ($rows.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject @($rows) -Compress }"#;
+    use crate::quiet::NoWindow;
     let out = Command::new("powershell.exe")
+        .no_window()
         .args(["-NoProfile", "-Command", script])
         .output();
     let Ok(out) = out else {
@@ -154,7 +156,9 @@ fn query_host_processes() -> Vec<ProcessEntry> {
 
 #[cfg(target_os = "windows")]
 fn stop_pid(pid: u32) -> bool {
+    use crate::quiet::NoWindow;
     Command::new("taskkill")
+        .no_window()
         .args(["/PID", &pid.to_string(), "/F"])
         .output()
         .is_ok_and(|o| o.status.success())

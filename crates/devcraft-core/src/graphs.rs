@@ -1,6 +1,7 @@
 //! Fleet pictures: commit days, line counts, languages, and tags.
 //! Read-only. Hidden folders and names that start with `_` stay out.
 
+use crate::quiet::NoWindow;
 use chrono::{Datelike, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -412,7 +413,8 @@ fn read_repo(name: &str, path: &Path) -> RepoPiece {
 
 fn git(path: &Path, args: &[&str]) -> String {
     let mut cmd = Command::new("git");
-    cmd.arg("--no-optional-locks")
+    cmd.no_window()
+        .arg("--no-optional-locks")
         .arg("-C")
         .arg(path)
         .args(args)

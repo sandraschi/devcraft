@@ -29,6 +29,7 @@ pub mod nssm;
 pub mod ops;
 pub mod ports;
 pub mod processes;
+pub mod quiet;
 pub mod release_jobs;
 pub mod sandbox;
 pub mod services;

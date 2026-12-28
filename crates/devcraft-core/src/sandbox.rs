@@ -1,5 +1,6 @@
 //! Container sandbox and ephemeral test execution.
 
+use crate::quiet::NoWindow;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::process::Command;
@@ -20,6 +21,7 @@ impl ContainerSandbox {
     /// Test if Docker CLI and daemon are responding.
     pub fn is_docker_available() -> bool {
         Command::new("docker")
+            .no_window()
             .args(["info", "--format", "{{.ServerVersion}}"])
             .output()
             .map(|o| o.status.success())
@@ -42,6 +44,7 @@ impl ContainerSandbox {
             let mount_arg = format!("{}:/workspace", host_path);
 
             let output = match Command::new("docker")
+                .no_window()
                 .args([
                     "run",
                     "--rm",
@@ -76,6 +79,7 @@ impl ContainerSandbox {
                 ("sh", "-c")
             };
             let output = match Command::new(shell)
+                .no_window()
                 .args([flag, cmd])
                 .current_dir(repo_dir)
                 .output()
