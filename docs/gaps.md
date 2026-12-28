@@ -33,10 +33,6 @@ Remove a line only when the item is fixed and tested.
 - Lunch: dishes on picture sheets are not read.
 - TaskCraft issue create/edit sync is planned, not built.
 
-- 2026-12-29: started from the Start menu, the release build opens a black console window beside its own.
-  Hiding it needs `windows_subsystem = "windows"`, and every helper program started without its own
-  console first, or each one flashes a window (BUG-141, second half).
-
 - 2026-12-29: a fresh install puts its workspace (`.devcraft`) into the program folder until a repositories
   folder is chosen, so the folder stays after uninstalling.
 
