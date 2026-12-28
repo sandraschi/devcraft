@@ -1,6 +1,6 @@
 # DevCraft: known gaps
 
-Last reviewed: 2026-12-22
+Last reviewed: 2026-12-29
 
 Remove a line only when the item is fixed and tested.
 
@@ -32,6 +32,17 @@ Remove a line only when the item is fixed and tested.
 - GitHub and LLM & Settings overflow below about 500 points wide.
 - Lunch: dishes on picture sheets are not read.
 - TaskCraft issue create/edit sync is planned, not built.
+
+- 2026-12-29: started from the Start menu, the release build opens a black console window beside its own.
+  Hiding it needs `windows_subsystem = "windows"`, and every helper program started without its own
+  console first, or each one flashes a window (BUG-141, second half).
+
+## Languages
+
+- 2026-12-29: the interface is not fully translated. Seven languages are offered, and all 268 catalog
+  rows are filled in each, but `craft-gates.py i18n` reports 124 problems: at least 119 texts fixed in
+  the code or used without a catalog row, no pseudo-languages `en-XA` and `ar-XB`, and no
+  `docs/i18n.md`. Help, tool descriptions and many status messages are English only.
 
 ## Fleet standards
 

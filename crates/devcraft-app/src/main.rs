@@ -5430,7 +5430,7 @@ impl SuiteApp for DevApp {
         // The status bar shows the Claude week on every page; this re-reads the
         // stored snapshot at most every 30 seconds.
         let _ = self.claude_pace();
-        self.skin.apply_to_ctx(ui.ctx());
+        paint_skin(&self.skin, ui.ctx());
         let palette = self.skin.palette();
         // The backdrop paints only inside this Ui (the central panel), behind
         // the page content. It must never reach the shell chrome, so the rect
@@ -5842,6 +5842,14 @@ impl SuiteApp for DevApp {
     }
 }
 
+/// Paint the window in DevCraft's own skin. The shell can hold a skin of its
+/// own (`--skin` stores one); its colours are dropped, or the sidebar would
+/// stay light beside a dark page.
+fn paint_skin(skin: &skins::SkinState, ctx: &egui::Context) {
+    skin.apply_to_ctx(ctx);
+    craft_biz_ui::theme::clear_tokens(ctx);
+}
+
 fn main() -> std::process::ExitCode {
     use std::process::ExitCode;
     // Install the translation catalogs before anything draws.
@@ -5869,13 +5877,16 @@ fn main() -> std::process::ExitCode {
         };
         let _ = prefs.save(&settings_file);
     }
-    let application = match DevApp::open() {
+    let mut application = match DevApp::open() {
         Ok(app) => app,
         Err(e) => {
             eprintln!("cannot open cockpit: {e}");
             return ExitCode::FAILURE;
         }
     };
+    if let Some(skin) = args.skin.as_deref().and_then(shell::skin_by_name) {
+        application.skin.select(skin);
+    }
     let mut sh = app::Shell::new(application, Some(settings_file)).with_args(&args);
     if args.smoke {
         return match sh.smoke() {
@@ -6611,6 +6622,73 @@ Repos scanned: 2
             .unwrap();
         let shown = devcraft_core::nssm::masked_env(&daemon.env_extra);
         assert_eq!(shown[1], "INTEL_REPORTS_HUB_PASS=***");
+    }
+
+    /// The sidebar takes its colours from the shell's tokens, the page from the skin.
+    #[test]
+    fn sidebar_follows_the_skin_whatever_the_shell_stored() {
+        for skin in skins::SkinId::ALL {
+            for stored in skins::SkinId::ALL {
+                let ctx = egui::Context::default();
+                let mut prefs = UiSettings::default();
+                assert!(shell::select_skin(&ctx, &mut prefs, &format!("{stored:?}")));
+                let mine = skins::SkinState {
+                    skin,
+                    app: String::new(),
+                    ..skins::SkinState::default()
+                };
+                paint_skin(&mine, &ctx);
+                assert_eq!(
+                    craft_biz_ui::theme::current(&ctx).dark,
+                    !skin.is_light(),
+                    "{skin:?} with {stored:?} stored"
+                );
+            }
+        }
+    }
+
+    /// The whole window, menus included. The sidebar is drawn before the page,
+    /// so it shows a new skin one frame later: that frame has to be asked for.
+    #[test]
+    fn sidebar_follows_every_skin_change_in_the_window() {
+        use craft_biz_ui::menu::Picked;
+        let mut app = today_app();
+        // An empty app name never writes this machine's skin.json.
+        app.skin.app = String::new();
+        app.skin.animate_backdrop = false;
+        app.welcome.open = false;
+        let mut harness = egui_kittest::Harness::builder()
+            .with_size(egui::vec2(1100.0, 800.0))
+            .with_accessibility_check(false)
+            .build_ui_state(
+                |ui, sh: &mut app::Shell<DevApp>| sh.show(ui),
+                app::Shell::new(app, None),
+            );
+        harness.run_steps(3);
+        let follows = |h: &egui_kittest::Harness<'_, app::Shell<DevApp>>, what: &str| {
+            let light = h.state().app.skin.skin.is_light();
+            assert_eq!(
+                craft_biz_ui::theme::current(&h.ctx).dark,
+                !light,
+                "{what}: sidebar and page differ"
+            );
+        };
+        for skin in skins::SkinId::ALL {
+            let id = format!("skin.{skin:?}");
+            harness.state_mut().trigger(Picked::Action(id.clone()));
+            harness.step();
+            assert!(harness.ctx.has_requested_repaint(), "{id}: no new frame");
+            harness.run_steps(2);
+            assert_eq!(harness.state().app.skin.skin, skin);
+            follows(&harness, &id);
+            for shell_theme in ["shell.theme_light", "shell.theme_dark"] {
+                harness
+                    .state_mut()
+                    .trigger(Picked::Action(shell_theme.into()));
+                harness.run_steps(3);
+                follows(&harness, shell_theme);
+            }
+        }
     }
 
     #[test]

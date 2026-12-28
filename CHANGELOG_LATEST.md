@@ -1,5 +1,10 @@
-## 0.11.0 - 2026-12-28
+## 0.11.0 - 2026-12-29
 
+- **The sidebar follows the skin** (2026-12-29): after a start with `--skin` the sidebar and the bars kept the
+  colours of that skin while the page showed another one, for example a light sidebar beside a dark page.
+  `--skin` now sets the skin of the whole window.
+- **DevCraft starts on a PC without the Visual C++ runtime** (2026-12-28): both programs needed a file
+  that a fresh Windows does not have, so the installed app did not start there. The runtime is now built in.
 - **`devcraft_sandbox_run` needs `confirm=true`** (2026-12-27): without it the call is refused. Restart AI clients after the update so that they start the new server.
 - **The folder lock of the MCP server holds** (2026-12-28): with `--allow-path`, a path like
   `http://../../other/x`, a repository name with `..`, a snapshot tag, a link in the workspace or a

@@ -793,6 +793,14 @@ mod tests {
 
     use super::*;
 
+    /// Without this the programs need VCRUNTIME140.dll, which a fresh Windows lacks.
+    #[test]
+    #[cfg(all(windows, target_env = "msvc"))]
+    fn the_c_runtime_is_built_in() {
+        let linked_in = std::hint::black_box(cfg!(target_feature = "crt-static"));
+        assert!(linked_in, "see .cargo/config.toml");
+    }
+
     fn names(tools: &[Value]) -> Vec<String> {
         tools
             .iter()
