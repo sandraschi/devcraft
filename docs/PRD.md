@@ -1,6 +1,6 @@
 # DevCraft PRD
 
-Status: 28 December 2026. Version 0.11.0.
+Status: 29 December 2026. Version 0.11.1.
 Repo: `D:\Dev\repos\devcraft`
 
 ## Problem
@@ -60,4 +60,4 @@ A local cockpit, the same shape as HelmCraft. The window is for the person. The 
 
 ## Done when
 
-`cargo run -p devcraft-app -- --smoke` prints version 0.11.0, `transport: stdio`, a present digest, `root: "D:\\Dev\\repos"`, and menu parity for File, Edit, View, Fleet, Window, Help (Language lives under View since 0.8.0). `cargo test -p devcraft-core -p devcraft-app -p devcraft-mcp` passes (284 core tests + 85 app tests + 46 mcp tests, skipping GPU `today_golden` on headless hosts). `cargo clippy --workspace --all-targets -- -D warnings` is clean. Today shows the hero console strip, luminous KPI deck, and digest tables on open, before the git scan finishes.
+`cargo run -p devcraft-app -- --smoke` prints version 0.11.1, `transport: stdio`, a present digest, `root: "D:\\Dev\\repos"`, and menu parity for File, Edit, View, Fleet, Window, Help (Language lives under View since 0.8.0). `cargo test -p devcraft-core -p devcraft-app -p devcraft-mcp` passes (284 core tests + 85 app tests + 46 mcp tests, skipping GPU `today_golden` on headless hosts). `cargo clippy --workspace --all-targets -- -D warnings` is clean. Today shows the hero console strip, luminous KPI deck, and digest tables on open, before the git scan finishes.

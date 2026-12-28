@@ -5,7 +5,7 @@
 ![MCP stdio](https://img.shields.io/badge/MCP-stdio-purple)
 ![ArtCraft harness](https://img.shields.io/badge/ArtCraft-harness-green)
 
-> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/devcraft/releases/download/v0.11.0/devcraft-manual-v0.11.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/devcraft/releases/download/v0.11.0/devcraft-manual-v0.11.0.pdf) ([source files](docs/booklet/)).
+> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/devcraft/releases/download/v0.11.1/devcraft-manual-v0.11.1.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/devcraft/releases/download/v0.11.1/devcraft-manual-v0.11.1.pdf) ([source files](docs/booklet/)).
 
 ## Install
 
@@ -41,7 +41,7 @@ Storytold Apps is the installed craft apps, each with the jobs it can do on a ch
 
 Local fleet cockpit for one person and four IDEs: Cursor, OpenCode, Antigravity, and Claude.
 
-Status: **v0.11.0**. The window is the craft shell. It calls `devcraft-core` in-process. MCP stays on stdio by default. Nothing listens on a port unless you turn it on: the `devcraft-mcp serve` Tailnet companion, MCP over HTTP (`--http`) and control of the window by AI clients (`--control`); the last two answer on this PC only.
+Status: **v0.11.1**. The window is the craft shell. It calls `devcraft-core` in-process. MCP stays on stdio by default. Nothing listens on a port unless you turn it on: the `devcraft-mcp serve` Tailnet companion, MCP over HTTP (`--http`) and control of the window by AI clients (`--control`); the last two answer on this PC only.
 
 CraftDeck installs apps. This checkout is the view of the fleet. TaskCraft keeps issues.
 

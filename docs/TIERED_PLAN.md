@@ -72,6 +72,7 @@ The window does each of these. The Today screenshots are checked by `today_golde
 - [ ] Week eating plan (idea, 2026-12-03): home cooking and restaurant meals with cost.
 - [ ] CI watchlist: `devcraft_ci_failures` for a setup-configured owner/repo list, Today CI RED KPI, `ci-red` board tags (unreleased until v0.5.0; opencode handover 2026-12-01 reports it verified live, box left for Sandra to tick).
 - [x] v0.11.0 (prepared 2026-12-28): PC health warnings, welcome screen on the craft standard, MCP server on `craft-biz::mcp` with folder lock, compact mode, HTTP and client setup. 92 served tools.
+- [x] v0.11.1 (2026-12-29): no console window beside the app, helper programs start hidden.
 - [x] v0.10.0 (2026-12-23): the night sky on the Graphs page in 3D, with groups by language or craft domain, search, click for details and a 26-week replay. 92 served tools.
 - [x] v0.9.0 (2026-12-23): My Crafts and Storytold Apps pages, Media libraries tab through MagpieCraft, export and craft app jobs (`devcraft_export`, `devcraft_storytold`, `devcraft_media`), Runway warning on Today. 92 served tools.
 - [x] v0.8.2 (2026-12-22): DevCraft processes no longer overwrite each other's todos, claims and pins (.devcraft/state.lock); CI red means red now; iPad companion keeps umlauts; first part of Runway (`devcraft_runway`, Agents Overview block). 89 served tools.

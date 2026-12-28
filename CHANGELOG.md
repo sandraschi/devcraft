@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.11.1 - 2026-12-29
+
 - **No console window beside the app** (2026-12-29): the installed app opened a black window next to its own, and
   the programs it asks (git, docker, PowerShell and others) now start hidden instead of each opening one. AI tools
   opened from DevCraft and a craft app's own build keep a window. When DevCraft cannot start, a message box says why.

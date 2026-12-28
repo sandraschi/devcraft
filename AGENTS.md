@@ -2,7 +2,7 @@
 
 ## Overview
 
-Local cockpit for one person working across the fleet with Cursor, OpenCode, Antigravity, and Claude. Version 0.11.0 (the workspace version in `Cargo.toml` is the source of truth). The window is the craft shell and calls `devcraft-core` in-process. MCP is stdio. The product does not listen on a port unless you ask for it (see Transport).
+Local cockpit for one person working across the fleet with Cursor, OpenCode, Antigravity, and Claude. Version 0.11.1 (the workspace version in `Cargo.toml` is the source of truth). The window is the craft shell and calls `devcraft-core` in-process. MCP is stdio. The product does not listen on a port unless you ask for it (see Transport).
 
 Read `HANDOVER.md` before starting, then `docs/PRD.md` and `docs/TIERED_PLAN.md`.
 
