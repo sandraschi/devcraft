@@ -1,9 +1,9 @@
 # Build Log - DevCraft
 
-## v0.11.0 - 2026-12-29 (built, not published)
+## v0.11.0 - 2026-12-29
 
-- **Built by**: claude (Claude Opus 5.6, Claude Code session on Goliath), from `f569d92`, with
-  `release.ps1 -SkipGates`. No tag, no push, no upload.
+- **Built and published by**: claude (Claude Opus 5.6, Claude Code session on Goliath), from `27021a8`, with
+  `release.ps1 -SkipGates -Publish`. Tests, fmt and clippy were run on `f569d92`; after it only documents changed.
 - **NSIS gate**: `TAURI_PRODUCTION_PITFALLS.md` Phase 1 read. Same installer script and binaries as v0.10.0;
   the Tauri, web frontend and Python sidecar items do not apply.
 - **Failures found while preparing**:
@@ -13,9 +13,13 @@
   - Clippy refused the first form of the runtime test (constant assertion). Rewritten.
 - **Release files**: `devcraft.exe` (30.1 MB), `devcraft-mcp.exe` (7.9 MB), `devcraft-0.11.0-setup.exe`
   (11.0 MB), `devcraft-0.11.0-windows-x64-portable.zip` (15.6 MB), `devcraft-v0.11.0.mcpb` (3.3 MB),
-  `SHA256SUMS.txt`. Hashes match; the unpacked setup holds the built programs.
-- **Not verified**: the setup has not been run, and the programs have not been started on a fresh Windows.
-  The console window beside the app is still there (BUG-141, second half).
+  `SHA256SUMS.txt`, manual as PDF and EPUB. All eight were downloaded again and match.
+- **Installer run**: the published setup, in Windows Sandbox without `VCRUNTIME140.dll`: installs, the app starts
+  from the Start menu and stays open, uninstalls. A `.devcraft` folder with the database stays behind when no
+  repositories folder was chosen.
+- **CI**: `27021a8` passed on Windows and Ubuntu before publishing; macOS was still running then.
+- **Still there**: the console window beside the app (BUG-141, second half). The setup refuses to run while any
+  `devcraft-mcp.exe` is running (exit code 2 when silent).
 
 ## v0.10.0 - 2026-12-23
 

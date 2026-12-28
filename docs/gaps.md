@@ -37,6 +37,9 @@ Remove a line only when the item is fixed and tested.
   Hiding it needs `windows_subsystem = "windows"`, and every helper program started without its own
   console first, or each one flashes a window (BUG-141, second half).
 
+- 2026-12-29: a fresh install puts its workspace (`.devcraft`) into the program folder until a repositories
+  folder is chosen, so the folder stays after uninstalling.
+
 ## Languages
 
 - 2026-12-29: the interface is not fully translated. Seven languages are offered, and all 268 catalog
