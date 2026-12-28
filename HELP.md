@@ -1,12 +1,12 @@
 # DevCraft Help & Operations Guide
 
-DevCraft (`v0.10.0`) is the local fleet cockpit for one developer and four IDEs: **Cursor**, **OpenCode**, **Antigravity**, and **Claude**. It unifies repository health, a live Kanban of checkouts, git and GitHub digests, `_upstream` Storytold tracking, port and Windows NSSM service sentinels, time-machine snapshots, Docker sandboxes, craft-app freshness checks, and an embedded Ollama chat dock (`Ctrl+J`) into one pure-Rust desktop workstation (`#![forbid(unsafe_code)]`), CLI, and MCP `stdio` server.
+DevCraft (`v0.11.0`) is the local fleet cockpit for one developer and four IDEs: **Cursor**, **OpenCode**, **Antigravity**, and **Claude**. It unifies repository health, a live Kanban of checkouts, git and GitHub digests, `_upstream` Storytold tracking, port and Windows NSSM service sentinels, time-machine snapshots, Docker sandboxes, craft-app freshness checks, and an embedded Ollama chat dock (`Ctrl+J`) into one pure-Rust desktop workstation (`#![forbid(unsafe_code)]`), CLI, and MCP `stdio` server.
 
 ---
 
 ## 1. What DevCraft Is & Does & Get Started
 
-DevCraft reads your fleet workspace (`d:\Dev\repos` or `DEVCRAFT_ROOT`) directly from disk and local tools. The desktop window (`devcraft-app`) calls `devcraft-core` in-process, while `devcraft-mcp` exposes the same cockpit tools over CLI and MCP 2026-07-28 `stdio`. Nothing listens on a TCP port unless you start the opt-in Tailnet companion (`devcraft-mcp serve`, port `11259`, token-gated).
+DevCraft reads your fleet workspace (`d:\Dev\repos` or `DEVCRAFT_ROOT`) directly from disk and local tools. The desktop window (`devcraft-app`) calls `devcraft-core` in-process, while `devcraft-mcp` exposes the same cockpit tools over CLI and MCP 2026-07-28 `stdio`. Nothing listens on a TCP port unless you start the opt-in Tailnet companion (`devcraft-mcp serve`, port `11259`, token-gated), the MCP server over HTTP (`devcraft-mcp --http 127.0.0.1:PORT`, this PC only, token-gated) or let AI clients control the window (`devcraft --control PORT` or its setting, this PC only, token-gated).
 
 ### 6-Step First-Run Tour
 

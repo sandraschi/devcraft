@@ -1,3 +1,42 @@
+## 0.11.0 - 2026-12-28
+
+- **`devcraft_sandbox_run` needs `confirm=true`** (2026-12-27): without it the call is refused. Restart AI clients after the update so that they start the new server.
+- **The folder lock of the MCP server holds** (2026-12-28): with `--allow-path`, a path like
+  `http://../../other/x`, a repository name with `..`, a snapshot tag, a link in the workspace or a
+  resource could lead out of the allowed folders. Files are now checked in the form in which they are opened,
+  the workspace itself has to be inside, and unknown arguments are refused. A locked server works by itself and
+  not through the DevCraft window, which does not know the lock; `--connect` with a lock is an error.
+  - `mcp setup` registers the client with the options it was given, so the lock is not lost. It ends with
+    an error when an existing entry was left as it was.
+  - Failures come back as errors, also inside `batch`: sandbox runs, smoke tests and builds with an exit
+    code, services that did not start, processes that were not stopped, files a snapshot could not save.
+  - `devcraft_focus`, `devcraft_mcp_copy_server`, `devcraft_agy_skill_install`, `devcraft_agy_skill_delete`
+    and `devcraft_opencode_session_update` are labelled as reaching other programs.
+  - A snapshot keeps files of the same name from different folders apart; the later one replaced the earlier one.
+  - `devcraft_open` takes the name of a repository only, no path. `devcraft_checkpoint_worktree` keeps its
+    snapshots in the workspace, where `devcraft_snapshots` lists them.
+- `devcraft_sandbox_run` without Docker works on Linux and macOS too; it always started the Windows shell.
+- **Canary MCP & Live GUI Control Upgrade** (2026-12-27): `devcraft-mcp` now runs on shared `craft-biz::mcp` + `craft-mcp-connect` (pinned `77987aa`), replacing the hand-rolled stdio loop. Adds MCP tool annotations (`readOnlyHint`/`destructiveHint`/`openWorldHint`) on all 92 tools, `--compact` Core mode (11 tools with `find_commands`, `describe_command`, `call_command`, and transactional `batch` with `dry_run` + `_meta.progressToken` progress), `--param-check off|warn|strict`, `--structured`, `--allow-path`/`--require-allow-path`, `resources/templates/list` (`devcraft://skill/{name}`, `devcraft://repo/{name}`), `resources/subscribe`, workflow `prompts` (`fleet-triage`, `repo-handover`, `ci-investigate`), `completion/complete`, loopback Streamable HTTP (`--http` with Bearer auth + `Host`/`Origin` DNS-rebinding guard + `Mcp-Session-Id`), Auto/Bridged/Headless live GUI bridging, and `devcraft-mcp mcp setup` across 11 AI clients. `devcraft-app` bumped to the same `craft-biz-ui` rev, gaining `--control PORT`, opt-in live GUI control, and `Help > Connect AI Assistants...`.
+- **Welcome screen follows the craft standard** (2026-12-24): its colours come from the active skin, so it is
+  readable in light skins too (it was fixed dark blue before). The three pills report real state: checkouts
+  read (or "Reading git n/m", "Git not read yet"), bundled skills, and the AI chat model ("no model chosen"
+  in the warning colour). The constant "Fleet Gate: Ready" pill is gone. A Help button sits in the footer and
+  card text is left-aligned. Tests check text contrast (4.5:1) in all 11 skins and draw the screen in a light
+  and a dark skin.
+- The night sky's controls (group by, search, drift, reset, replay) and the Graphs measure button have automation
+  ids (`sky.*`, `graphs.measure`), so the demobench tour can drive them in any language.
+- **PC health warnings** (2026-12-24): DevCraft flags a Windows PATH that is too long or nearly so, nearly
+  full disks, little available RAM, a commit charge near its limit, and disk errors Windows logged in the
+  last 7 days. They show as a card on Today, on the Telemetry page under "This PC" with the measured value,
+  the limit and what to do, as a badge on Telemetry, and as `health` in `devcraft_doctor`.
+  - PATH: an error when Explorer has really dropped the user half (`RegenerateUserEnvironment`, read only),
+    a warning with fewer than 300 of about 4095 characters left. Entries that do nothing are listed:
+    duplicates, missing folders, empty entries, unexpanded `%VAR%`. DevCraft never changes the PATH.
+  - Disks: "Full on purpose" stops the warning for one drive; `devcraft_setup_set` takes `health_drives`,
+    for example `F=ignore, D=20GB, G=5%`. Google Drive and `subst` letters are listed but not judged.
+  - The check takes two to three seconds; `devcraft_doctor` with `health=false` skips it. Windows only.
+- README screenshot of Graphs retaken with 0.10.0 (2026-12-23): it shows the 3D night sky.
+
 ## 0.10.0 - 2026-12-23
 
 - **Night sky in 3D** (2026-12-23): the sky on the Graphs page turns, zooms and drifts (the drift has a
