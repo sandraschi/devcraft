@@ -70,8 +70,13 @@ impl ContainerSandbox {
             })
         } else {
             // Local fallback subprocess in repo working dir
-            let output = match Command::new("cmd")
-                .args(["/C", cmd])
+            let (shell, flag) = if cfg!(windows) {
+                ("cmd", "/C")
+            } else {
+                ("sh", "-c")
+            };
+            let output = match Command::new(shell)
+                .args([flag, cmd])
                 .current_dir(repo_dir)
                 .output()
             {
