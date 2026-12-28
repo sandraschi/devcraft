@@ -118,6 +118,7 @@ DevCraft includes a DJCraft-inspired skin engine (`crates/devcraft-app/src/skins
 cargo run -p devcraft-app -- --smoke
 cargo run -p devcraft-app
 cargo run -p devcraft-mcp -- --mcp
+cargo run -p devcraft-mcp -- mcp setup --dry-run --root D:\Dev\repos --allow-path D:\Dev\repos
 cargo run -p devcraft-mcp -- --root D:\Dev\repos tool devcraft_status
 cargo run -p devcraft-mcp -- tool devcraft_upstream
 cargo run -p devcraft-mcp -- tool devcraft_processes

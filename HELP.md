@@ -194,6 +194,10 @@ Configure your IDE (`Cursor`, `Antigravity`, `Claude`, `OpenCode`) to launch `de
 - **Protocol**: MCP `2026-07-28` (`initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`).
 - **Stdout discipline**: `stdout` is 100% JSON-RPC; all diagnostics go to `stderr`.
 - **Resources**: Exposes `skill://devcraft-workflow/SKILL.md` and `skill://devcraft-sops/SKILL.md`.
+- **Folder lock**: `--allow-path DIR` (repeatable) limits the files a client can reach to these folders; `--require-allow-path` refuses to start without one. The workspace (`--root`) has to be inside. Sessions, skills and settings of other coding agents are only given out when their folders are allowed too. Refused under a lock: installing a service or changing what it runs, `devcraft_logs`, `devcraft_analyze`, `devcraft_media` and `devcraft_nssm_health`, which read all over the PC, and `devcraft_sandbox_run` without Docker.
+- **What the lock does not cover**: services, processes, network addresses, and what a repository's own scripts do when they are started. Hard links cannot be recognised, and a repository's own git settings can name further places. `devcraft_doctor` leaves out the OpenCode plugins. Usage meters still read numbers from the agents' folders.
+- **Setup**: `devcraft-mcp mcp setup --root DIR --allow-path DIR` registers the server with your AI clients, including the lock and the other start options. An existing entry with other options is left alone and reported; `--force` replaces it.
+- **Failures** have `isError: true` and stop a `batch`; the details are in the answer.
 
 ---
 

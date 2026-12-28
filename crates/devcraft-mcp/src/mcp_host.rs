@@ -13,7 +13,7 @@
 //! - Loopback Streamable HTTP (`--http`) and authenticated Auto/Bridged/Headless
 //!   live GUI bridging (`craft-mcp-connect`).
 
-use crate::{mcp_app, open_cockpit, workspace_root};
+use crate::{mcp_app, mcp_guard, open_cockpit, workspace_root};
 use craft_biz::confine::Confinement;
 use craft_biz::mcp::{
     annotate_tool, CompletionRef, ParamCheck, Server, ServerOptions, ToolEffect, ToolHost,
@@ -31,7 +31,7 @@ use devcraft_core::sandbox::ContainerSandbox;
 use devcraft_core::services::ServiceSentinel;
 use devcraft_core::{skills, APP_VERSION};
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Runtime options for launching DevCraft's MCP server (stdio or Streamable HTTP).
 #[derive(Debug, Clone, Default)]
@@ -64,21 +64,17 @@ impl DevCraftHost {
         }
     }
 
-    fn check_path_str(&self, raw: &str, write: bool) -> Result<PathBuf, String> {
+    /// The arguments with their paths checked and resolved, see [`mcp_guard::lock`].
+    fn locked(&self, name: &str, args: &Value) -> Result<Value, String> {
         if self.confinement.0.is_none() {
-            return Ok(PathBuf::from(raw));
+            return Ok(args.clone());
         }
-        self.confinement.check(raw, write)
-    }
-
-    fn check_workspace_confined(&self) -> Result<(), String> {
-        if self.confinement.0.is_none() {
-            return Ok(());
-        }
-        let ws = workspace_root();
-        self.confinement
-            .check(&ws.to_string_lossy(), false)
-            .map(|_| ())
+        let tools = annotated_tools();
+        let schema = tools
+            .iter()
+            .find(|t| t["name"] == name)
+            .map(|t| &t["inputSchema"]);
+        mcp_guard::lock(&self.confinement, &workspace_root(), name, args, schema)
     }
 
     fn legacy_effect(name: &str) -> ToolEffect {
@@ -98,6 +94,11 @@ impl DevCraftHost {
             | "devcraft_craft_start"
             | "devcraft_craft_smoke"
             | "devcraft_kill_stale_processes"
+            | "devcraft_focus"
+            | "devcraft_opencode_session_update"
+            | "devcraft_agy_skill_install"
+            | "devcraft_agy_skill_delete"
+            | "devcraft_mcp_copy_server"
             | "devcraft_export" => ToolEffect::Files,
             other if tool_read_only(other) => ToolEffect::ReadOnly,
             other
@@ -122,18 +123,19 @@ impl DevCraftHost {
         }
     }
 
-    fn run_tool(&mut self, name: &str, args: &Value) -> Result<Value, String> {
-        self.pre_call_check(name, args)?;
-        let result = match name {
+    /// Run a tool. The flag says whether the answer is a failure; the answer keeps its details.
+    fn run_tool(&mut self, name: &str, args: &Value) -> Result<(Value, bool), String> {
+        let args = &self.locked(name, args)?;
+        let result: Result<Value, String> = match name {
             "devcraft_audit_fleet" => {
-                let root_str = args.get("root").and_then(Value::as_str);
-                let target = match root_str {
-                    Some(r) if r != ".." && !r.is_empty() => self.check_path_str(r, false)?,
-                    _ => {
-                        let ws = workspace_root();
-                        self.check_path_str(&ws.to_string_lossy(), false)?
-                    }
+                let root = args.get("root").and_then(Value::as_str).map(str::trim);
+                let target = match root {
+                    Some(r) if r != ".." && !r.is_empty() => PathBuf::from(r),
+                    _ => workspace_root(),
                 };
+                if !target.is_dir() {
+                    return Err(format!("{} is not a folder", target.display()));
+                }
                 Ok(json!(FleetScanner::scan_workspace(&target)))
             }
             "devcraft_checkpoint_worktree" => {
@@ -145,23 +147,21 @@ impl DevCraftHost {
                     .get("description")
                     .and_then(Value::as_str)
                     .unwrap_or("");
-                let raw_files: Vec<&str> = args
-                    .get("files")
-                    .and_then(Value::as_array)
-                    .map(|arr| arr.iter().filter_map(Value::as_str).collect())
-                    .unwrap_or_default();
-                let mut files = Vec::with_capacity(raw_files.len());
-                for f in raw_files {
-                    files.push(self.check_path_str(f, false)?);
-                }
-                let base = self.check_path_str(".", false)?;
-                BackupEngine::create_snapshot(&base, &files, tag, desc).map(|rec| json!(rec))
+                let files: Vec<PathBuf> = mcp_guard::file_list(args)?
+                    .into_iter()
+                    .map(PathBuf::from)
+                    .collect();
+                // The ledger that `devcraft_snapshots` lists, wherever this server was started.
+                BackupEngine::create_snapshot(&workspace_root(), &files, tag, desc).map(|rec| {
+                    let not_saved: Vec<&PathBuf> = files.iter().filter(|f| !f.is_file()).collect();
+                    let mut value = json!(rec);
+                    if !not_saved.is_empty() {
+                        value["not_saved"] = json!(not_saved);
+                    }
+                    value
+                })
             }
-            "devcraft_audit_ports" => {
-                let ws = workspace_root();
-                let target = self.check_path_str(&ws.to_string_lossy(), false)?;
-                Ok(json!(PortSentinel::audit_ports(&target)))
-            }
+            "devcraft_audit_ports" => Ok(json!(PortSentinel::audit_ports(&workspace_root()))),
             "devcraft_sandbox_run" => {
                 let confirmed = matches!(args.get("confirm"), Some(Value::Bool(true)))
                     || args
@@ -172,13 +172,19 @@ impl DevCraftHost {
                     return Err("confirm=true is required to run a sandbox command".into());
                 }
                 let repo_str = args.get("repo").and_then(Value::as_str).unwrap_or(".");
-                let repo_path = self.check_path_str(repo_str, false)?;
+                // Without Docker the command runs on this PC and can reach every file.
+                if self.confinement.0.is_some() && !ContainerSandbox::is_docker_available() {
+                    return Err(
+                        "refused: Docker is not running, so the command would run outside a sandbox, and this server is locked to folders"
+                            .into(),
+                    );
+                }
                 let cmd = args
                     .get("command")
                     .and_then(Value::as_str)
                     .unwrap_or("cargo check");
                 let image = args.get("image").and_then(Value::as_str);
-                ContainerSandbox::execute(&repo_path, image, cmd).map(|res| json!(res))
+                ContainerSandbox::execute(Path::new(repo_str), image, cmd).map(|res| json!(res))
             }
             "devcraft_restart_service" => {
                 let sname = args
@@ -201,10 +207,8 @@ impl DevCraftHost {
                 Ok(json!(ServiceSentinel::restart_service_safely(sname, port)))
             }
             "devcraft_discover_tools" => {
-                let ws = workspace_root();
-                let target = self.check_path_str(&ws.to_string_lossy(), false)?;
                 let q = args.get("query").and_then(Value::as_str);
-                Ok(json!(MetaMcpDepot::discover_servers(&target, q)))
+                Ok(json!(MetaMcpDepot::discover_servers(&workspace_root(), q)))
             }
             other => {
                 let mut pit = open_cockpit()?;
@@ -215,7 +219,23 @@ impl DevCraftHost {
         if result.is_ok() && !matches!(Self::legacy_effect(name), ToolEffect::ReadOnly) {
             self.revision = self.revision.saturating_add(1);
         }
-        result
+        result.map(|mut value| {
+            mcp_guard::trim(&self.confinement, name, &mut value);
+            let failed = mcp_guard::failed(name, args, &value);
+            (value, failed)
+        })
+    }
+
+    /// The interactive dashboard. The flag says whether the cockpit could not be read.
+    fn run_dashboard(&self, args: &Value) -> Result<(Value, bool), String> {
+        let args = self.locked(mcp_app::TOOL_NAME, args)?;
+        let mut pit = open_cockpit().map_err(|e| format!("DevCraft error: {e}"))?;
+        let raw = mcp_app::call_dashboard(&mut pit, &args);
+        let shown = &raw["structuredContent"];
+        let failed = ["status", "board", "todos"]
+            .iter()
+            .any(|part| shown[*part]["error"].is_string());
+        Ok((raw, failed))
     }
 }
 
@@ -325,41 +345,7 @@ impl ToolHost for DevCraftHost {
     }
 
     fn pre_call_check(&self, name: &str, args: &Value) -> Result<(), String> {
-        if self.confinement.0.is_none() {
-            return Ok(());
-        }
-        match name {
-            "devcraft_audit_fleet" => match args.get("root").and_then(Value::as_str) {
-                Some(r) if r != ".." && !r.is_empty() => self.check_path_str(r, false).map(|_| ()),
-                _ => self.check_workspace_confined(),
-            },
-            "devcraft_checkpoint_worktree" => {
-                self.check_path_str(".", false)?;
-                if let Some(arr) = args.get("files").and_then(Value::as_array) {
-                    for f in arr.iter().filter_map(Value::as_str) {
-                        self.check_path_str(f, false)?;
-                    }
-                }
-                Ok(())
-            }
-            "devcraft_sandbox_run" => {
-                let repo_str = args.get("repo").and_then(Value::as_str).unwrap_or(".");
-                self.check_path_str(repo_str, false).map(|_| ())
-            }
-            "devcraft_audit_ports" | "devcraft_discover_tools" => self.check_workspace_confined(),
-            _ => {
-                if let Some(p) = args.get("path").and_then(Value::as_str) {
-                    let trimmed = p.trim();
-                    if !trimmed.is_empty()
-                        && !trimmed.starts_with("http://")
-                        && !trimmed.starts_with("https://")
-                    {
-                        self.check_path_str(trimmed, false)?;
-                    }
-                }
-                self.check_workspace_confined()
-            }
-        }
+        self.locked(name, args).map(|_| ())
     }
 
     fn is_local_only(&self, name: &str) -> bool {
@@ -372,6 +358,13 @@ impl ToolHost for DevCraftHost {
                 | "devcraft_sandbox_run"
                 | "devcraft_restart_service"
                 | "devcraft_discover_tools"
+                // Nothing of the window is needed for these, and only here a failure is noticed.
+                | "devcraft_restart"
+                | "devcraft_nssm_install"
+                | "devcraft_nssm_edit"
+                | "devcraft_nssm_remove"
+                | "devcraft_nssm_control"
+                | "devcraft_adn_search"
         )
     }
 
@@ -382,29 +375,36 @@ impl ToolHost for DevCraftHost {
     }
 
     fn call(&mut self, name: &str, args: &Value) -> Result<Value, String> {
-        if name == mcp_app::TOOL_NAME {
-            let mut pit = open_cockpit()?;
-            return Ok(mcp_app::call_dashboard(&mut pit, args));
+        let (value, failed) = if name == mcp_app::TOOL_NAME {
+            self.run_dashboard(args)?
+        } else {
+            self.run_tool(name, args)?
+        };
+        if failed {
+            // `batch` stops at an error; the details go along.
+            return Err(value.to_string());
         }
-        self.run_tool(name, args)
+        Ok(value)
     }
 
     fn call_rich(&mut self, name: &str, args: &Value, opts: &ServerOptions) -> ToolOutput {
         if name == mcp_app::TOOL_NAME {
-            return match open_cockpit() {
-                Ok(mut pit) => {
-                    let raw = mcp_app::call_dashboard(&mut pit, args);
-                    ToolOutput {
-                        content: raw["content"].as_array().cloned().unwrap_or_default(),
-                        structured_content: raw.get("structuredContent").cloned(),
-                        is_error: false,
-                    }
-                }
-                Err(e) => ToolOutput::error_text(format!("DevCraft error: {e}")),
+            return match self.run_dashboard(args) {
+                Ok((raw, failed)) => ToolOutput {
+                    content: raw["content"].as_array().cloned().unwrap_or_default(),
+                    structured_content: raw.get("structuredContent").cloned(),
+                    is_error: failed,
+                },
+                Err(e) => ToolOutput::error_text(e),
             };
         }
         match self.run_tool(name, args) {
-            Ok(v) => ToolOutput::json_value(&v, opts.compact_json, opts.structured_content),
+            Ok((v, failed)) => {
+                let mut out =
+                    ToolOutput::json_value(&v, opts.compact_json, opts.structured_content);
+                out.is_error = failed;
+                out
+            }
             Err(e) => ToolOutput::error_text(e),
         }
     }
@@ -454,6 +454,9 @@ impl ToolHost for DevCraftHost {
                 .as_array()
                 .cloned()
                 .unwrap_or_default());
+        }
+        if uri == "devcraft://status" || uri.starts_with("devcraft://repo/") {
+            mcp_guard::check_workspace(&self.confinement, &workspace_root())?;
         }
         if uri == "devcraft://status" {
             let mut pit = open_cockpit()?;
@@ -594,6 +597,9 @@ impl ToolHost for DevCraftHost {
             (CompletionRef::Prompt("repo-handover" | "ci-investigate"), "repo")
             | (CompletionRef::Resource("devcraft://repo/{name}"), "name") => {
                 let root = workspace_root();
+                if mcp_guard::check_workspace(&self.confinement, &root).is_err() {
+                    return Vec::new();
+                }
                 let Ok(rd) = std::fs::read_dir(root) else {
                     return Vec::new();
                 };
@@ -652,7 +658,26 @@ pub fn run_mcp(cfg: McpRunConfig) -> Result<(), String> {
     };
 
     let control_dir = default_control_dir("devcraft");
-    let connect_mode = if cfg.headless {
+    // The window works in a workspace of its own and does not know the lock.
+    let locked = confinement.0.is_some();
+    if locked && cfg.connect.is_some() && !cfg.headless {
+        return Err("--connect hands calls to the DevCraft window, which does not know --allow-path; use one of them".into());
+    }
+    if locked {
+        // Otherwise git takes a repository above the workspace for a folder that has none.
+        // Git does not enter these on its way up; the parent is for a call in the folder itself.
+        let mut stops = Vec::new();
+        for folder in confinement.0.iter().flatten().chain([&workspace_root()]) {
+            let full = folder.canonicalize().unwrap_or_else(|_| folder.clone());
+            let full = craft_biz::confine::plain(full);
+            stops.extend(full.parent().map(Path::to_path_buf));
+            stops.push(full);
+        }
+        let stops = std::env::join_paths(stops)
+            .map_err(|e| format!("a folder name git cannot take: {e}"))?;
+        std::env::set_var("GIT_CEILING_DIRECTORIES", stops);
+    }
+    let connect_mode = if cfg.headless || locked {
         ConnectMode::Headless
     } else if let Some(addr_str) = &cfg.connect {
         let addr = parse_loopback_addr(addr_str)?;

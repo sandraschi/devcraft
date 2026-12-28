@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **The folder lock of the MCP server holds** (2026-12-28): with `--allow-path`, a path like
+  `http://../../other/x`, a repository name with `..`, a snapshot tag, a link in the workspace or a
+  resource could lead out of the allowed folders. Files are now checked in the form in which they are opened,
+  the workspace itself has to be inside, and unknown arguments are refused. A locked server works by itself and
+  not through the DevCraft window, which does not know the lock; `--connect` with a lock is an error.
+  - `mcp setup` registers the client with the options it was given, so the lock is not lost. It ends with
+    an error when an existing entry was left as it was.
+  - Failures come back as errors, also inside `batch`: sandbox runs, smoke tests and builds with an exit
+    code, services that did not start, processes that were not stopped, files a snapshot could not save.
+  - `devcraft_focus`, `devcraft_mcp_copy_server`, `devcraft_agy_skill_install`, `devcraft_agy_skill_delete`
+    and `devcraft_opencode_session_update` are labelled as reaching other programs.
+  - A snapshot keeps files of the same name from different folders apart; the later one replaced the earlier one.
+  - `devcraft_open` takes the name of a repository only, no path. `devcraft_checkpoint_worktree` keeps its
+    snapshots in the workspace, where `devcraft_snapshots` lists them.
 - **Canary MCP & Live GUI Control Upgrade** (2026-12-27): `devcraft-mcp` now runs on shared `craft-biz::mcp` + `craft-mcp-connect` (pinned `343a8eb`), replacing the hand-rolled stdio loop. Adds MCP tool annotations (`readOnlyHint`/`destructiveHint`/`openWorldHint`) on all 92 tools, `--compact` Core mode (11 tools with `find_commands`, `describe_command`, `call_command`, and transactional `batch` with `dry_run` + `_meta.progressToken` progress), `--param-check off|warn|strict`, `--structured`, `--allow-path`/`--require-allow-path`, `resources/templates/list` (`devcraft://skill/{name}`, `devcraft://repo/{name}`), `resources/subscribe`, workflow `prompts` (`fleet-triage`, `repo-handover`, `ci-investigate`), `completion/complete`, loopback Streamable HTTP (`--http` with Bearer auth + `Host`/`Origin` DNS-rebinding guard + `Mcp-Session-Id`), Auto/Bridged/Headless live GUI bridging, and `devcraft-mcp mcp setup` across 11 AI clients. `devcraft-app` bumped to the same `craft-biz-ui` rev, gaining `--control PORT`, opt-in live GUI control, and `Help > Connect AI Assistants...`.
 - **Welcome screen follows the craft standard** (2026-12-24): its colours come from the active skin, so it is
   readable in light skins too (it was fixed dark blue before). The three pills report real state: checkouts

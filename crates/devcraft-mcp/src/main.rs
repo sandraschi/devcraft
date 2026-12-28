@@ -3,8 +3,9 @@
 //! Follows the MCP 2026-07-28 standard: stdout is 100% JSON-RPC, diagnostics go to stderr.
 
 use clap::{Parser, Subcommand};
+use craft_biz::confine::Confinement;
 use craft_biz::mcp::ParamCheck;
-use craft_biz::mcp_setup::{run_setup, ClientKind, ServerEntry, SetupOptions};
+use craft_biz::mcp_setup::{run_setup, ClientKind, ServerEntry, SetupAction, SetupOptions};
 use devcraft_core::cockpit::Cockpit;
 use devcraft_core::{
     backup::BackupEngine, fleet::FleetScanner, meta::MetaMcpDepot, ports::PortSentinel,
@@ -15,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 mod mcp_app;
+mod mcp_guard;
 mod mcp_host;
 mod mobile;
 mod serve;
@@ -231,13 +233,68 @@ fn build_mcp_config(cli: &Cli) -> Result<mcp_host::McpRunConfig, String> {
     })
 }
 
+/// The start options a client is registered with: the same ones `mcp setup` was given, so a
+/// folder lock is not lost on the way.
+fn client_args(cli: &Cli) -> Result<Vec<String>, String> {
+    ParamCheck::parse(&cli.param_check)?;
+    if cli.connect.is_some() {
+        return Err(
+            "--connect cannot be registered; `mcp setup --live PORT` registers the DevCraft window"
+                .into(),
+        );
+    }
+    let mut args = vec!["--mcp".to_string()];
+    for (on, flag) in [
+        (cli.compact, "--compact"),
+        (cli.all_tools, "--all-tools"),
+        (cli.structured, "--structured"),
+        (cli.headless, "--headless"),
+        (cli.require_allow_path, "--require-allow-path"),
+    ] {
+        if on {
+            args.push(flag.to_string());
+        }
+    }
+    if cli.param_check != "off" {
+        args.push("--param-check".to_string());
+        args.push(cli.param_check.clone());
+    }
+    // A locked server refuses a workspace outside, so it is told which one it has.
+    let locked = cli.require_allow_path || !cli.allow_paths.is_empty();
+    let root = cli.root.clone().or_else(|| locked.then(workspace_root));
+    if let Some(root) = &root {
+        // The client starts the server in another folder, so a relative path would be lost.
+        let full = root
+            .canonicalize()
+            .map_err(|e| format!("--root {}: {e}", root.display()))?;
+        args.push("--root".to_string());
+        args.push(craft_biz::confine::plain(full).display().to_string());
+    }
+    // Checked here, so a wrong folder is noticed now and not when the client starts.
+    let lock = if cli.require_allow_path {
+        Confinement::roots_required(&cli.allow_paths)?
+    } else {
+        Confinement::roots(&cli.allow_paths)?
+    };
+    if locked {
+        let root = workspace_root();
+        lock.check(&root.to_string_lossy(), false)
+            .map_err(|e| format!("the workspace: {e}; name one inside with --root"))?;
+    }
+    for folder in lock.0.unwrap_or_default() {
+        args.push("--allow-path".to_string());
+        args.push(folder.display().to_string());
+    }
+    Ok(args)
+}
+
 fn run_mcp_setup(
     dry_run: bool,
     client: Option<String>,
     force: bool,
     remove: bool,
     live: Option<u16>,
-    compact: bool,
+    args: Vec<String>,
 ) -> Result<(), String> {
     let filter = match client {
         Some(ref c) => Some(ClientKind::parse(c)?),
@@ -246,10 +303,6 @@ fn run_mcp_setup(
     let exe = std::env::current_exe()
         .map(|p| craft_biz::confine::plain(p).display().to_string())
         .unwrap_or_else(|_| "devcraft-mcp".to_string());
-    let mut args = vec!["--mcp".to_string()];
-    if compact {
-        args.push("--compact".to_string());
-    }
     let mut entries = vec![ServerEntry {
         server_name: "devcraft".to_string(),
         command: exe.clone(),
@@ -272,20 +325,32 @@ fn run_mcp_setup(
         remove,
     };
     let mut report = Vec::new();
+    let mut left = Vec::new();
     for entry in &entries {
         for res in run_setup(entry, filter, &opts) {
             match res {
-                Ok(out) => report.push(json!({
-                    "server": entry.server_name,
-                    "client": out.client,
-                    "config_path": out.config_path,
-                    "action": out.action,
-                    "detail": out.detail,
-                })),
-                Err(err) => report.push(json!({
-                    "server": entry.server_name,
-                    "error": err,
-                })),
+                Ok(out) => {
+                    if matches!(
+                        out.action,
+                        SetupAction::SkippedCustom | SetupAction::SkippedUnparseable
+                    ) {
+                        left.push(format!("{} in {}", entry.server_name, out.client));
+                    }
+                    report.push(json!({
+                        "server": entry.server_name,
+                        "client": out.client,
+                        "config_path": out.config_path,
+                        "action": out.action,
+                        "detail": out.detail,
+                    }));
+                }
+                Err(err) => {
+                    left.push(err.clone());
+                    report.push(json!({
+                        "server": entry.server_name,
+                        "error": err,
+                    }));
+                }
             }
         }
     }
@@ -294,7 +359,13 @@ fn run_mcp_setup(
         serde_json::to_string_pretty(&json!({ "dry_run": dry_run, "results": report }))
             .unwrap_or_default()
     );
-    Ok(())
+    if left.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "left as they were: {}. An entry with other options (such as another folder lock) is only replaced or removed with --force.",
+        left.join(", ")
+    ))
 }
 
 fn main() {
@@ -319,6 +390,8 @@ fn main() {
         }
     }
 
+    let setup_args = client_args(&cli);
+    let locked = cli.require_allow_path || !cli.allow_paths.is_empty();
     match cli.command {
         Some(Commands::Mcp {
             action:
@@ -330,7 +403,17 @@ fn main() {
                     live,
                 }),
         }) => {
-            if let Err(e) = run_mcp_setup(dry_run, client, force, remove, live, cli.compact) {
+            // Removing an entry needs no valid folders: the locked one may be gone by now.
+            let args = if remove {
+                Ok(setup_args.unwrap_or_else(|_| vec!["--mcp".to_string()]))
+            } else if locked && live.is_some() {
+                Err("--live registers the DevCraft window, which does not know --allow-path; use one of them".to_string())
+            } else {
+                setup_args
+            };
+            if let Err(e) =
+                args.and_then(|args| run_mcp_setup(dry_run, client, force, remove, live, args))
+            {
                 eprintln!("{e}");
                 std::process::exit(1);
             }
@@ -667,7 +750,7 @@ fn cockpit_args(
 fn open_cockpit() -> Result<Cockpit, String> {
     match ROOT_OVERRIDE.get() {
         Some(root) => Cockpit::open(root),
-        None => Cockpit::from_env(),
+        None => Cockpit::open(workspace_root()),
     }
 }
 
