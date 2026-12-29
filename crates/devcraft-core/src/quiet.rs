@@ -39,7 +39,6 @@ impl NoWindow for Command {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
-    use super::*;
     use std::path::{Path, PathBuf};
 
     fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -95,6 +94,7 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn hidden_programs_still_answer() {
+        use super::*;
         let out = Command::new("cmd")
             .no_window()
             .args(["/C", "echo hello"])
