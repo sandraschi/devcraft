@@ -1,5 +1,20 @@
 # Build Log - DevCraft
 
+## v0.11.1 - 2026-12-29
+
+- **Built and published by**: claude (Claude Opus 5.6, Claude Code session on Goliath), from `5283664`, with
+  `release.ps1 -SkipGates -Publish`. fmt, clippy and 420 tests pass (289 core with the 5 that drive installed
+  craft apps, 85 app, 46 mcp).
+- **NSIS gate**: same installer script and binaries as v0.11.0, whose Phase 1 read still applies.
+- **Failures in this run**: the first push (`c4a8abf`) failed on Linux, an unused import in a test that only runs
+  on Windows. Fixed in `5283664`. Nothing had been published.
+- **Console window**: measured with a Start-menu style launch. 0.11.0 opens one console window, 0.11.1 none in
+  45 seconds, with git, docker and PowerShell running behind it.
+- **Release files**: the same eight as v0.11.0, downloaded again and matching.
+- **Installer run**: Windows Sandbox without `VCRUNTIME140.dll`: installs, starts from the Start menu, stays open,
+  uninstalls. Done before the push and again with the published file.
+- **CI**: `5283664` passed on Windows and Ubuntu before publishing; macOS was still waiting for a runner.
+
 ## v0.11.0 - 2026-12-29
 
 - **Built and published by**: claude (Claude Opus 5.6, Claude Code session on Goliath), from `27021a8`, with
