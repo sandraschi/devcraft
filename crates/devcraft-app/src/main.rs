@@ -5657,10 +5657,10 @@ impl SuiteApp for DevApp {
             window: vec![Item::action(tl!(loc, "Chat"), "devcraft.chat")
                 .key(egui::Modifiers::COMMAND, egui::Key::J)
                 .checked(self.chat.open)],
-            help: vec![Item::action(
-                tl!(loc, "Welcome Screen..."),
-                "devcraft.welcome",
-            )],
+            help: vec![
+                Item::action(tl!(loc, "Welcome Screen..."), "devcraft.welcome"),
+                Item::action("User Guide...", "devcraft.user_guide"),
+            ],
             ..AppMenus::default()
         }
     }
@@ -5671,6 +5671,7 @@ impl SuiteApp for DevApp {
         match id {
             "devcraft.chat" => self.chat.open = !self.chat.open,
             "devcraft.welcome" => self.welcome.open = true,
+            "devcraft.user_guide" => open_user_guide_external(&devcraft_user_guide_url()),
             "auto" => self.locale = "auto".to_string(),
             code if devcraft_core::i18n::Lang::ALL
                 .iter()
@@ -7053,4 +7054,34 @@ Repos scanned: 2
         let mut results = light.take_snapshot_results();
         results.extend_harness(&mut dark);
     }
+}
+
+fn devcraft_user_guide_url() -> String {
+    if let Ok(exe) = std::env::current_exe() {
+        let mut dir = exe.parent();
+        for _ in 0..4 {
+            if let Some(d) = dir {
+                let candidate = d.join("docs").join("guide").join("index.md");
+                if candidate.is_file() {
+                    let normalized = candidate.to_string_lossy().replace('\\', "/");
+                    return format!("file:///{normalized}");
+                }
+                dir = d.parent();
+            } else {
+                break;
+            }
+        }
+    }
+    "https://github.com/sandraschi/devcraft/blob/main/docs/guide/index.md".to_string()
+}
+
+fn open_user_guide_external(url: &str) {
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
 }
