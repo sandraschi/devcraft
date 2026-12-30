@@ -11,7 +11,7 @@ Browse your own `*craft` repos grouped by domain, audit binary freshness, `CHANG
 ![DevCraft Storytold Apps page](../screenshots/storytold-apps.png)
 
 - **Storytold Apps**: lists installed Storytold craft apps by topic, version and MCP state, with one-click **Open**.
-- **Cross-app export jobs (`Reports` & `Storytold Apps`)**: run jobs using whichever Storytold apps are installed on your PC — PDF checkout manuals and fleet spreadsheets (WordCraft, PdfCraft, GridCraft), release slides (DeckCraft), compressed screenshots (PhotoCraft), SVG/PNG/FLAC/DXF/STEP conversions, and media library status via MagpieCraft.
+- **Cross-app export jobs (`Reports` & `Storytold Apps`)**: run jobs using whichever Storytold apps are installed on your PC - PDF checkout manuals and fleet spreadsheets (WordCraft, PdfCraft, GridCraft), release slides (DeckCraft), compressed screenshots (PhotoCraft), SVG/PNG/FLAC/DXF/STEP conversions, and media library status via MagpieCraft.
 
 ## Upstream tracker
 
