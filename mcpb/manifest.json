@@ -103,11 +103,11 @@
     },
     {
       "name": "devcraft_claim",
-      "description": "Hold a repository for one IDE"
+      "description": "Hold a repository for one IDE. Claude sessions pass their session id: a claim belongs to one session, and another session is refused."
     },
     {
       "name": "devcraft_release",
-      "description": "Release a claim"
+      "description": "Release a claim. Claude sessions pass their session id: the claim of another session is not released."
     },
     {
       "name": "devcraft_release_all",

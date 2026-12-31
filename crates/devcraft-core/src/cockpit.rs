@@ -37,6 +37,12 @@ const SNOOZE_SECS: u64 = 24 * 3600;
 pub const STALE_CLAIM_HOURS: u64 = 12;
 const EXTRA_CRAFTS: &[&str] = &["craft-deck", "craft-biz", "craft-sandbox-vbox"];
 
+const SESSION_FIELD: (&str, &str) = (
+    "session",
+    "Your session id. Claude sessions pass the value of their environment variable CLAUDE_CODE_HOST_SESSION_ID (or CLAUDE_CODE_SESSION_ID), so that no other Claude session takes or releases the claim",
+);
+const NO_SESSION_NOTE: &str = "No session was given, so a claim of another Claude session would not have been noticed. Pass session (the value of CLAUDE_CODE_HOST_SESSION_ID).";
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct Claim {
     holder: String,
@@ -470,11 +476,11 @@ impl Cockpit {
                     .get("holder")
                     .and_then(Value::as_str)
                     .unwrap_or("cursor");
-                self.claim(repo, holder)
+                self.claim(repo, holder, session_arg(args))
             }
             "devcraft_release" => {
                 let repo = required_str(args, "repo")?;
-                self.release(repo)
+                self.release(repo, session_arg(args))
             }
             "devcraft_release_all" => self.release_all(),
             "devcraft_release_stale_claims" => {
@@ -652,7 +658,7 @@ impl Cockpit {
                     .and_then(Value::as_str)
                     .unwrap_or("cursor")
                     .to_string();
-                self.move_card(card, to, &holder)
+                self.move_card(card, to, &holder, session_arg(args))
             }
             "devcraft_docker" => {
                 let report = probe_docker();
@@ -682,7 +688,7 @@ impl Cockpit {
                     .and_then(Value::as_str)
                     .unwrap_or("cursor");
                 let ide = args.get("ide").and_then(Value::as_str).unwrap_or(holder);
-                self.focus(repo, holder, ide)
+                self.focus(repo, holder, ide, session_arg(args))
             }
             "devcraft_find" => {
                 let query = args.get("query").and_then(Value::as_str).unwrap_or("");
@@ -1059,7 +1065,13 @@ impl Cockpit {
         self.docker = Some(report);
     }
 
-    fn move_card(&mut self, card: &str, to: &str, holder: &str) -> Result<Value, String> {
+    fn move_card(
+        &mut self,
+        card: &str,
+        to: &str,
+        holder: &str,
+        session: Option<&str>,
+    ) -> Result<Value, String> {
         if card.contains('#') {
             return Err("A worktree follows its checkout.".into());
         }
@@ -1068,12 +1080,12 @@ impl Cockpit {
         match effect {
             Move::Snooze => self.snooze_card(card),
             Move::Pin => self.pin(card),
-            Move::Claim => self.claim(card, holder),
-            Move::Release => self.release(card),
+            Move::Claim => self.claim(card, holder, session),
+            Move::Release => self.release(card, session),
         }
     }
 
-    fn claim(&mut self, repo: &str, holder: &str) -> Result<Value, String> {
+    fn claim(&mut self, repo: &str, holder: &str, session: Option<&str>) -> Result<Value, String> {
         if !board::holder_ok(holder) {
             return Err("holder is cursor, opencode, agy, or claude".into());
         }
@@ -1086,7 +1098,7 @@ impl Cockpit {
                 self.root.display()
             ));
         }
-        let stig_id = self.stig_claim(repo, holder)?;
+        let stig_id = self.stig_claim(repo, holder, session)?;
         self.claims.insert(
             repo.to_string(),
             Claim {
@@ -1096,20 +1108,32 @@ impl Cockpit {
         );
         self.write_state()?;
         self.apply_claims_to_repos();
-        Ok(json!({ "claimed": repo, "holder": holder, "stig_claim": stig_id }))
+        let session = session.and_then(stig::session_key);
+        let mut out =
+            json!({ "claimed": repo, "holder": holder, "session": session, "stig_claim": stig_id });
+        if holder == "claude" && session.is_none() {
+            out["note"] = json!(NO_SESSION_NOTE);
+        }
+        Ok(out)
     }
 
     /// Take the repo's `.stig` whole-repo claim for `holder`, so agents using
     /// stig.ps1 see the checkout as held and a live stig claim by another agent
     /// refuses this one. A devcraft claim by a different holder is handed over:
     /// devcraft made it, so devcraft releases it first.
-    fn stig_claim(&self, repo: &str, holder: &str) -> Result<String, String> {
+    fn stig_claim(
+        &self,
+        repo: &str,
+        holder: &str,
+        session: Option<&str>,
+    ) -> Result<String, String> {
         let dir = self.root.join(repo);
         if let Some(prev) = self.claims.get(repo) {
             if prev.holder != holder {
                 stig::release_repo(
                     &dir,
                     &prev.holder,
+                    session,
                     &format!("devcraft: {repo} handed to {holder}"),
                 )?;
             }
@@ -1117,6 +1141,7 @@ impl Cockpit {
         stig::claim_repo(
             &dir,
             holder,
+            session,
             &format!("devcraft checkout claim on {repo}"),
             STALE_CLAIM_HOURS as f64,
         )
@@ -1124,20 +1149,24 @@ impl Cockpit {
 
     /// Drop the stig claim devcraft made for this repo, if any. Best effort: a
     /// failure here must not keep the devcraft claim alive.
-    fn stig_release(&self, repo: &str, holder: &str) -> bool {
+    fn stig_release(&self, repo: &str, holder: &str, session: Option<&str>) -> bool {
         stig::release_repo(
             &self.root.join(repo),
             holder,
+            session,
             &format!("devcraft: released {repo}"),
         )
         .unwrap_or(false)
     }
 
-    fn release(&mut self, repo: &str) -> Result<Value, String> {
+    fn release(&mut self, repo: &str, session: Option<&str>) -> Result<Value, String> {
+        if let Some(c) = self.claims.get(repo) {
+            stig::check_release(&self.root.join(repo), &c.holder, session)?;
+        }
         let removed = self.claims.remove(repo);
         let stig_released = removed
             .as_ref()
-            .is_some_and(|c| self.stig_release(repo, &c.holder));
+            .is_some_and(|c| self.stig_release(repo, &c.holder, session));
         self.write_state()?;
         self.apply_claims_to_repos();
         Ok(json!({ "released": removed.is_some(), "repo": repo, "stig_released": stig_released }))
@@ -1151,7 +1180,7 @@ impl Cockpit {
             .map(|(r, c)| (r.clone(), c.holder.clone()))
             .collect();
         for (repo, holder) in &held {
-            self.stig_release(repo, holder);
+            self.stig_release(repo, holder, None);
         }
         self.claims.clear();
         self.write_state()?;
@@ -1168,7 +1197,7 @@ impl Cockpit {
             .collect();
         for repo in &stale_repos {
             if let Some(c) = self.claims.remove(repo) {
-                self.stig_release(repo, &c.holder);
+                self.stig_release(repo, &c.holder, None);
             }
         }
         if !stale_repos.is_empty() {
@@ -1598,7 +1627,13 @@ impl Cockpit {
         }
     }
 
-    fn focus(&mut self, repo: &str, holder: &str, ide: &str) -> Result<Value, String> {
+    fn focus(
+        &mut self,
+        repo: &str,
+        holder: &str,
+        ide: &str,
+        session: Option<&str>,
+    ) -> Result<Value, String> {
         if !board::holder_ok(holder) {
             return Err("holder is cursor, opencode, agy, or claude".into());
         }
@@ -1611,7 +1646,7 @@ impl Cockpit {
                 self.root.display()
             ));
         }
-        self.stig_claim(repo, holder)?;
+        self.stig_claim(repo, holder, session)?;
         self.claims.insert(
             repo.to_string(),
             Claim {
@@ -1989,16 +2024,17 @@ pub fn tool_specs() -> Vec<Value> {
         ),
         spec(
             "devcraft_claim",
-            "Hold a repository for one IDE",
+            "Hold a repository for one IDE. Claude sessions pass their session id: a claim belongs to one session, and another session is refused.",
             &[
                 ("repo", "Repository name"),
                 ("holder", "cursor, opencode, agy, or claude"),
+                SESSION_FIELD,
             ],
         ),
         spec(
             "devcraft_release",
-            "Release a claim",
-            &[("repo", "Repository name")],
+            "Release a claim. Claude sessions pass their session id: the claim of another session is not released.",
+            &[("repo", "Repository name"), SESSION_FIELD],
         ),
         spec(
             "devcraft_release_all",
@@ -2179,6 +2215,7 @@ pub fn tool_specs() -> Vec<Value> {
                 ("card", "Card id"),
                 ("to", "Column id"),
                 ("holder", "IDE when moving to Active"),
+                SESSION_FIELD,
             ],
         ),
         spec(
@@ -2207,6 +2244,7 @@ pub fn tool_specs() -> Vec<Value> {
                 ("repo", "Repository name"),
                 ("holder", "cursor, opencode, agy, or claude"),
                 ("ide", "cursor, opencode, agy, or claude"),
+                SESSION_FIELD,
             ],
         ),
         spec(
@@ -3068,6 +3106,12 @@ fn nssm_tool(name: &str, args: &Value) -> Result<Value, String> {
     }
 }
 
+/// Which session of the holder is calling. The server cannot tell by itself: one server may
+/// serve several sessions, and an open window runs the calls of all of them.
+fn session_arg(args: &Value) -> Option<&str> {
+    args.get("session").and_then(Value::as_str)
+}
+
 fn required_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
     args.get(key)
         .and_then(Value::as_str)
@@ -3565,6 +3609,79 @@ mod tests {
     }
 
     #[test]
+    fn two_claude_sessions_cannot_take_each_others_claim() {
+        let root = scratch("two-sessions");
+        fs::create_dir_all(root.join("celcraft")).unwrap();
+        let mut pit = Cockpit::open(&root).unwrap();
+        let a = json!({"repo": "celcraft", "holder": "claude", "session": "local_aaaaaaaa-1"});
+        let b = json!({"repo": "celcraft", "holder": "claude", "session": "local_bbbbbbbb-1"});
+        let claimed = pit.call("devcraft_claim", &a).unwrap();
+        assert_eq!(claimed["session"], "aaaaaaaa");
+        // Not by claiming, focus or a board move, and not under another holder's name.
+        let as_cursor = json!({"repo": "celcraft", "holder": "cursor", "session": "bbbbbbbb"});
+        let to_active =
+            json!({"card": "celcraft", "to": "active", "holder": "claude", "session": "bbbbbbbb"});
+        let to_done = json!({"card": "celcraft", "to": "done", "session": "bbbbbbbb"});
+        for (tool, args) in [
+            ("devcraft_claim", &b),
+            ("devcraft_release", &b),
+            ("devcraft_claim", &as_cursor),
+            ("devcraft_move", &to_active),
+            ("devcraft_move", &to_done),
+        ] {
+            let err = pit.call(tool, args).unwrap_err();
+            assert!(err.contains("claude-aaaaaaaa"), "{tool}: {err}");
+        }
+        // Not through `call`: if this were not refused, it would start the IDE.
+        let err = pit
+            .stig_claim("celcraft", "claude", Some("bbbbbbbb"))
+            .unwrap_err();
+        assert!(err.contains("claude-aaaaaaaa"), "{err}");
+        // A refused release leaves the board card held.
+        let status = pit.call("devcraft_status", &json!({})).unwrap();
+        assert_eq!(status["claims"], 1);
+        let out = pit.call("devcraft_release", &a).unwrap();
+        assert_eq!(out["stig_released"], true);
+        let claimed = pit.call("devcraft_claim", &b).unwrap();
+        assert_eq!(claimed["session"], "bbbbbbbb");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_claude_claim_without_a_session_says_so() {
+        let root = scratch("session-note");
+        fs::create_dir_all(root.join("celcraft")).unwrap();
+        let mut pit = Cockpit::open(&root).unwrap();
+        let mut claim = |args: Value| pit.call("devcraft_claim", &args).unwrap();
+        let bare = claim(json!({"repo": "celcraft", "holder": "claude"}));
+        assert!(bare["note"].as_str().is_some_and(|n| n.contains("session")));
+        let named = claim(json!({"repo": "celcraft", "holder": "claude", "session": "aaaaaaaa"}));
+        assert!(named["note"].is_null());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn claiming_tools_tell_claude_sessions_to_pass_their_id() {
+        for tool in [
+            "devcraft_claim",
+            "devcraft_release",
+            "devcraft_focus",
+            "devcraft_move",
+        ] {
+            let spec = tool_specs()
+                .into_iter()
+                .find(|t| t["name"] == tool)
+                .unwrap();
+            let hint = &spec["inputSchema"]["properties"]["session"]["description"];
+            assert!(
+                hint.as_str()
+                    .is_some_and(|h| h.contains("CLAUDE_CODE_HOST_SESSION_ID")),
+                "{tool}"
+            );
+        }
+    }
+
+    #[test]
     fn refuses_a_bad_holder() {
         let root = scratch("holder");
         fs::create_dir_all(root.join("celcraft")).unwrap();
@@ -3612,7 +3729,7 @@ mod tests {
         assert_eq!(out["stig_released"], true);
         assert!(stig::live_claims(&root.join("celcraft")).is_empty());
         // A claim agy took with stig.ps1 refuses a devcraft claim on the repo.
-        stig::claim_repo(&root.join("celcraft"), "agy", "manual", 4.0).unwrap();
+        stig::claim_repo(&root.join("celcraft"), "agy", None, "manual", 4.0).unwrap();
         let sticky = root.join("celcraft/.stig/claims/_.json");
         let text = fs::read_to_string(&sticky)
             .unwrap()

@@ -81,6 +81,7 @@ cargo run -p devcraft-mcp -- tool devcraft_status
 cargo run -p devcraft-mcp -- tool devcraft_refresh
 cargo run -p devcraft-mcp -- tool devcraft_upstream
 cargo run -p devcraft-mcp -- tool devcraft_claim --repo devcraft --holder cursor
+cargo run -p devcraft-mcp -- tool devcraft_claim --repo devcraft --holder claude --args session=$env:CLAUDE_CODE_HOST_SESSION_ID
 
 # Dev-focus QoL pack (one dev, four IDEs)
 cargo run -p devcraft-mcp -- tool devcraft_focus --repo devcraft --holder opencode --ide opencode

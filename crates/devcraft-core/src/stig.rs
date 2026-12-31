@@ -16,6 +16,9 @@
 //! plan is built on, so `stig.ps1 resume` and the commit-msg stale-base guard can tell
 //! whether the repo moved under an agent that was away. Taking over another agent's
 //! dead claim marks it `taken_over_by` and leaves a `warning` trace for the old holder.
+//!
+//! Sessions (Sandra, 2026-12-31): several sessions of one agent work at once, so a trace also
+//! names its `session`, and a claim belongs to that session only (standard, 8.2a).
 
 use serde_json::{json, Value};
 use std::fs;
@@ -63,6 +66,7 @@ pub struct LiveClaim {
     pub id: String,
     pub scope: String,
     pub author: String,
+    pub session: String,
     pub summary: String,
     pub source: String,
 }
@@ -81,6 +85,111 @@ fn ensure_board(root: &Path) -> Result<(), String> {
         fs::write(&gi, "*\n").map_err(|e| format!("stig board: {e}"))?;
     }
     Ok(())
+}
+
+/// A session id as stig.ps1 writes it: without `local_`, letters and digits only,
+/// lower case, first 8 characters. `None` when nothing is left.
+pub fn session_key(raw: &str) -> Option<String> {
+    let raw = raw.trim().to_ascii_lowercase();
+    let key: String = raw
+        .strip_prefix("local_")
+        .unwrap_or(&raw)
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(8)
+        .collect();
+    (!key.is_empty()).then_some(key)
+}
+
+fn label(author: &str, session: &str) -> String {
+    if session.is_empty() {
+        author.to_string()
+    } else {
+        format!("{author}-{session}")
+    }
+}
+
+/// Who wrote a trace: `claude-833d6fe0`, or only the agent when it has no session.
+fn holder_of(t: &Value) -> String {
+    label(&text(t, "author"), &text(t, "session"))
+}
+
+/// The caller: an agent and, if it told us, which of its sessions (`""` if not).
+struct Caller<'a> {
+    agent: &'a str,
+    session: String,
+}
+
+impl<'a> Caller<'a> {
+    fn new(agent: &'a str, session: Option<&str>) -> Self {
+        Self {
+            agent,
+            session: session.and_then(session_key).unwrap_or_default(),
+        }
+    }
+
+    fn label(&self) -> String {
+        label(self.agent, &self.session)
+    }
+
+    /// May the caller renew or release a trace of this author and session? One without a
+    /// session (written before 2026-12-31, or by a caller that has none) counts for every
+    /// session of its agent. The same rule as `Test-Mine` in stig.ps1.
+    fn owns(&self, author: &str, session: &str) -> bool {
+        author == self.agent
+            && (session.is_empty()
+                || self.session.is_empty()
+                || session.eq_ignore_ascii_case(&self.session))
+    }
+
+    fn owns_trace(&self, t: &Value) -> bool {
+        self.owns(&text(t, "author"), &text(t, "session"))
+    }
+}
+
+/// `.` and the full path of the repo mean the whole repo, a full path below it the place
+/// inside. The same rule as `Normalize-Scope` in stig.ps1.
+fn normalize_scope(repo_dir: &Path, scope: &str) -> String {
+    let base = repo_dir.to_string_lossy().replace('\\', "/");
+    let base = base.trim_end_matches('/');
+    let scope = scope.replace('\\', "/");
+    let mut s = scope.trim().trim_end_matches('/');
+    if let (Some(head), Some(rest)) = (s.get(..base.len()), s.get(base.len()..)) {
+        if !base.is_empty()
+            && head.eq_ignore_ascii_case(base)
+            && (rest.is_empty() || rest.starts_with('/'))
+        {
+            s = rest.trim_start_matches('/');
+        }
+    }
+    while let Some(rest) = s.strip_prefix("./") {
+        s = rest;
+    }
+    if s.is_empty() || s == "." {
+        return WHOLE_REPO.to_string();
+    }
+    s.to_string()
+}
+
+/// The file of the whole-repo claim. Claims from before 2026-12-31 may carry another
+/// spelling of it in their scope and file name.
+fn whole_repo_claim_path(repo_dir: &Path) -> PathBuf {
+    let claims = board(repo_dir).join("claims");
+    let path = claims.join(scope_key(WHOLE_REPO));
+    if path.is_file() {
+        return path;
+    }
+    let Ok(entries) = fs::read_dir(&claims) else {
+        return path;
+    };
+    entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .find(|p| {
+            read(p).is_some_and(|t| normalize_scope(repo_dir, &text(&t, "scope")) == WHOLE_REPO)
+        })
+        .unwrap_or(path)
 }
 
 fn scope_key(scope: &str) -> String {
@@ -154,6 +263,7 @@ pub fn live_claims(repo_dir: &Path) -> Vec<LiveClaim> {
             id: text(&t, "id"),
             scope: text(&t, "scope"),
             author: text(&t, "author"),
+            session: text(&t, "session"),
             summary: text(&t, "summary"),
             source: text(&t, "source"),
         })
@@ -162,46 +272,57 @@ pub fn live_claims(repo_dir: &Path) -> Vec<LiveClaim> {
     out
 }
 
-/// Claim the whole checkout for `agent`. Refused when another agent holds a live claim
+/// Claim the whole checkout for `agent`. Refused when another agent, or another session of
+/// this one, holds a live claim
 /// anywhere in the repo, or wins the exclusive create first. Returns the claim id; if
 /// `agent` already holds the whole repo, that claim is kept (renewed when devcraft made it).
 pub fn claim_repo(
     repo_dir: &Path,
     agent: &str,
+    session: Option<&str>,
     summary: &str,
     ttl_hours: f64,
 ) -> Result<String, String> {
     let root = board(repo_dir);
     ensure_board(&root)?;
-    let held: Vec<LiveClaim> = live_claims(repo_dir)
+    let me = Caller::new(agent, session);
+    let held = live_claims(repo_dir)
         .into_iter()
-        .filter(|c| c.author != agent)
-        .collect();
-    if let Some(c) = held.first() {
+        .find(|c| !me.owns(&c.author, &c.session));
+    if let Some(c) = held {
+        let hint = if c.author == agent {
+            ". If that session has ended, or Sandra told you to go on with its work: stig.ps1 claim -TakeOver"
+        } else {
+            ""
+        };
         return Err(format!(
-            "stig: {} holds '{}' ({}); a whole-repo claim overlaps it",
-            c.author, c.scope, c.summary
+            "stig: {} holds '{}' ({}); a whole-repo claim overlaps it{hint}",
+            label(&c.author, &c.session),
+            c.scope,
+            c.summary
         ));
     }
     let now = chrono::Utc::now();
     let head = git_head(repo_dir);
-    let path = root.join("claims").join(scope_key(WHOLE_REPO));
+    let path = whole_repo_claim_path(repo_dir);
     if let Some(old) = read(&path) {
         if !is_live(&old, now) {
-            let old_author = text(&old, "author");
             let dest = root
                 .join("evaporated")
                 .join(format!("{}.json", text(&old, "id")));
-            if old_author != agent {
-                take_over(&root, &old, &dest, agent, head.as_deref(), now)?;
+            if !me.owns_trace(&old) {
+                take_over(&root, &old, &path, &dest, &me, head.as_deref(), now)?;
             }
             if path.exists() {
                 fs::rename(&path, &dest).map_err(|e| format!("stig: {e}"))?;
             }
-        } else if text(&old, "author") == agent {
+        } else if me.owns_trace(&old) {
             if text(&old, "source") == SOURCE {
                 let mut renewed = old.clone();
                 renewed["renewed"] = json!(iso(now));
+                if !me.session.is_empty() {
+                    renewed["session"] = json!(me.session);
+                }
                 let tmp = path.with_extension(format!("json.tmp-{}", std::process::id()));
                 fs::write(
                     &tmp,
@@ -221,6 +342,7 @@ pub fn claim_repo(
         "summary": summary,
         "detail": Value::Null,
         "author": agent,
+        "session": me.session,
         "created": iso(now),
         "ttl_hours": ttl_hours,
         "half_life_hours": 0,
@@ -232,6 +354,7 @@ pub fn claim_repo(
     });
     let body = serde_json::to_string_pretty(&trace).map_err(|e| e.to_string())?;
     // create_new is the only lock, as in stig.ps1: a second writer gets an error.
+    let path = root.join("claims").join(scope_key(WHOLE_REPO));
     let mut file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -250,14 +373,15 @@ pub fn claim_repo(
 fn take_over(
     root: &Path,
     old: &Value,
+    src: &Path,
     dest: &Path,
-    agent: &str,
+    me: &Caller<'_>,
     head: Option<&str>,
     now: chrono::DateTime<chrono::Utc>,
 ) -> Result<(), String> {
-    let old_author = text(old, "author");
+    let old_holder = holder_of(old);
     let mut marked = old.clone();
-    marked["taken_over_by"] = json!(agent);
+    marked["taken_over_by"] = json!(me.label());
     marked["taken_over_at"] = json!(iso(now));
     marked["taken_over_head"] = json!(head);
     fs::write(
@@ -265,20 +389,21 @@ fn take_over(
         serde_json::to_string_pretty(&marked).map_err(|e| e.to_string())?,
     )
     .map_err(|e| format!("stig: {e}"))?;
-    let src = root.join("claims").join(scope_key(WHOLE_REPO));
-    let _ = fs::remove_file(&src);
-    let id = new_id(now, agent, "warning");
+    let _ = fs::remove_file(src);
+    let id = new_id(now, me.agent, "warning");
     let warning = json!({
         "id": id,
         "kind": "warning",
         "scope": WHOLE_REPO,
         "summary": format!(
-            "took over '*' from {old_author}: their claim expired. Their base {}, HEAD now {}. {old_author}: run stig.ps1 resume before writing.",
+            "{} took over '*' from {old_holder}: their claim expired. Their base {}, HEAD now {}. {old_holder}: run stig.ps1 resume before writing.",
+            me.label(),
             short(old.get("head").and_then(Value::as_str)),
             short(head)
         ),
         "detail": Value::Null,
-        "author": agent,
+        "author": me.agent,
+        "session": me.session,
         "created": iso(now),
         "ttl_hours": WARNING_TTL_HOURS,
         "half_life_hours": WARNING_HALF_LIFE_HOURS,
@@ -292,17 +417,45 @@ fn take_over(
         .map_err(|e| format!("stig: {e}"))
 }
 
+/// Refuse a release when devcraft made the whole-repo claim for another session of `agent`.
+///
+/// # Errors
+/// Names the session that holds it.
+pub fn check_release(repo_dir: &Path, agent: &str, session: Option<&str>) -> Result<(), String> {
+    let Some(t) = read(&whole_repo_claim_path(repo_dir)) else {
+        return Ok(());
+    };
+    let ours = text(&t, "source") == SOURCE && text(&t, "author") == agent;
+    if ours && !Caller::new(agent, session).owns_trace(&t) {
+        return Err(format!(
+            "stig: the claim belongs to {}; never release another session's claim",
+            holder_of(&t)
+        ));
+    }
+    Ok(())
+}
+
 /// Release the whole-repo claim devcraft made for `agent`. Leaves any other claim alone
 /// (another author, or one taken outside devcraft) and returns `Ok(false)` for it.
-pub fn release_repo(repo_dir: &Path, agent: &str, summary: &str) -> Result<bool, String> {
+///
+/// # Errors
+/// When another session of `agent` holds it, or the board cannot be written.
+pub fn release_repo(
+    repo_dir: &Path,
+    agent: &str,
+    session: Option<&str>,
+    summary: &str,
+) -> Result<bool, String> {
     let root = board(repo_dir);
-    let path = root.join("claims").join(scope_key(WHOLE_REPO));
+    let path = whole_repo_claim_path(repo_dir);
     let Some(t) = read(&path) else {
         return Ok(false);
     };
     if text(&t, "author") != agent || text(&t, "source") != SOURCE {
         return Ok(false);
     }
+    check_release(repo_dir, agent, session)?;
+    let me = Caller::new(agent, session);
     ensure_board(&root)?;
     let claim_id = text(&t, "id");
     fs::rename(
@@ -319,6 +472,7 @@ pub fn release_repo(repo_dir: &Path, agent: &str, summary: &str) -> Result<bool,
         "summary": summary,
         "detail": Value::Null,
         "author": agent,
+        "session": me.session,
         "created": iso(now),
         "ttl_hours": DONE_TTL_HOURS,
         "half_life_hours": DONE_HALF_LIFE_HOURS,
@@ -369,17 +523,20 @@ mod tests {
     #[test]
     fn whole_repo_claim_blocks_other_agents_until_released() {
         let repo = scratch("block");
-        let id = claim_repo(&repo, "claude", "devcraft checkout claim", 72.0).unwrap();
+        let id = claim_repo(&repo, "claude", None, "devcraft checkout claim", 72.0).unwrap();
         assert!(repo.join(".stig").join("claims").join("_.json").is_file());
         assert_eq!(
             fs::read_to_string(repo.join(".stig/.gitignore")).unwrap(),
             "*\n"
         );
-        let err = claim_repo(&repo, "agy", "x", 72.0).unwrap_err();
+        let err = claim_repo(&repo, "agy", None, "x", 72.0).unwrap_err();
         assert!(err.contains("claude"), "{err}");
         // The holder claiming again keeps the same claim.
-        assert_eq!(claim_repo(&repo, "claude", "again", 72.0).unwrap(), id);
-        assert!(release_repo(&repo, "claude", "released").unwrap());
+        assert_eq!(
+            claim_repo(&repo, "claude", None, "again", 72.0).unwrap(),
+            id
+        );
+        assert!(release_repo(&repo, "claude", None, "released").unwrap());
         assert!(live_claims(&repo).is_empty());
         assert!(repo
             .join(".stig/evaporated")
@@ -387,7 +544,7 @@ mod tests {
             .is_file());
         let done = fs::read_dir(repo.join(".stig/traces")).unwrap().count();
         assert_eq!(done, 1);
-        claim_repo(&repo, "agy", "now free", 72.0).unwrap();
+        claim_repo(&repo, "agy", None, "now free", 72.0).unwrap();
         let _ = fs::remove_dir_all(&repo);
     }
 
@@ -397,7 +554,7 @@ mod tests {
         let created = iso(chrono::Utc::now());
         ps_claim(&repo, "crates/devcraft-core", "opencode", &created, 4.0);
         assert_eq!(live_claims(&repo).len(), 1);
-        let err = claim_repo(&repo, "claude", "x", 72.0).unwrap_err();
+        let err = claim_repo(&repo, "claude", None, "x", 72.0).unwrap_err();
         assert!(
             err.contains("opencode") && err.contains("crates/devcraft-core"),
             "{err}"
@@ -410,7 +567,7 @@ mod tests {
         let repo = scratch("expired");
         ps_claim(&repo, "*", "agy", "2026-01-01T00:00:00Z", 4.0);
         assert!(live_claims(&repo).is_empty());
-        claim_repo(&repo, "claude", "x", 72.0).unwrap();
+        claim_repo(&repo, "claude", None, "x", 72.0).unwrap();
         let gone = repo.join(".stig/evaporated/20261207T100000Z-agy-claim-ab12.json");
         assert!(gone.is_file());
         // Another agent's dead claim is marked as taken over, with a warning for it.
@@ -430,7 +587,7 @@ mod tests {
     fn an_own_expired_claim_is_not_a_takeover() {
         let repo = scratch("own-expired");
         ps_claim(&repo, "*", "claude", "2026-01-01T00:00:00Z", 4.0);
-        claim_repo(&repo, "claude", "x", 12.0).unwrap();
+        claim_repo(&repo, "claude", None, "x", 12.0).unwrap();
         let gone = repo.join(".stig/evaporated/20261207T100000Z-claude-claim-ab12.json");
         assert!(gone.is_file());
         assert_eq!(text(&read(&gone).unwrap(), "taken_over_by"), "");
@@ -468,7 +625,7 @@ mod tests {
             let _ = fs::remove_dir_all(&repo);
             return;
         };
-        claim_repo(&repo, "claude", "x", 12.0).unwrap();
+        claim_repo(&repo, "claude", None, "x", 12.0).unwrap();
         let c = read(&repo.join(".stig/claims/_.json")).unwrap();
         assert_eq!(text(&c, "head"), head);
         let _ = fs::remove_dir_all(&repo);
@@ -480,9 +637,92 @@ mod tests {
         let created = iso(chrono::Utc::now());
         ps_claim(&repo, "*", "claude", &created, 4.0);
         // Same author, but taken with stig.ps1: devcraft leaves it.
-        assert!(!release_repo(&repo, "claude", "x").unwrap());
-        assert!(!release_repo(&repo, "agy", "x").unwrap());
+        assert!(!release_repo(&repo, "claude", None, "x").unwrap());
+        assert!(!release_repo(&repo, "agy", None, "x").unwrap());
         assert_eq!(live_claims(&repo).len(), 1);
+        let _ = fs::remove_dir_all(&repo);
+    }
+
+    const A: Option<&str> = Some("aaaaaaaa");
+    const B: Option<&str> = Some("bbbbbbbb");
+
+    #[test]
+    fn another_session_of_the_same_agent_is_refused() {
+        let repo = scratch("sessions");
+        let id = claim_repo(&repo, "claude", A, "work of A", 12.0).unwrap();
+        let claim = read(&repo.join(".stig/claims/_.json")).unwrap();
+        assert_eq!(text(&claim, "author"), "claude");
+        assert_eq!(text(&claim, "session"), "aaaaaaaa");
+        let err = claim_repo(&repo, "claude", B, "work of B", 12.0).unwrap_err();
+        assert!(err.contains("claude-aaaaaaaa"), "{err}");
+        assert!(release_repo(&repo, "claude", B, "x").is_err());
+        assert_eq!(live_claims(&repo).len(), 1);
+        // The holder keeps it, however its id is spelled.
+        let long = Some("local_AAAAAAAA-bf3d-4a43-833f-e3f587e32881");
+        assert_eq!(claim_repo(&repo, "claude", long, "x", 12.0).unwrap(), id);
+        assert!(release_repo(&repo, "claude", long, "done").unwrap());
+        assert!(live_claims(&repo).is_empty());
+        let _ = fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn a_claim_without_a_session_belongs_to_every_session_of_its_agent() {
+        let repo = scratch("no-session");
+        let id = claim_repo(&repo, "claude", None, "from before", 12.0).unwrap();
+        assert!(claim_repo(&repo, "agy", A, "x", 12.0).is_err());
+        assert_eq!(claim_repo(&repo, "claude", A, "x", 12.0).unwrap(), id);
+        // The session that renews it holds it from then on, as with stig.ps1 renew.
+        assert!(claim_repo(&repo, "claude", B, "x", 12.0).is_err());
+        assert!(release_repo(&repo, "claude", A, "done").unwrap());
+
+        claim_repo(&repo, "claude", None, "from before", 12.0).unwrap();
+        assert!(release_repo(&repo, "claude", B, "done").unwrap());
+
+        // The other way round: a caller that has no id, such as the window.
+        claim_repo(&repo, "claude", A, "x", 12.0).unwrap();
+        assert!(release_repo(&repo, "claude", None, "done").unwrap());
+        let _ = fs::remove_dir_all(&repo);
+    }
+
+    #[test]
+    fn an_expired_claim_of_another_session_is_a_takeover() {
+        let repo = scratch("session-expired");
+        let old = claim_repo(&repo, "claude", A, "x", -1.0).unwrap();
+        claim_repo(&repo, "claude", B, "x", 12.0).unwrap();
+        let gone = read(&repo.join(format!(".stig/evaporated/{old}.json"))).unwrap();
+        assert_eq!(text(&gone, "taken_over_by"), "claude-bbbbbbbb");
+        let warning = fs::read_dir(repo.join(".stig/traces"))
+            .unwrap()
+            .flatten()
+            .find_map(|e| read(&e.path()))
+            .unwrap();
+        assert!(text(&warning, "summary").contains("from claude-aaaaaaaa"));
+        assert_eq!(text(&warning, "session"), "bbbbbbbb");
+        let _ = fs::remove_dir_all(&repo);
+    }
+
+    /// Claims from before 2026-12-31 may spell the whole repo as "." or as a full path.
+    #[test]
+    fn every_spelling_of_the_whole_repo_is_the_whole_repo() {
+        let repo = scratch("spelling");
+        let full = repo.to_string_lossy().replace('\\', "/");
+        let created = iso(chrono::Utc::now());
+        for scope in [".", "./", &full, &format!("{full}/")] {
+            ps_claim(&repo, scope, "claude", &created, 4.0);
+            let id = claim_repo(&repo, "claude", A, "x", 12.0).unwrap();
+            assert_eq!(id, "20261207T100000Z-claude-claim-ab12", "{scope}");
+            let file = board(&repo).join("claims").join(scope_key(scope));
+            let own = fs::read_to_string(&file)
+                .unwrap()
+                .replace("\"source\": null", "\"source\": \"devcraft\"");
+            fs::write(&file, own).unwrap();
+            assert!(release_repo(&repo, "claude", A, "x").unwrap(), "{scope}");
+            assert!(live_claims(&repo).is_empty(), "{scope}");
+        }
+        assert_eq!(normalize_scope(&repo, &format!("{full}/src/a")), "src/a");
+        assert_eq!(normalize_scope(&repo, "./src\\a/"), "src/a");
+        let sibling = format!("{full}2/src");
+        assert_eq!(normalize_scope(&repo, &sibling), sibling);
         let _ = fs::remove_dir_all(&repo);
     }
 }

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Two sessions of one agent no longer share a claim** (2026-12-31): `devcraft_claim`, `devcraft_release`,
+  `devcraft_focus` and `devcraft_move` take a `session`, and a claim belongs to that session, as with `stig.ps1`.
+  Another Claude session is refused and told who holds the repo. Claude sessions pass their session id; without one
+  the answer carries a note. Claims without a session still count for every session of their agent, and a claim
+  written on `.` or on the full path of the repo is now seen as a claim on the whole repo.
 - **"Starship Console" on the phone pages and in the docs**: the space skin has the same name there as in the app. Old links with `?skin=LCARS` still work.
 
 ## 0.11.2 - 2026-12-31
