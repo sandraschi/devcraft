@@ -70,11 +70,22 @@ fi
 # picture of the file and would overwrite newer work. No claim with a head: no check.
 # Fix: stig.ps1 resume -Agent <you>, re-read the listed files, resume -Ack, redo the edit.
 # Override after checking by hand: a line  Stale-Base-Approved: <who and why>
+# Sessions of one agent are separate (Sandra, 2026-12-31; STIGMERGY_STANDARD.md 8.2a). The
+# committing session is the Agent-Session: trailer, else the environment, as in stig.ps1.
+# A claim of another session is not ours; one without a session counts for every session of
+# its agent. With a session known, only commits with that Agent-Session: count as our own.
+skey() { printf '%s' "$1" | tr 'A-Z' 'a-z' | sed 's/^local_//; s/[^a-z0-9]//g' | cut -c1-8; }
 jf() { tr -d '\r' < "$1" | sed -n "s/^[[:space:]]*\"$2\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -n 1; }
 if [ "$attribution_ok" -eq 0 ] && [ -n "$agent_lc" ] && [ "$agent_lc" != "sandra" ] \
   && ! grep -qiE '^Stale-Base-Approved:[[:space:]]*[^[:space:]]' "$msgfile" 2>/dev/null \
   && git rev-parse --verify -q HEAD >/dev/null 2>&1; then
   board="$(git rev-parse --show-toplevel 2>/dev/null)/.stig"
+  session=$(printf '%s\n' "$msgtext" | sed -n 's/^[Aa]gent-[Ss]ession:[[:space:]]*//p' | head -n 1)
+  [ -z "$session" ] && session="$STIG_SESSION"
+  case "$agent_lc" in
+    claude*) session="${session:-${CLAUDE_CODE_HOST_SESSION_ID:-$CLAUDE_CODE_SESSION_ID}}" ;;
+  esac
+  [ -n "$session" ] && session=$(skey "$session")
   best_created=""
   best_head=""
   best_file=""
@@ -82,6 +93,10 @@ if [ "$attribution_ok" -eq 0 ] && [ -n "$agent_lc" ] && [ "$agent_lc" != "sandra
     [ -f "$f" ] || continue
     [ "$(jf "$f" kind)" = "claim" ] || continue
     [ "$(jf "$f" author | tr 'A-Z' 'a-z')" = "$agent_lc" ] || continue
+    if [ -n "$session" ]; then
+      s=$(skey "$(jf "$f" session)")
+      [ -z "$s" ] || [ "$s" = "$session" ] || continue
+    fi
     case "$f" in */evaporated/*) [ -n "$(jf "$f" taken_over_by)" ] || continue ;; esac
     c=$(jf "$f" created)
     if [ -z "$best_created" ] || [ "$(printf '%s\n%s\n' "$c" "$best_created" | sort | tail -n 1)" = "$c" ]; then
@@ -93,18 +108,24 @@ if [ "$attribution_ok" -eq 0 ] && [ -n "$agent_lc" ] && [ "$agent_lc" != "sandra
     if git cat-file -e "$best_head^{commit}" 2>/dev/null; then
       sbtmp=$(mktemp -d 2>/dev/null || echo "${TMPDIR:-/tmp}/staleguard.$$")
       mkdir -p "$sbtmp"
-      git log --format='@@%(trailers:key=Agent,valueonly,separator=)' --name-only "$best_head..HEAD" \
-        | tr -d '\r' | awk -v me="$agent_lc" '
-          /^@@/ { a = tolower(substr($0, 3)); gsub(/[ \t]/, "", a); next }
-          NF { if (a != me) print }' | sort -u > "$sbtmp/changed"
+      git log --format='@@%(trailers:key=Agent,valueonly,separator=)/%(trailers:key=Agent-Session,valueonly,separator=)' --name-only "$best_head..HEAD" \
+        | tr -d '\r' | awk -v me="$agent_lc" -v mine="$session" '
+          /^@@/ {
+            line = tolower(substr($0, 3)); gsub(/[ \t]/, "", line)
+            cut = index(line, "/"); a = substr(line, 1, cut - 1); s = substr(line, cut + 1)
+            sub(/^local_/, "", s); gsub(/[^a-z0-9]/, "", s); s = substr(s, 1, 8)
+            own = (a == me && (mine == "" || s == mine)); next
+          }
+          NF { if (!own) print }' | sort -u > "$sbtmp/changed"
       git diff --cached --name-only | tr -d '\r' | sort -u > "$sbtmp/staged"
       hits=$(awk 'NR == FNR { c[$0] = 1; next } ($0 in c)' "$sbtmp/changed" "$sbtmp/staged")
       rm -rf "$sbtmp"
       if [ -n "$hits" ]; then
-        echo "commit-msg: commit blocked. Stale base: you ($agent_lc) planned this work on"
+        echo "commit-msg: commit blocked. Stale base: you ($agent_lc${session:+-$session}) planned this work on"
         echo "  $(printf '%s' "$best_head" | cut -c1-8) (claim $(basename "$best_file")), but these staged files were"
-        echo "  changed since by another agent and would likely be overwritten:"
+        echo "  changed since by another agent or session and would likely be overwritten:"
         printf '%s\n' "$hits" | sed 's/^/    /'
+        [ -n "$session" ] && echo "  (Your own commits count as yours only with the trailer  Agent-Session: $session)"
         echo "  See what changed: git log --stat $(printf '%s' "$best_head" | cut -c1-8)..HEAD"
         echo "  Fix: stig.ps1 resume -Agent $agent_lc, re-read those files, merge your change into"
         echo "  the current version, stig.ps1 resume -Agent $agent_lc -Ack, then commit again."

@@ -14,6 +14,9 @@ git config user.email "hooktest@example.invalid"
 git config core.hooksPath "$hooks"
 git config core.autocrlf false
 
+# The session that runs these tests must not leak into them.
+unset STIG_SESSION CLAUDE_CODE_HOST_SESSION_ID CLAUDE_CODE_SESSION_ID
+
 pass=0
 fail=0
 n=0

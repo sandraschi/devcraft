@@ -7,6 +7,8 @@
   Another Claude session is refused and told who holds the repo. Claude sessions pass their session id; without one
   the answer carries a note. Claims without a session still count for every session of their agent, and a claim
   written on `.` or on the full path of the repo is now seen as a claim on the whole repo.
+- **The commit hook tells sessions apart too** (2026-12-31): the stale-base guard in `.githooks/commit-msg` uses the
+  claim of the committing session and counts only commits with its `Agent-Session:` trailer as its own.
 - **"Starship Console" on the phone pages and in the docs**: the space skin has the same name there as in the app. Old links with `?skin=LCARS` still work.
 
 ## 0.11.2 - 2026-12-31
