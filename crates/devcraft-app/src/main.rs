@@ -6023,6 +6023,36 @@ fn follower_line(ui: &mut egui::Ui, pts: &[devcraft_core::activity::FollowerPoin
     }
 }
 
+fn devcraft_user_guide_url() -> String {
+    if let Ok(exe) = std::env::current_exe() {
+        let mut dir = exe.parent();
+        for _ in 0..4 {
+            if let Some(d) = dir {
+                let candidate = d.join("docs").join("guide").join("index.md");
+                if candidate.is_file() {
+                    let normalized = candidate.to_string_lossy().replace('\\', "/");
+                    return format!("file:///{normalized}");
+                }
+                dir = d.parent();
+            } else {
+                break;
+            }
+        }
+    }
+    "https://github.com/sandraschi/devcraft/blob/main/docs/guide/index.md".to_string()
+}
+
+fn open_user_guide_external(url: &str) {
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(url).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -7054,34 +7084,4 @@ Repos scanned: 2
         let mut results = light.take_snapshot_results();
         results.extend_harness(&mut dark);
     }
-}
-
-fn devcraft_user_guide_url() -> String {
-    if let Ok(exe) = std::env::current_exe() {
-        let mut dir = exe.parent();
-        for _ in 0..4 {
-            if let Some(d) = dir {
-                let candidate = d.join("docs").join("guide").join("index.md");
-                if candidate.is_file() {
-                    let normalized = candidate.to_string_lossy().replace('\\', "/");
-                    return format!("file:///{normalized}");
-                }
-                dir = d.parent();
-            } else {
-                break;
-            }
-        }
-    }
-    "https://github.com/sandraschi/devcraft/blob/main/docs/guide/index.md".to_string()
-}
-
-fn open_user_guide_external(url: &str) {
-    #[cfg(target_os = "windows")]
-    let _ = std::process::Command::new("cmd")
-        .args(["/C", "start", "", url])
-        .spawn();
-    #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg(url).spawn();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let _ = std::process::Command::new("xdg-open").arg(url).spawn();
 }
