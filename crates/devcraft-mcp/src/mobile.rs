@@ -111,7 +111,7 @@ pub fn vars_for(query_skin: &str) -> String {
             "rgba(255,255,255,.05)",
             "rgba(34,211,238,.30)",
         ),
-        "lcarsstarfleet" | "star trek lcars" | "lcars" => (
+        "starshipconsole" | "starship console" | "starship" | "lcarsstarfleet" | "lcars" => (
             "#06060a",
             "#141432",
             "#fff4e0",
@@ -169,7 +169,7 @@ pub const SKINS: &[(&str, &str)] = &[
     ("Carbon", "Carbon Deck"),
     ("Pink", "Shocking Pink Club"),
     ("Synthwave", "Synthwave Outrun"),
-    ("LCARS", "Star Trek LCARS"),
+    ("Starship", "Starship Console"),
     ("Baroque", "Baroque Velvet & Gold"),
     ("Daylight", "Daylight Studio"),
 ];
@@ -729,6 +729,7 @@ mod tests {
 
     #[test]
     fn skins_resolve_and_emit_vars() {
+        assert!(vars_for("Starship").contains("--a:#ff9933"));
         assert!(vars_for("LCARS").contains("--a:#ff9933"));
         assert!(vars_for("daylight").contains("--a:#1d4ed8"));
         assert!(vars_for("nope").contains("--a:#38bdf8"));

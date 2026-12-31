@@ -61,7 +61,7 @@ Inventory (rail group Agents) lists every IDE and editor, terminal client, codin
 
 ## Skins & Visuals
 
-DevCraft includes a DJCraft-inspired skin engine (`crates/devcraft-app/src/skins.rs`) with 9 curated palettes (**Battle Console**, **Cockpit Dark**, **Club Midnight**, **Carbon Deck**, **Shocking Pink Club**, **Synthwave Outrun**, **Star Trek LCARS**, **Baroque Velvet & Gold**, and high-contrast **Daylight Studio**), 5 card frame decorations (**Bold Drop Shadow**, **Neon Outer Glow**, **LCARS Starfleet Bracket**, **Baroque Double Frame**, **Clean Flat**), and 6 animated background backdrops (**Sparkle Club**, **Starfield Warp**, **Baroque Damask**, **Carbon Weave**, **Brushed Metal**, **Solid**). Switch live from the top bar (`Skin` cycler + Sun/Moon toggle) or **LLM & Settings** (palette, frame, backdrop, intensity).
+DevCraft includes a DJCraft-inspired skin engine (`crates/devcraft-app/src/skins.rs`) with 9 curated palettes (**Battle Console**, **Cockpit Dark**, **Club Midnight**, **Carbon Deck**, **Shocking Pink Club**, **Synthwave Outrun**, **Starship Console**, **Baroque Velvet & Gold**, and high-contrast **Daylight Studio**), 5 card frame decorations (**Bold Drop Shadow**, **Neon Outer Glow**, **Pill Bracket**, **Baroque Double Frame**, **Clean Flat**), and 6 animated background backdrops (**Sparkle Club**, **Starfield Warp**, **Baroque Damask**, **Carbon Weave**, **Brushed Metal**, **Solid**). Switch live from the top bar (`Skin` cycler + Sun/Moon toggle) or **LLM & Settings** (palette, frame, backdrop, intensity).
 
 ## Feature Matrix
 

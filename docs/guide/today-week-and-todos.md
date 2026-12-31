@@ -15,5 +15,5 @@ Both QoL pages stay completely off (zero network fetches) until you enable them 
 ## Skins and visuals
 
 Switch palettes live from the top bar (`Skin` cycler + Sun/Moon toggle) or **LLM & Settings**:
-- **9 palettes**: `Battle Console`, `Cockpit Dark`, `Club Midnight`, `Carbon Deck`, `Shocking Pink Club`, `Synthwave Outrun`, `Star Trek LCARS`, `Baroque Velvet & Gold`, and high-contrast `Daylight Studio` (`>= 7:1` contrast).
+- **9 palettes**: `Battle Console`, `Cockpit Dark`, `Club Midnight`, `Carbon Deck`, `Shocking Pink Club`, `Synthwave Outrun`, `Starship Console`, `Baroque Velvet & Gold`, and high-contrast `Daylight Studio` (`>= 7:1` contrast).
 - **5 card frame styles** and **6 animated backdrops** with intensity control, saved in `%LOCALAPPDATA%\devcraft\skin.json`.

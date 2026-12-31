@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **"Starship Console" on the phone pages and in the docs**: the space skin has the same name there as in the app. Old links with `?skin=LCARS` still work.
+
 ## 0.11.2 - 2026-12-31
 
 - **Task-oriented User Guide (`docs/guide/`)** (2026-12-31): 8 chapters covering Getting Started, Today/Week/Todos, Checkouts Kanban & 3D Graphs, My Crafts/Storytold Apps, NSSM Services/Ports/PC Health, Agents/Inventory/Claude Week, and CLI/MCP/Troubleshooting.
