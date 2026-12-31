@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.11.2 - 2026-12-31
+
+- **Task-oriented User Guide (`docs/guide/`)** (2026-12-31): 8 chapters covering Getting Started, Today/Week/Todos, Checkouts Kanban & 3D Graphs, My Crafts/Storytold Apps, NSSM Services/Ports/PC Health, Agents/Inventory/Claude Week, and CLI/MCP/Troubleshooting.
+- **`Help -> User Guide...` menu item** (2026-12-31): opens the local `docs/guide/index.md` next to the binary (with GitHub fallback).
+- **Offline PDF & EPUB 3 Owner's Manual** (2026-12-31): rebuilt directly from `docs/guide/` (17 pages).
+
 ## 0.11.1 - 2026-12-29
 
 - **No console window beside the app** (2026-12-29): the installed app opened a black window next to its own, and
