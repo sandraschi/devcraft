@@ -6043,7 +6043,22 @@ fn devcraft_user_guide_url() -> String {
 }
 
 fn open_user_guide_external(url: &str) {
-    let _ = open::that(url);
+    use devcraft_core::quiet::NoWindow;
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .no_window()
+        .spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open")
+        .arg(url)
+        .no_window()
+        .spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = std::process::Command::new("xdg-open")
+        .arg(url)
+        .no_window()
+        .spawn();
 }
 
 #[cfg(test)]
