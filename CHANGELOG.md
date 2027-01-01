@@ -11,6 +11,13 @@
   claim of the committing session and counts only commits with its `Agent-Session:` trailer as its own.
 - **"Starship Console" on the phone pages and in the docs**: the space skin has the same name there as in the app. Old links with `?skin=LCARS` still work.
 
+- **`mcp setup` is careful with client files** (2027-01-01): it could break a Codex `config.toml` in which the server
+  was written with quotes or in an inline table. On Linux and macOS a private file stays private and keeps its owner,
+  and a linked one stays a link. `--live` no longer overwrites the backup of the original file. A mapped network drive
+  is refused as `--allow-path` at once, and the message about an entry that was left says what `--force` overwrites.
+- **craft-biz 0.3.13** (2027-01-01): the saved zoom is applied once the window has its size, and the AI chat opens no
+  console window.
+
 ## 0.11.2 - 2026-12-31
 
 - **Task-oriented User Guide (`docs/guide/`)** (2026-12-31): 8 chapters covering Getting Started, Today/Week/Todos, Checkouts Kanban & 3D Graphs, My Crafts/Storytold Apps, NSSM Services/Ports/PC Health, Agents/Inventory/Claude Week, and CLI/MCP/Troubleshooting.

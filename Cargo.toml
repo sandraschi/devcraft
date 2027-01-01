@@ -21,9 +21,9 @@ unimplemented = "deny"
 todo = "deny"
 
 [workspace.dependencies]
-craft-biz = { git = "https://github.com/sandraschi/craft-biz", rev = "77987aa97cf5a4dc7d3ab3f161d831f000d252b4" }
-craft-mcp-connect = { git = "https://github.com/sandraschi/craft-biz", rev = "77987aa97cf5a4dc7d3ab3f161d831f000d252b4" }
-craft-biz-ui = { git = "https://github.com/sandraschi/craft-biz", rev = "77987aa97cf5a4dc7d3ab3f161d831f000d252b4" }
+craft-biz = { git = "https://github.com/sandraschi/craft-biz", rev = "2d93fd7a5d556e1e627477d267f0b03f9bf07732" }
+craft-mcp-connect = { git = "https://github.com/sandraschi/craft-biz", rev = "2d93fd7a5d556e1e627477d267f0b03f9bf07732" }
+craft-biz-ui = { git = "https://github.com/sandraschi/craft-biz", rev = "2d93fd7a5d556e1e627477d267f0b03f9bf07732" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "net", "io-util", "process"] }
